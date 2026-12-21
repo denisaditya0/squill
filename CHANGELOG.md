@@ -31,9 +31,12 @@ tag versions both (see *Versioning* at the bottom).
   - `oracle`: `RegexpLike`, `JSONValue`, `JSONQuery` (JSON path inlined as an
     Oracle string literal with `'` doubled because Oracle rejects bind paths
     with `ORA-40454`; path must be a code constant).
-- Docs: `docs/reference.md` dialect-expressions section, `docs/security.md`
-  operator-token boundary, site/reference test-file lists include
-  `types_extra_test.go` + `dialect_dsl_test.go`.
+- Docs/examples: `docs/reference.md` dialect-expressions section,
+  `docs/security.md` operator-token + Oracle literal-path boundary, landing-page
+  template gains a 0.2.x examples section + `exec` Prepare/StructScan snippet,
+  README gains 0.2.x examples + exec helpers, and runnable `Example*` functions
+  added in root, `pg`, `mysql`, `sqlite`, `oracle` for pkg.go.dev; site/reference
+  test-file lists include `types_extra_test.go` + `dialect_dsl_test.go`.
 
 ### Tests
 

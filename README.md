@@ -50,6 +50,53 @@ sql, args, err := pg.Select("id", "name").From("users").
 	ToSQL()
 ```
 
+### Dialect helpers, types, upserts and nested queries (`0.2.x`)
+
+```go
+import (
+	"github.com/denisaditya0/squill"
+	"github.com/denisaditya0/squill/pg"
+)
+
+users := squill.T("users")
+id := squill.NewField[int64](users, "id")
+name := squill.NewField[string](users, "name")
+meta := squill.NewField[string](users, "meta")
+
+// Schema-qualified table + PostgreSQL type/expression helpers:
+appUsers := squill.TIn("app", "users")
+appName := squill.NewField[string](appUsers, "name")
+appMeta := squill.NewField[string](appUsers, "meta")
+pg.Default.Select(pg.JSONGetText(appMeta, "profile")).From(appUsers).
+	Where(pg.RegexMatch(appName, "^a"))
+// SELECT ("app"."users"."meta" ->> $1::text) FROM "app"."users"
+// WHERE ("app"."users"."name" ~ $2)
+
+db.CreateTable("app.users").
+	Column("id", squill.BigInt).PrimaryKey().
+	Column("meta", pg.JSONB) // dialect type constants: pg.JSONB, pg.TextArray, mysql.Uint32, oracle.TimestampWithTimeZone, ...
+
+// Portable regex: PG ~, MySQL/Oracle REGEXP_LIKE, SQLite unsupported:
+squill.RegexMatch(name, "^a")
+
+// Conditional upsert (PG/SQLite/Oracle; MySQL unsupported):
+pg.Default.InsertInto(users).Columns("email", "name").Values("a@x", "A").
+	OnConflict("email").DoUpdate("name").
+	Where(squill.Existing[bool]("active").Eq(true))
+
+// Scalar subquery as a typed Value[T]:
+orders := squill.T("orders")
+orderUser := squill.NewField[int64](orders, "user_id")
+squill.Scalar[int64](pg.Default.Select(squill.CountStar()).From(orders).Where(orderUser.EqField(id)))
+```
+
+More in [`docs/reference.md`](docs/reference.md):
+nested `Scalar[T]`/`Subquery`, tuple `IN`, `LIKE ... ESCAPE` + `EscapeLike`,
+`IS UNKNOWN`, `INTERSECT ALL`/`EXCEPT ALL`, join `USING`/`NATURAL`, table
+constraints (`PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`CHECK`), partial/`IF NOT
+EXISTS` indexes, and per-dialect `pg`/`mysql`/`sqlite`/`oracle` expression
+helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
+
 ## Install
 
 ```sh
@@ -187,10 +234,20 @@ err = exec.WithTx(ctx, db, func(tx *exec.Tx) error {
 })
 ```
 
+// Prepared statement + struct scanning:
+stmt, err := exec.Prepare(ctx, db, pg.Select(ID, Name).From(Users).Where(ID.Eq(int64(7))))
+defer stmt.Close()
+userList, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])
+```
+
 `exec.Exec`, `exec.Query`, `exec.QueryRow` accept any `squill.Statement`
 (Select/Insert/Update/Delete/Union/RawSQL) and work with `*sql.DB`, `*sql.Conn`
-or `*sql.Tx` through the `Runner`/`RowQuerier` interfaces. Executor tests use a
-tiny in-test fake `database/sql/driver`, so there are no external dependencies.
+or `*sql.Tx` through the `Runner`/`RowQuerier` interfaces. Also available:
+`exec.All[T]`/`Fetch`/`QueryRowScan`, `exec.Prepare` + `Stmt` (render/prepare
+once), `exec.StructScan[T]`/`StructAll[T]`/`StructOne[T]` (`db` tags, flattened
+embedded structs, pointer/`sql.Scanner` NULL fields), and
+`exec.ExecBatch`/`Tx.ExecBatch`. Executor tests use a tiny in-test fake
+`database/sql/driver`, so there are no external dependencies.
 
 ## Notes
 

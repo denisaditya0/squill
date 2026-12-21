@@ -104,6 +104,35 @@ sql, args, err := q.ToSQL()
 
 <section>
   <div class="wrap">
+    <h2>Dialect helpers, types and nested queries (0.2.x)</h2>
+<pre><span class="tok-c">// Schema-qualified table + PostgreSQL types/helpers:</span>
+appUsers := squill.TIn(<span class="tok-s">"app"</span>, <span class="tok-s">"users"</span>)
+appName  := squill.NewField[string](appUsers, <span class="tok-s">"name"</span>)
+appMeta  := squill.NewField[string](appUsers, <span class="tok-s">"meta"</span>)
+
+pg.Default.Select(pg.JSONGetText(appMeta, <span class="tok-s">"profile"</span>)).From(appUsers).
+    Where(pg.RegexMatch(appName, <span class="tok-s">"^a"</span>))
+<span class="tok-c">// SELECT ("app"."users"."meta" ->> $1::text) FROM "app"."users"
+// WHERE ("app"."users"."name" ~ $2)</span>
+
+db.CreateTable(<span class="tok-s">"app.users"</span>).
+    Column(<span class="tok-s">"id"</span>, squill.BigInt).PrimaryKey().
+    Column(<span class="tok-s">"meta"</span>, pg.JSONB)
+
+<span class="tok-c">// Conditional upsert (PG/SQLite/Oracle; MySQL unsupported):</span>
+pg.Default.InsertInto(users).Columns(<span class="tok-s">"email"</span>, <span class="tok-s">"name"</span>).Values(<span class="tok-s">"a@x"</span>, <span class="tok-s">"A"</span>).
+    OnConflict(<span class="tok-s">"email"</span>).DoUpdate(<span class="tok-s">"name"</span>).
+    Where(squill.Existing[bool](<span class="tok-s">"active"</span>).Eq(<span class="tok-k">true</span>))
+
+<span class="tok-c">// Nested scalar subquery as Value[T]; portable regex across dialects:</span>
+squill.Scalar[int64](pg.Default.Select(squill.CountStar()).From(orders).Where(ordersUserID.EqField(ID)))
+squill.Select(ID).From(Users).Where(squill.RegexMatch(Name, <span class="tok-s">"^a"</span>))</pre>
+    <p>Dialect helper packages: <code>pg</code> (JSONB/regex/text-search operators), <code>mysql</code> (JSON functions, <code>REGEXP_LIKE</code>), <code>sqlite</code> (JSON1), <code>oracle</code> (<code>REGEXP_LIKE</code>, JSON). Type inventories harvested for all five dialects; see <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md</a>.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
     <h2>Why another Go SQL builder?</h2>
     <div class="grid">
       <div class="card"><h3>Dialect-first, not flavor-last</h3><p>You choose the database when you create the factory. There is no <code>BuildWithFlavor</code> step to forget — and subqueries inherit correctly.</p></div>
@@ -161,7 +190,15 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
     }
     <span class="tok-k">return</span> tx.Savepoint(ctx, <span class="tok-s">"s1"</span>) <span class="tok-c">// plus tx.RollbackTo(ctx, "s1")</span>
 })</pre>
-    <p><code>exec.Exec</code>, <code>exec.Query</code> and <code>exec.QueryRow</code> accept any <code>squill.Statement</code> (Select, Insert, Update, Delete, Union, RawSQL) and work with <code>*sql.DB</code>, <code>*sql.Conn</code> or <code>*sql.Tx</code>. Transaction control stays out of the AST — it belongs to the executor, not the SQL builder.</p>
+    <p><code>exec.Exec</code>, <code>exec.Query</code> and <code>exec.QueryRow</code> accept any <code>squill.Statement</code> (Select, Insert, Update, Delete, Union, RawSQL) and work with <code>*sql.DB</code>, <code>*sql.Conn</code> or <code>*sql.Tx</code>. Also available: <code>exec.All[T]</code>/<code>Fetch</code>/<code>QueryRowScan</code>, <code>exec.Prepare</code> + <code>Stmt</code> (render/prepare once), <code>exec.StructScan[T]</code>/<code>StructAll</code>/<code>StructOne</code> (<code>db</code> tags, embedded structs, nullable pointer/Scanner fields), and <code>ExecBatch</code>/<code>Tx.ExecBatch</code>. Transaction control stays out of the AST - it belongs to the executor, not the SQL builder.</p>
+<pre><span class="tok-k">type</span> User <span class="tok-k">struct</span> {
+    ID   int64  <span class="tok-s">`db:"id"`</span>
+    Name string <span class="tok-s">`db:"name"`</span>
+}
+
+stmt, err := exec.Prepare(ctx, db, pg.Select(ID, Name).From(Users).Where(ID.Eq(int64(7))))
+<span class="tok-k">defer</span> stmt.Close()
+users, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])</pre>
   </div>
 </section>
 
