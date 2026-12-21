@@ -125,6 +125,51 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 				return strings.HasPrefix(sql, `WITH "`) && !strings.Contains(sql, "RECURSIVE")
 			},
 		},
+		{
+			feature: squill.FeatureFilterClause,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.CountStar().Filter(usersActive.Eq(true))).From(users)
+			},
+			native: contains(" FILTER (WHERE "),
+			emulated: func(sql string) bool {
+				return strings.Contains(sql, "CASE WHEN") && strings.Contains(sql, "THEN 1 END") && !strings.Contains(sql, "FILTER (WHERE")
+			},
+		},
+		{
+			feature: squill.FeatureAggOrderBy,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.Sum(ordersTotal).OrderBy(squill.Asc(ordersID))).From(orders)
+			},
+			native:   func(sql string) bool { return strings.Contains(sql, "SUM(") && strings.Contains(sql, " ORDER BY ") },
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureWithinGroup,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.PercentileCont(0.5, ordersTotal)).From(orders)
+			},
+			native:   contains("WITHIN GROUP (ORDER BY "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureWindow,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.RowNumber().Over(squill.OrderBy(squill.Asc(usersID)))).From(users)
+			},
+			native:   contains(" OVER (ORDER BY "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureWindowFrameGroups,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.Sum(ordersTotal).Over(
+					squill.OrderBy(ordersID),
+					squill.GroupsBetween(squill.UnboundedPreceding(), squill.CurrentRow()),
+				)).From(orders)
+			},
+			native:   contains("GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"),
+			emulated: func(string) bool { return true },
+		},
 	}
 
 	for _, tc := range cases {

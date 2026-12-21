@@ -13,6 +13,12 @@ const (
 	FeatureFullJoin      Feature = "FULL OUTER JOIN"
 	FeatureTableAliasAS  Feature = "AS for table aliases"
 	FeatureRecursiveKW   Feature = "RECURSIVE keyword"
+
+	FeatureFilterClause      Feature = "aggregate FILTER (WHERE ...)"
+	FeatureAggOrderBy        Feature = "ORDER BY inside aggregate"
+	FeatureWithinGroup       Feature = "WITHIN GROUP (ORDER BY ...)"
+	FeatureWindow            Feature = "window functions (OVER)"
+	FeatureWindowFrameGroups Feature = "GROUPS window frame"
 )
 
 // AllFeatures lists every Feature in stable order for docs and matrices.
@@ -24,6 +30,11 @@ var AllFeatures = []Feature{
 	FeatureFullJoin,
 	FeatureTableAliasAS,
 	FeatureRecursiveKW,
+	FeatureFilterClause,
+	FeatureAggOrderBy,
+	FeatureWithinGroup,
+	FeatureWindow,
+	FeatureWindowFrameGroups,
 }
 
 // SupportLevel says how a dialect handles a Feature.
@@ -68,49 +79,74 @@ const (
 // generated matrix is checked against it too.
 var featureSupport = map[dialectID]map[Feature]SupportLevel{
 	idPostgres: {
-		FeatureILike:         SupportNative,
-		FeatureReturning:     SupportNative,
-		FeatureNullsOrdering: SupportNative,
-		FeatureRightJoin:     SupportNative,
-		FeatureFullJoin:      SupportNative,
-		FeatureTableAliasAS:  SupportNative,
-		FeatureRecursiveKW:   SupportNative,
+		FeatureILike:             SupportNative,
+		FeatureReturning:         SupportNative,
+		FeatureNullsOrdering:     SupportNative,
+		FeatureRightJoin:         SupportNative,
+		FeatureFullJoin:          SupportNative,
+		FeatureTableAliasAS:      SupportNative,
+		FeatureRecursiveKW:       SupportNative,
+		FeatureFilterClause:      SupportNative,
+		FeatureAggOrderBy:        SupportNative,
+		FeatureWithinGroup:       SupportNative,
+		FeatureWindow:            SupportNative,
+		FeatureWindowFrameGroups: SupportNative,
 	},
 	idMySQL: {
-		FeatureILike:         SupportEmulated,
-		FeatureReturning:     SupportNone,
-		FeatureNullsOrdering: SupportEmulated,
-		FeatureRightJoin:     SupportNative,
-		FeatureFullJoin:      SupportNone,
-		FeatureTableAliasAS:  SupportNative,
-		FeatureRecursiveKW:   SupportNative,
+		FeatureILike:             SupportEmulated,
+		FeatureReturning:         SupportNone,
+		FeatureNullsOrdering:     SupportEmulated,
+		FeatureRightJoin:         SupportNative,
+		FeatureFullJoin:          SupportNone,
+		FeatureTableAliasAS:      SupportNative,
+		FeatureRecursiveKW:       SupportNative,
+		FeatureFilterClause:      SupportEmulated,
+		FeatureAggOrderBy:        SupportNone,
+		FeatureWithinGroup:       SupportNone,
+		FeatureWindow:            SupportNative,
+		FeatureWindowFrameGroups: SupportNone,
 	},
 	idSQLite: {
-		FeatureILike:         SupportEmulated,
-		FeatureReturning:     SupportNative,
-		FeatureNullsOrdering: SupportNative,
-		FeatureRightJoin:     SupportNative,
-		FeatureFullJoin:      SupportNative,
-		FeatureTableAliasAS:  SupportNative,
-		FeatureRecursiveKW:   SupportNative,
+		FeatureILike:             SupportEmulated,
+		FeatureReturning:         SupportNative,
+		FeatureNullsOrdering:     SupportNative,
+		FeatureRightJoin:         SupportNative,
+		FeatureFullJoin:          SupportNative,
+		FeatureTableAliasAS:      SupportNative,
+		FeatureRecursiveKW:       SupportNative,
+		FeatureFilterClause:      SupportNative,
+		FeatureAggOrderBy:        SupportNative,
+		FeatureWithinGroup:       SupportNone,
+		FeatureWindow:            SupportNative,
+		FeatureWindowFrameGroups: SupportNative,
 	},
 	idOracle12: {
-		FeatureILike:         SupportEmulated,
-		FeatureReturning:     SupportNone,
-		FeatureNullsOrdering: SupportNative,
-		FeatureRightJoin:     SupportNative,
-		FeatureFullJoin:      SupportNative,
-		FeatureTableAliasAS:  SupportEmulated,
-		FeatureRecursiveKW:   SupportEmulated,
+		FeatureILike:             SupportEmulated,
+		FeatureReturning:         SupportNone,
+		FeatureNullsOrdering:     SupportNative,
+		FeatureRightJoin:         SupportNative,
+		FeatureFullJoin:          SupportNative,
+		FeatureTableAliasAS:      SupportEmulated,
+		FeatureRecursiveKW:       SupportEmulated,
+		FeatureFilterClause:      SupportEmulated,
+		FeatureAggOrderBy:        SupportNone,
+		FeatureWithinGroup:       SupportNative,
+		FeatureWindow:            SupportNative,
+		FeatureWindowFrameGroups: SupportNone,
 	},
 	idOracle11: {
-		FeatureILike:         SupportEmulated,
-		FeatureReturning:     SupportNone,
-		FeatureNullsOrdering: SupportNative,
-		FeatureRightJoin:     SupportNative,
-		FeatureFullJoin:      SupportNative,
-		FeatureTableAliasAS:  SupportEmulated,
-		FeatureRecursiveKW:   SupportEmulated,
+		FeatureILike:             SupportEmulated,
+		FeatureReturning:         SupportNone,
+		FeatureNullsOrdering:     SupportNative,
+		FeatureRightJoin:         SupportNative,
+		FeatureFullJoin:          SupportNative,
+		FeatureTableAliasAS:      SupportEmulated,
+		FeatureRecursiveKW:       SupportEmulated,
+		FeatureFilterClause:      SupportEmulated,
+		FeatureAggOrderBy:        SupportNone,
+		FeatureWithinGroup:       SupportNative,
+		FeatureWindow:            SupportNative,
+		FeatureWindowFrameGroups: SupportNone,
 	},
 }
 

@@ -84,6 +84,11 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | FULL OUTER JOIN | native | unsupported | native | native | native |
 | AS for table aliases | native | native | native | emulated | emulated |
 | RECURSIVE keyword | native | native | native | emulated | emulated |
+| aggregate FILTER (WHERE ...) | native | emulated | native | emulated | emulated |
+| ORDER BY inside aggregate | native | unsupported | native | unsupported | unsupported |
+| WITHIN GROUP (ORDER BY ...) | native | unsupported | unsupported | native | native |
+| window functions (OVER) | native | native | native | native | native |
+| GROUPS window frame | native | unsupported | native | unsupported | unsupported |
 <!-- support-matrix:end -->
 
 Notes:

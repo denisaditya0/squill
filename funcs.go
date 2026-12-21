@@ -1,6 +1,7 @@
 package squill
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 )
@@ -140,73 +141,216 @@ func Round[T Number](v Value[T], digits ...int64) Value[T] {
 // Abs renders ABS(v).
 func Abs[T Number](v Value[T]) Value[T] { return Func[T]("ABS", v) }
 
+// ---------- aggregate helpers ----------
+
+// appendExprs converts user-supplied expressions/strings to nodes, skipping nil.
+func appendExprs(dst []Expr, items ...any) []Expr {
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		e := toExpr(it)
+		if e == nil {
+			continue
+		}
+		dst = append(dst, e)
+	}
+	return dst
+}
+
+// exprOrInvalid converts v to an Expr, wrapping nil/unsupported values as an
+// error node that fails loudly at render time.
+func exprOrInvalid(v any) Expr {
+	if e := toExpr(v); e != nil {
+		return e
+	}
+	return invalidExpr{v}
+}
+
+func writeExprList(c *ctx, items []Expr) {
+	for i, it := range items {
+		if i > 0 {
+			c.write(", ")
+		}
+		it.writeSQL(c)
+	}
+}
+
 // ---------- aggregates ----------
 
-type aggExpr struct {
+// Agg is an aggregate call. It embeds Value[T], so predicates work on the
+// result, and it carries chainable SQL modifiers:
+//
+//	CountStar().Filter(UsersActive.Eq(true)).Gt(int64(10))
+//	Sum(OrdersTotal).OrderBy(OrdersID).Over(PartitionBy(UsersID))
+//	Sum(OrdersTotal).Filter(UsersActive.Eq(true)) // native PG/SQLite, CASE emulated elsewhere
+type Agg[T any] struct {
+	Value[T]
 	name     string
 	arg      Expr
 	star     bool
 	distinct bool
+	orderBy  []Expr
+	within   []Expr
+	filter   Expr
+	over     *windowSpec
 }
 
-func (e aggExpr) writeSQL(c *ctx) {
-	c.write(e.name)
+func newAgg[T any](name string, arg Expr, star bool) *Agg[T] {
+	a := &Agg[T]{name: name, arg: arg, star: star}
+	a.Value = NewValue[T](a)
+	return a
+}
+
+// Distinct makes the aggregate DISTINCT: COUNT(DISTINCT expr).
+func (a *Agg[T]) Distinct() *Agg[T] {
+	a.distinct = true
+	return a
+}
+
+// OrderBy adds ORDER BY inside the aggregate call, e.g. array_agg(x ORDER BY y).
+// Native on PostgreSQL and SQLite (3.44+); other dialects return
+// *UnsupportedError at ToSQL time.
+func (a *Agg[T]) OrderBy(terms ...any) *Agg[T] {
+	a.orderBy = appendExprs(a.orderBy, terms...)
+	return a
+}
+
+// WithinGroup adds WITHIN GROUP (ORDER BY terms), e.g.
+// PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x). Native on PostgreSQL and
+// Oracle; other dialects return *UnsupportedError at ToSQL time.
+func (a *Agg[T]) WithinGroup(terms ...any) *Agg[T] {
+	a.within = appendExprs(a.within, terms...)
+	return a
+}
+
+// Filter attaches FILTER (WHERE cond). Native on PostgreSQL and SQLite; on
+// MySQL and Oracle it is emulated by wrapping the argument in
+// CASE WHEN cond THEN arg END (COUNT(*) becomes COUNT(CASE WHEN cond THEN 1 END)).
+// A nil condition leaves the aggregate unchanged.
+func (a *Agg[T]) Filter(cond any) *Agg[T] {
+	if cond == nil {
+		return a
+	}
+	a.filter = exprOrInvalid(cond)
+	return a
+}
+
+// Over turns the aggregate into a window function: agg(...) OVER (...).
+func (a *Agg[T]) Over(opts ...WindowOption) *Agg[T] {
+	a.over = applyWindowOptions(a.over, opts)
+	return a
+}
+
+func (a *Agg[T]) writeSQL(c *ctx) {
+	if a.star && a.distinct {
+		c.fail(errors.New("squill: aggregate DISTINCT is not allowed with *"))
+		return
+	}
+	if len(a.orderBy) > 0 && !c.d.Supports(FeatureAggOrderBy) {
+		c.unsupported(FeatureAggOrderBy)
+		return
+	}
+	if len(a.within) > 0 && !c.d.Supports(FeatureWithinGroup) {
+		c.unsupported(FeatureWithinGroup)
+		return
+	}
+	emulateFilter := a.filter != nil && !c.d.Supports(FeatureFilterClause)
+
+	c.write(a.name)
 	c.writeByte('(')
-	if e.star {
-		c.writeByte('*')
-	} else {
-		if e.arg == nil {
-			c.fail(fmt.Errorf("squill: %s: nil argument", e.name))
-			return
-		}
-		if e.distinct {
+	switch {
+	case emulateFilter:
+		if a.distinct {
 			c.write("DISTINCT ")
 		}
-		e.arg.writeSQL(c)
+		c.write("CASE WHEN ")
+		a.filter.writeSQL(c)
+		c.write(" THEN ")
+		if a.star {
+			c.writeByte('1')
+		} else if a.arg == nil {
+			c.fail(fmt.Errorf("squill: %s: nil argument", a.name))
+			return
+		} else {
+			a.arg.writeSQL(c)
+		}
+		c.write(" END")
+	case a.star:
+		c.writeByte('*')
+	default:
+		if a.arg == nil {
+			c.fail(fmt.Errorf("squill: %s: nil argument", a.name))
+			return
+		}
+		if a.distinct {
+			c.write("DISTINCT ")
+		}
+		a.arg.writeSQL(c)
+		if len(a.orderBy) > 0 {
+			c.write(" ORDER BY ")
+			writeExprList(c, a.orderBy)
+		}
 	}
 	c.writeByte(')')
+
+	if len(a.within) > 0 {
+		c.write(" WITHIN GROUP (ORDER BY ")
+		writeExprList(c, a.within)
+		c.writeByte(')')
+	}
+	if a.filter != nil && !emulateFilter {
+		c.write(" FILTER (WHERE ")
+		a.filter.writeSQL(c)
+		c.writeByte(')')
+	}
+	if a.over != nil {
+		a.over.writeSQL(c)
+	}
 }
 
 // Count renders COUNT(expr). Strings are raw SQL expressions, as in Select.
-func Count(e any) Value[int64] {
-	x := toExpr(e)
-	if x == nil {
-		x = invalidExpr{e}
-	}
-	return NewValue[int64](aggExpr{name: "COUNT", arg: x})
+func Count(e any) *Agg[int64] {
+	return newAgg[int64]("COUNT", exprOrInvalid(e), false)
 }
 
 // CountStar renders COUNT(*).
-func CountStar() Value[int64] {
-	return NewValue[int64](aggExpr{name: "COUNT", star: true})
-}
+func CountStar() *Agg[int64] { return newAgg[int64]("COUNT", nil, true) }
 
 // CountDistinct renders COUNT(DISTINCT expr).
-func CountDistinct(e any) Value[int64] {
-	x := toExpr(e)
-	if x == nil {
-		x = invalidExpr{e}
-	}
-	return NewValue[int64](aggExpr{name: "COUNT", arg: x, distinct: true})
+func CountDistinct(e any) *Agg[int64] {
+	a := Count(e)
+	a.distinct = true
+	return a
 }
 
 // Sum renders SUM(v).
-func Sum[T Number](v Value[T]) Value[T] {
-	return NewValue[T](aggExpr{name: "SUM", arg: v})
-}
+func Sum[T Number](v Value[T]) *Agg[T] { return newAgg[T]("SUM", v, false) }
 
 // Avg renders AVG(v). Note SQL AVG usually returns a decimal/floating result;
 // pass a Cast[float64](...) value when you need fractional results.
-func Avg[T Number](v Value[T]) Value[T] {
-	return NewValue[T](aggExpr{name: "AVG", arg: v})
-}
+func Avg[T Number](v Value[T]) *Agg[T] { return newAgg[T]("AVG", v, false) }
 
 // Min renders MIN(v).
-func Min[T any](v Value[T]) Value[T] {
-	return NewValue[T](aggExpr{name: "MIN", arg: v})
-}
+func Min[T any](v Value[T]) *Agg[T] { return newAgg[T]("MIN", v, false) }
 
 // Max renders MAX(v).
-func Max[T any](v Value[T]) Value[T] {
-	return NewValue[T](aggExpr{name: "MAX", arg: v})
+func Max[T any](v Value[T]) *Agg[T] { return newAgg[T]("MAX", v, false) }
+
+// PercentileCont renders PERCENTILE_CONT(fraction) WITHIN GROUP (ORDER BY expr)
+// with the fraction bound as a parameter. Result is float64. Native on
+// PostgreSQL and Oracle; other dialects return *UnsupportedError.
+func PercentileCont(fraction float64, orderBy any) *Agg[float64] {
+	a := newAgg[float64]("PERCENTILE_CONT", bindVal{fraction}, false)
+	a.within = append(a.within, exprOrInvalid(orderBy))
+	return a
+}
+
+// PercentileDisc renders PERCENTILE_DISC(fraction) WITHIN GROUP (ORDER BY expr)
+// with the fraction bound as a parameter. The result has the order value's type.
+// Native on PostgreSQL and Oracle; other dialects return *UnsupportedError.
+func PercentileDisc[T any](fraction float64, orderBy Value[T]) *Agg[T] {
+	a := newAgg[T]("PERCENTILE_DISC", bindVal{fraction}, false)
+	a.within = append(a.within, orderBy)
+	return a
 }

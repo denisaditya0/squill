@@ -107,7 +107,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | `CAST` | `Cast[T](expr, "numeric(10,2)")` | ✅ | type text validated against a strict type-name pattern |
 | `IS DISTINCT FROM`, `IS TRUE/FALSE`, `ANY/ALL`, row values | — | 🧭 planned | need new Feature cells for emulation |
 
-## 5. Functions and aggregates — core available, window planned
+## 5. Functions, aggregates and window functions
 
 | Kind | API | Status | Notes |
 |---|---|---|---|
@@ -116,14 +116,20 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Cast | `Cast[T](x, type)` | ✅ | see §4 |
 | Scalar wrappers | `Lower`, `Upper`, `Length`, `Substr`, `Coalesce`, `NullIf`, `Round`, `Abs` | ✅ | portable names mapped through `Func`; non-Expr args bound |
 | Per-dialect "now" | `pg.Now()`, `mysql.Now()`, `sqlite.Now()`, `oracle.Now()` | ✅ | `now()`, `NOW()`, `CURRENT_TIMESTAMP`, `SYSTIMESTAMP` |
-| Aggregates | `Count`, `CountStar`, `CountDistinct`, `Sum[T]`, `Avg[T]`, `Min[T]`, `Max[T]` | ✅ | return `Value[T]`, usable in `Select`/`Having` predicates |
-| Aggregate modifiers | `.Distinct()`, `.OrderBy(...)`, `.Filter(cond)`, `.WithinGroup(...)`, `StringAgg`, `Percentile` | 🧭 planned | need `FeatureFilterClause`, `FeatureAggOrderBy`, `FeatureWithinGroup`, ... |
-| Window functions | `.Over(PartitionBy(...), OrderBy(...), frame)`, `RowNumber`, `Rank`, `DenseRank`, `Lead`, `Lag`, `FirstValue`, `LastValue`, `Ntile` | 🧭 planned | `GroupsBetween` needs a feature cell; others native everywhere |
+| Aggregates | `Count`, `CountStar`, `CountDistinct`, `Sum[T]`, `Avg[T]`, `Min[T]`, `Max[T]` | ✅ | return `*Agg[T]` (embeds `Value[T]`): predicates + chained modifiers work on the result |
+| Aggregate modifiers | `Agg.Distinct()`, `Agg.OrderBy(...)`, `Agg.Filter(cond)`, `Agg.WithinGroup(...)` | ✅ | `Filter`: native PG/SQLite, `CASE WHEN` emulation MySQL/Oracle. `OrderBy`: native PG/SQLite (3.44+), else `*UnsupportedError`. `WithinGroup`: native PG/Oracle, else `*UnsupportedError` |
+| Ordered-set aggregates | `PercentileCont(frac, expr)`, `PercentileDisc(frac, expr)` | ✅ | `PERCENTILE_*(?) WITHIN GROUP (ORDER BY expr)`; fraction bound; PG/Oracle native |
+| Portable string aggregate | `StringAgg` | 🧭 planned | dialect-specific: `string_agg` / `group_concat` / `listagg` |
+| Window functions | `RowNumber`, `Rank`, `DenseRank`, `Ntile`, `Lead`, `Lag`, `FirstValue`, `LastValue`, `WindowFunc[T](name, args...)` → `.Over(...)` | ✅ | `Lead(v [, offset])`; use `WindowFunc("LEAD", v, offset, default)` for a default-value arg; `Over(...)` is required |
+| Window spec | `Over(PartitionBy(...), OrderBy(...), RowsBetween/RangeBetween/GroupsBetween(...))` | ✅ | bounds: `UnboundedPreceding()`, `Preceding(n)`, `CurrentRow()`, `Following(n)`, `UnboundedFollowing()` |
+| Aggregate as window | `Sum(x).Over(...)`, `CountStar().Filter(cond).Over(...)` | ✅ | syntax order: `agg(...) [WITHIN GROUP (...)] [FILTER (WHERE ...)] [OVER (...)]` |
+| GROUPS window frame | `GroupsBetween(...)` | ✅ PG/SQLite only | MySQL/Oracle/Oracle 11g return `*UnsupportedError` (`FeatureWindowFrameGroups`) |
 
 Files: `value.go` (`Value[T]`, predicates, arithmetic, `Val`, `RawValue`),
-`funcs.go` (`Func`, `Keyword`, `Cast`, scalar wrappers, aggregates),
-`case.go` (`Case[T]`), plus `pg|mysql|sqlite|oracle/funcs.go` for dialect
-"now" wrappers. `catalog/constructs.json` tracks implemented vs planned entries.
+`funcs.go` (`Func`, `Keyword`, `Cast`, scalar wrappers, aggregates + modifiers),
+`window.go` (window spec, frames, window functions), `case.go` (`Case[T]`),
+plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
+`catalog/constructs.json` tracks implemented vs planned entries.
 
 ## 6. Dialect capabilities — single source of truth
 
@@ -185,9 +191,9 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |
-| Feature behavior | rendered output matches `native`/`emulated`/`unsupported` for all 5 dialects × 7 features | `features_test.go` |
+| Feature behavior | rendered output matches `native`/`emulated`/`unsupported` for all 5 dialects × every `Feature` | `features_test.go` |
 | Dialect pagination matrix | limit / offset / both across 5 dialects (and Oracle 11g ROWNUM wrap) | `TestPaginationPerDialect` |
 | README sync | generated matrix matches `featureSupport` | `TestREADMESupportMatrixInSync` |
 | Exec / tx | exact driver call log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoints, injection-name rejection | `exec/exec_test.go` (fake `database/sql/driver`, zero deps) |
