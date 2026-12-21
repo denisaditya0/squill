@@ -231,7 +231,8 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			},
 			native: contains("IS DISTINCT FROM"),
 			emulated: func(sql string) bool {
-				return strings.Contains(sql, "IS NULL") && !strings.Contains(sql, "IS DISTINCT FROM")
+				return (strings.Contains(sql, "IS NULL") || strings.Contains(sql, "<=>")) &&
+					!strings.Contains(sql, "IS DISTINCT FROM")
 			},
 		},
 		{

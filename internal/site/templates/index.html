@@ -224,6 +224,8 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
         <thead><tr><th>Test layer</th><th>What it proves</th><th>Where</th></tr></thead>
         <tbody>
           <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code>, <code>funcs_test.go</code>, <code>case_test.go</code>, <code>value_test.go</code>, <code>types_test.go</code>, <code>create_test.go</code>, <code>agg_window_test.go</code>, <code>upsert_test.go</code>, <code>statement_extra_test.go</code>, <code>remaining_test.go</code></td></tr>
+          <tr><td>Security regression</td><td>Dialect-safe literal escaping (MySQL backslash breakout, NUL, non-finite floats), quote-embedded identifiers, custom-dialect fallback, Raw placeholder mismatch</td><td><code>security_test.go</code></td></tr>
+          <tr><td>Render benchmarks</td><td>ns/op + allocs/op for SELECT/INSERT/upsert/IN/Raw/StringAgg/Values/set ops (<code>go test -bench . -benchmem</code>)</td><td><code>bench_test.go</code></td></tr>
           <tr><td>Matrix completeness</td><td>Every dialect declares every feature in <code>features.go</code></td><td><code>features_internal_test.go</code></td></tr>
           <tr><td>Matrix behavior</td><td>Rendered SQL matches <code>native</code> / <code>emulated</code> / <code>unsupported</code></td><td><code>features_test.go</code></td></tr>
           <tr><td>Pagination matrix</td><td>Limit / offset / both across 5 dialect behaviors</td><td><code>TestPaginationPerDialect</code></td></tr>
@@ -242,7 +244,7 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
     <ul class="roadmap">
       {{range .Report.Areas}}{{if .Planned}}<li><code>{{.Area}}</code> — {{.Planned}} planned</li>{{end}}{{end}}
     </ul>
-    <p>Per-item backlog (node names + applicable dialects) is on the <a href="catalog.html">catalog &amp; progress page</a>. Codegen (<code>cmd/squill-gen</code>), typed <code>Fetch[T]</code>/scan helpers and batch execution remain future work.</p>
+    <p>Per-item backlog (node names + applicable dialects) is on the <a href="catalog.html">catalog &amp; progress page</a>. Codegen (<code>cmd/squill-gen</code>) and cross-dialect migration helpers remain future work; typed <code>Fetch[T]</code>/scan helpers and batch execution are available in <code>squill/exec</code>.</p>
   </div>
 </section>
 

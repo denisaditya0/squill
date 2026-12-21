@@ -49,6 +49,7 @@ type Type struct {
 	n     int    // length (VarChar) or precision (Decimal)
 	scale int    // scale (Decimal)
 	raw   string // raw SQL type (NativeType)
+	ok    bool   // cached validation result for NativeType
 }
 
 // Logical column types.
@@ -79,7 +80,9 @@ func Decimal(precision, scale int) Type {
 // NativeType wraps a raw dialect-specific type name such as "citext" or
 // "vector(3)". The name is validated at render time and must be a code-level
 // constant, never user input.
-func NativeType(sql string) Type { return Type{kind: typeNative, raw: sql} }
+func NativeType(sql string) Type {
+	return Type{kind: typeNative, raw: sql, ok: castTypeRe.MatchString(sql)}
+}
 
 // IsZero reports whether t is the zero (unset) Type.
 func (t Type) IsZero() bool { return t.kind == typeUnset }
@@ -97,7 +100,7 @@ func (t Type) validate() error {
 			return fmt.Errorf("squill: Decimal(%d,%d) requires precision > 0 and 0 <= scale <= precision", t.n, t.scale)
 		}
 	case typeNative:
-		if !castTypeRe.MatchString(t.raw) {
+		if !t.ok {
 			return fmt.Errorf("squill: invalid native type name %q", t.raw)
 		}
 	}

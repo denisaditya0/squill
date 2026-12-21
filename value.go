@@ -210,6 +210,22 @@ func (d distinctExpr) writeSQL(c *ctx) {
 		d.rhs.writeSQL(c)
 		return
 	}
+	if nse, ok := c.d.(nullSafeEqualer); ok && nse.nullSafeEqual() {
+		// MySQL: <=> is null-safe equality; IS DISTINCT FROM is NOT (a <=> b).
+		// Avoids duplicating operands/binds and is more index-friendly.
+		if d.not {
+			d.lhs.writeSQL(c)
+			c.write(" <=> ")
+			d.rhs.writeSQL(c)
+			return
+		}
+		c.write("NOT (")
+		d.lhs.writeSQL(c)
+		c.write(" <=> ")
+		d.rhs.writeSQL(c)
+		c.writeByte(')')
+		return
+	}
 	if d.not {
 		// (lhs = rhs OR (lhs IS NULL AND rhs IS NULL))
 		c.writeByte('(')

@@ -8,6 +8,7 @@
 package squill
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -53,15 +54,111 @@ type Dialect interface {
 
 type paginateFunc func(stmt string, limit, offset *uint64) (string, error)
 
+type placeholderStyle int
+
+const (
+	placeholderQuestion placeholderStyle = iota
+	placeholderDollar
+	placeholderColon
+)
+
+// Optional fast-path interfaces implemented by the built-in dialect. External
+// Dialect implementations keep using Quote/Placeholder.
+type identAppender interface {
+	appendQuoted(dst []byte, s string) []byte
+}
+
+type placeholderAppender interface {
+	appendPlaceholder(dst []byte, n int) []byte
+}
+
+type stringLiteralWriter interface {
+	writeStringLiteral(c *ctx, s string)
+}
+
+type nullSafeEqualer interface {
+	nullSafeEqual() bool
+}
+
 type dialect struct {
-	id          dialectID
-	name        string
-	quote       func(string) string
-	placeholder func(int) string
-	paginate    paginateFunc
-	identity    IdentityStyle
-	upsertStyle UpsertStyle
-	stringAgg   StringAggStyle
+	id               dialectID
+	name             string
+	quote            func(string) string
+	placeholder      func(int) string
+	paginate         paginateFunc
+	identity         IdentityStyle
+	upsertStyle      UpsertStyle
+	stringAgg        StringAggStyle
+	quoteChar        byte
+	ph               placeholderStyle
+	backslashEscapes bool // MySQL-style backslash escaping in string literals
+	nullSafeEq       bool // MySQL <=> null-safe equality operator
+}
+
+func (d *dialect) appendQuoted(dst []byte, s string) []byte {
+	q := d.quoteChar
+	if q == 0 {
+		return append(dst, d.quote(s)...)
+	}
+	dst = append(dst, q)
+	for i := 0; i < len(s); i++ {
+		if s[i] == q {
+			dst = append(dst, q)
+		}
+		dst = append(dst, s[i])
+	}
+	return append(dst, q)
+}
+
+func (d *dialect) appendPlaceholder(dst []byte, n int) []byte {
+	switch d.ph {
+	case placeholderDollar:
+		dst = append(dst, '$')
+		return strconv.AppendInt(dst, int64(n), 10)
+	case placeholderColon:
+		dst = append(dst, ':')
+		return strconv.AppendInt(dst, int64(n), 10)
+	default:
+		return append(dst, '?')
+	}
+}
+
+func (d *dialect) nullSafeEqual() bool { return d.nullSafeEq }
+
+// writeStringLiteral writes a dialect-safe single-quoted SQL string literal into
+// c. MySQL/MariaDB (backslash escapes enabled by default) needs backslash
+// doubling and quote doubling; PostgreSQL (standard_conforming_strings=on,
+// the default), Oracle and SQLite use SQL-standard quote doubling. NUL bytes
+// are rejected.
+func (d *dialect) writeStringLiteral(c *ctx, s string) {
+	for i := 0; i < len(s); i++ {
+		if s[i] == 0 {
+			c.fail(errors.New("squill: string literal contains a NUL byte"))
+			return
+		}
+	}
+	c.writeByte('\'')
+	if d.backslashEscapes {
+		for i := 0; i < len(s); i++ {
+			switch s[i] {
+			case '\\':
+				c.write("\\\\")
+			case '\'':
+				c.write("''")
+			default:
+				c.writeByte(s[i])
+			}
+		}
+	} else {
+		for i := 0; i < len(s); i++ {
+			if s[i] == '\'' {
+				c.write("''")
+			} else {
+				c.writeByte(s[i])
+			}
+		}
+	}
+	c.writeByte('\'')
 }
 
 func (d *dialect) IdentityStyle() IdentityStyle   { return d.identity }
@@ -119,6 +216,9 @@ func pagSQLite(stmt string, limit, offset *uint64) (string, error) {
 
 // pagOracle12 uses the 12c+ row_limiting_clause.
 func pagOracle12(stmt string, limit, offset *uint64) (string, error) {
+	if limit == nil && offset == nil {
+		return stmt, nil
+	}
 	var b strings.Builder
 	b.WriteString(stmt)
 	if offset != nil {
@@ -163,17 +263,23 @@ var (
 		identity:    IdentityGenerated,
 		upsertStyle: UpsertStyleOnConflict,
 		stringAgg:   StringAggPostgres,
+		quoteChar:   '"',
+		ph:          placeholderDollar,
 	}
 
 	MySQL Dialect = &dialect{
-		id:          idMySQL,
-		name:        "mysql",
-		quote:       quoteBacktick,
-		placeholder: questionPlaceholder,
-		paginate:    pagMySQL,
-		identity:    IdentityAutoIncrement,
-		upsertStyle: UpsertStyleOnDuplicateKey,
-		stringAgg:   StringAggMySQL,
+		id:               idMySQL,
+		name:             "mysql",
+		quote:            quoteBacktick,
+		placeholder:      questionPlaceholder,
+		paginate:         pagMySQL,
+		identity:         IdentityAutoIncrement,
+		upsertStyle:      UpsertStyleOnDuplicateKey,
+		stringAgg:        StringAggMySQL,
+		quoteChar:        '`',
+		ph:               placeholderQuestion,
+		backslashEscapes: true,
+		nullSafeEq:       true,
 	}
 
 	SQLite Dialect = &dialect{
@@ -185,6 +291,8 @@ var (
 		identity:    IdentitySQLite,
 		upsertStyle: UpsertStyleOnConflict,
 		stringAgg:   StringAggSQLite,
+		quoteChar:   '"',
+		ph:          placeholderQuestion,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -197,6 +305,8 @@ var (
 		identity:    IdentityGenerated,
 		upsertStyle: UpsertStyleMerge,
 		stringAgg:   StringAggOracle,
+		quoteChar:   '"',
+		ph:          placeholderColon,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -209,6 +319,8 @@ var (
 		identity:    IdentityNone,
 		upsertStyle: UpsertStyleMerge,
 		stringAgg:   StringAggOracle,
+		quoteChar:   '"',
+		ph:          placeholderColon,
 	}
 
 	// Oracle is an alias for Oracle12.

@@ -20,11 +20,14 @@ func TestNullSafeDistinct(t *testing.T) {
 	check(t, "is distinct from sqlite", sqlite.Default.Select(usersID).From(users).Where(usersName.IsDistinctFrom("x")),
 		`SELECT "users"."id" FROM "users" WHERE "users"."name" IS DISTINCT FROM ?`, []any{"x"})
 
-	// MySQL/Oracle are emulated with explicit NULL checks; the bound value is
-	// rendered once per NULL check.
+	// MySQL uses the null-safe equality operator (<=>), so operands are
+	// rendered once. Oracle has no <=> and is emulated with NULL checks.
 	check(t, "is distinct from mysql emulated", mysql.Default.Select(usersID).From(users).Where(usersName.IsDistinctFrom("x")),
-		"SELECT `users`.`id` FROM `users` WHERE (`users`.`name` <> ? OR (`users`.`name` IS NULL AND ? IS NOT NULL) OR (`users`.`name` IS NOT NULL AND ? IS NULL))",
-		[]any{"x", "x", "x"})
+		"SELECT `users`.`id` FROM `users` WHERE NOT (`users`.`name` <=> ?)",
+		[]any{"x"})
+
+	check(t, "is not distinct from mysql", mysql.Default.Select(usersID).From(users).Where(usersName.IsNotDistinctFrom("x")),
+		"SELECT `users`.`id` FROM `users` WHERE `users`.`name` <=> ?", []any{"x"})
 
 	check(t, "is not distinct from oracle emulated", oracle.Default.Select(usersID).From(users).Where(usersName.IsNotDistinctFrom("x")),
 		`SELECT "users"."id" FROM "users" WHERE ("users"."name" = :1 OR ("users"."name" IS NULL AND :2 IS NULL))`,
@@ -32,7 +35,7 @@ func TestNullSafeDistinct(t *testing.T) {
 
 	// Field-to-field has no bound values.
 	check(t, "is distinct from columns mysql", mysql.Default.Select(usersID).From(users).Where(usersName.IsDistinctFromField(usersName)),
-		"SELECT `users`.`id` FROM `users` WHERE (`users`.`name` <> `users`.`name` OR (`users`.`name` IS NULL AND `users`.`name` IS NOT NULL) OR (`users`.`name` IS NOT NULL AND `users`.`name` IS NULL))",
+		"SELECT `users`.`id` FROM `users` WHERE NOT (`users`.`name` <=> `users`.`name`)",
 		nil)
 }
 

@@ -175,12 +175,15 @@ func (b *InsertBuilder) writeUpsertMerge(c *ctx) {
 		c.fail(errors.New("squill: Oracle upsert (MERGE) requires OnConflict target columns"))
 		return
 	}
-	colSet := make(map[string]bool, len(b.cols))
-	for _, col := range b.cols {
-		colSet[col] = true
-	}
 	for _, t := range u.target {
-		if !colSet[t] {
+		found := false
+		for _, col := range b.cols {
+			if col == t {
+				found = true
+				break
+			}
+		}
+		if !found {
 			c.fail(fmt.Errorf("squill: Oracle upsert target column %q must be listed in Columns", t))
 			return
 		}

@@ -122,7 +122,11 @@ func (u *UnionBuilder) ToSQL() (string, []any, error) {
 }
 
 func (u *UnionBuilder) writeSQL(c *ctx) {
-	c.writePaginated(u.limit, u.offset, u.writeCore)
+	if u.limit == nil && u.offset == nil {
+		u.writeCore(c)
+	} else {
+		c.writePaginated(u.limit, u.offset, u.writeCore)
+	}
 }
 
 func (u *UnionBuilder) writeCore(c *ctx) {
@@ -197,6 +201,11 @@ func (v *ValuesBuilder) writeSQL(c *ctx) {
 		return
 	}
 	c.write("VALUES ")
+	n := 0
+	for _, row := range v.rows {
+		n += len(row)
+	}
+	c.reserveArgs(n)
 	for i, row := range v.rows {
 		if i > 0 {
 			c.write(", ")

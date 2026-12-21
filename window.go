@@ -169,9 +169,10 @@ func (w *windowSpec) writeSQL(c *ctx) {
 //	RowNumber().Over(PartitionBy(UsersActive), OrderBy(Desc(OrdersTotal))).Lte(int64(10))
 type WinFn[T any] struct {
 	Value[T]
-	name string
-	args []Expr
-	over *windowSpec
+	name  string
+	args  []Expr
+	over  *windowSpec
+	valid bool
 }
 
 // WindowFunc builds a generic window function call:
@@ -185,7 +186,7 @@ func WindowFunc[T any](name string, args ...any) *WinFn[T] {
 	for i, a := range args {
 		xs[i] = toValueExpr(a)
 	}
-	w := &WinFn[T]{name: name, args: xs}
+	w := &WinFn[T]{name: name, args: xs, valid: sqlNameRe.MatchString(name)}
 	w.Value = NewValue[T](w)
 	return w
 }
@@ -197,7 +198,7 @@ func (w *WinFn[T]) Over(opts ...WindowOption) *WinFn[T] {
 }
 
 func (w *WinFn[T]) writeSQL(c *ctx) {
-	if !sqlNameRe.MatchString(w.name) {
+	if !w.valid {
 		c.fail(fmt.Errorf("squill: WindowFunc: invalid function name %q", w.name))
 		return
 	}

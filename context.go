@@ -1,5 +1,7 @@
 package squill
 
+import "slices"
+
 // ctx is the single render state: output buffer, accumulated args and the
 // dialect being rendered for. One ctx is created per top-level ToSQL call, so
 // placeholder numbering flows correctly through every nested node.
@@ -15,11 +17,29 @@ type ctx struct {
 
 func (c *ctx) write(s string)   { c.buf = append(c.buf, s...) }
 func (c *ctx) writeByte(b byte) { c.buf = append(c.buf, b) }
-func (c *ctx) ident(s string)   { c.buf = append(c.buf, c.d.Quote(s)...) }
+func (c *ctx) ident(s string) {
+	if a, ok := c.d.(identAppender); ok {
+		c.buf = a.appendQuoted(c.buf, s)
+		return
+	}
+	c.buf = append(c.buf, c.d.Quote(s)...)
+}
 
 func (c *ctx) bind(v any) {
 	c.args = append(c.args, v)
-	c.buf = append(c.buf, c.d.Placeholder(len(c.args))...)
+	n := len(c.args)
+	if a, ok := c.d.(placeholderAppender); ok {
+		c.buf = a.appendPlaceholder(c.buf, n)
+		return
+	}
+	c.buf = append(c.buf, c.d.Placeholder(n)...)
+}
+
+// reserveArgs grows the arg slice once for a known number of upcoming binds.
+func (c *ctx) reserveArgs(n int) {
+	if n > 0 {
+		c.args = slices.Grow(c.args, n)
+	}
 }
 
 func (c *ctx) fail(err error) {
@@ -33,7 +53,7 @@ func (c *ctx) unsupported(f Feature) {
 }
 
 func render(d Dialect, n Expr) (string, []any, error) {
-	c := &ctx{d: d}
+	c := &ctx{d: d, buf: make([]byte, 0, 256)}
 	n.writeSQL(c)
 	if c.err != nil {
 		return "", nil, c.err

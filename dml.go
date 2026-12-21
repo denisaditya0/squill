@@ -237,6 +237,11 @@ func (b *InsertBuilder) writeInsertHead(c *ctx) {
 		c.writeByte(')')
 	}
 	c.write(" VALUES ")
+	n := 0
+	for _, row := range b.rows {
+		n += len(row)
+	}
+	c.reserveArgs(n)
 	for i, row := range b.rows {
 		if i > 0 {
 			c.write(", ")

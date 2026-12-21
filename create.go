@@ -3,6 +3,7 @@ package squill
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -230,10 +231,14 @@ func (b *CreateTableBuilder) writeColumn(c *ctx, col *columnDef) {
 	}
 }
 
-// writeSQLStringLiteral writes a single-quoted SQL string literal (single
-// quotes are doubled). Used for DDL defaults and dialect-required literal
-// separators, never for user input.
+// writeSQLStringLiteral writes a single-quoted SQL string literal escaping
+// single quotes (and backslashes on MySQL-style dialects). Used for DDL defaults
+// and dialect-required literal separators, never for user input.
 func writeSQLStringLiteral(c *ctx, s string) {
+	if w, ok := c.d.(stringLiteralWriter); ok {
+		w.writeStringLiteral(c, s)
+		return
+	}
 	c.writeByte('\'')
 	c.write(strings.ReplaceAll(s, "'", "''"))
 	c.writeByte('\'')
@@ -277,8 +282,17 @@ func writeDefaultValue(c *ctx, v any) {
 	case uint64:
 		c.write(strconv.FormatUint(x, 10))
 	case float32:
-		c.write(strconv.FormatFloat(float64(x), 'g', -1, 32))
+		v := float64(x)
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			c.fail(fmt.Errorf("squill: Default: non-finite float value %v", x))
+			return
+		}
+		c.write(strconv.FormatFloat(v, 'g', -1, 32))
 	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			c.fail(fmt.Errorf("squill: Default: non-finite float value %v", x))
+			return
+		}
 		c.write(strconv.FormatFloat(x, 'g', -1, 64))
 	default:
 		c.fail(fmt.Errorf("squill: Default: unsupported value type %T (use DefaultExpr with Raw for SQL expressions)", v))

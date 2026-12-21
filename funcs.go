@@ -18,12 +18,13 @@ var castTypeRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za
 // ---------- generic function / keyword / cast ----------
 
 type funcExpr struct {
-	name string
-	args []Expr
+	name  string
+	args  []Expr
+	valid bool
 }
 
 func (e funcExpr) writeSQL(c *ctx) {
-	if !sqlNameRe.MatchString(e.name) {
+	if !e.valid {
 		c.fail(fmt.Errorf("squill: Func: invalid function name %q", e.name))
 		return
 	}
@@ -51,13 +52,16 @@ func Func[T any](name string, args ...any) Value[T] {
 	for i, a := range args {
 		xs[i] = toValueExpr(a)
 	}
-	return NewValue[T](funcExpr{name: name, args: xs})
+	return NewValue[T](funcExpr{name: name, args: xs, valid: sqlNameRe.MatchString(name)})
 }
 
-type keywordExpr struct{ kw string }
+type keywordExpr struct {
+	kw    string
+	valid bool
+}
 
 func (e keywordExpr) writeSQL(c *ctx) {
-	if !sqlNameRe.MatchString(e.kw) {
+	if !e.valid {
 		c.fail(fmt.Errorf("squill: Keyword: invalid keyword %q", e.kw))
 		return
 	}
@@ -67,16 +71,17 @@ func (e keywordExpr) writeSQL(c *ctx) {
 // Keyword renders a bare SQL keyword or niladic value without parentheses,
 // such as CURRENT_TIMESTAMP or SYSTIMESTAMP.
 func Keyword[T any](kw string) Value[T] {
-	return NewValue[T](keywordExpr{kw: kw})
+	return NewValue[T](keywordExpr{kw: kw, valid: sqlNameRe.MatchString(kw)})
 }
 
 type castExpr struct {
-	x   Expr
-	typ string
+	x     Expr
+	typ   string
+	valid bool
 }
 
 func (e castExpr) writeSQL(c *ctx) {
-	if !castTypeRe.MatchString(e.typ) {
+	if !e.valid {
 		c.fail(fmt.Errorf("squill: Cast: invalid SQL type %q", e.typ))
 		return
 	}
@@ -97,7 +102,7 @@ func Cast[T any](x any, sqlType string) Value[T] {
 	if e == nil {
 		e = invalidExpr{x}
 	}
-	return NewValue[T](castExpr{x: e, typ: sqlType})
+	return NewValue[T](castExpr{x: e, typ: sqlType, valid: castTypeRe.MatchString(sqlType)})
 }
 
 // ---------- curated scalar wrappers (portable names) ----------

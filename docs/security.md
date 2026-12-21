@@ -7,10 +7,11 @@ what to review when changing the builder.
 
 | Input kind | Examples | Allowed source | How squill handles it |
 |---|---|---|---|
-| **Values** | filter values, insert/update payloads, `IN` lists, LIKE patterns | Untrusted user input ✅ | Always bound via `c.bind` (placeholders); delivered as driver args |
-| **Identifiers** | table names, column names, aliases, CTE names | Code-defined `Table`/`Field[T]` (generated schema) only | Always quoted through `c.ident` (quote char doubled) |
-| **Syntax / structure** | clauses, joins, operators, `ASC`/`DESC`, `LIMIT` values | Builder methods / constants only | Not strings: `Asc`/`Desc` funcs, `uint64` pagination, dedicated nodes |
+| **Values** | filter values, insert/update payloads, `IN` lists, LIKE patterns, `Values`/`Set`/`Assign`/`Func` args | Untrusted user input ✅ | Always bound via `c.bind` (placeholders); delivered as driver args |
+| **Identifiers** | table names, column names, aliases, CTE names (DDL + `Table`/`Field`) | Code-defined `Table`/`Field[T]` (generated schema) only | Always quoted through `c.ident` (quote char doubled) |
+| **Syntax / structure** | clauses, joins, operators, `ASC`/`DESC`, `LIMIT` values, `Default`/`StringAgg` separator | Builder methods / constants only | Not strings: `Asc`/`Desc` funcs, `uint64` pagination, dedicated nodes; literals are escaped per dialect (see §2) |
 | **Raw SQL text** | `Raw(sql, args...)`, `RawSQL(sql, args...)` | Code constants only ❌ never user input | `?` placeholders rewritten; **args still bound**; `??` literal `?` |
+| **Plain `string` in expression positions** | `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`, `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`/`Union*` bodies, `As`/`Subquery`/`Lateral`/`Asc`/`Desc`, `Row`, `Case` operand, `Cast`/`CastType` input, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup` | Code constants only ❌ never user input | Treated as **raw, unquoted SQL** (like `Raw`); they bypass identifier quoting. Only value positions (`Values`, `Set`, `Assign`, `Func` args, `RowVals`, comparisons) bind strings |
 
 Rule of thumb: **user input may only ever flow into a value position.** For
 anything that must be chosen dynamically from a request (sort column, filter
@@ -69,7 +70,28 @@ Future helpers that fit here: a generic whitelist lookup (map key -> typed
 - Placeholder/arg mismatch is an error in both directions (too few args, extra
   args), which prevents silent positional drift.
 
-### 2. LIKE / ILIKE patterns are not parameter-injection, but are wildcard-injectable
+### 2. Plain strings are raw SQL, and inlined literals must be constants
+
+- Many `...any` methods accept a plain `string` and treat it as **raw SQL**:
+  `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`,
+  `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`, `Union*`, `As`,
+  `Subquery`, `Lateral`, `Asc`/`Desc`, `Row`, the `Case` operand,
+  `Cast`/`CastType` input, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup`.
+  Unlike DDL (which quotes table/column names) and value positions (which bind
+  strings), these strings are emitted verbatim and unquoted: passing a
+  request-derived string there is direct SQL injection. Pass `Field[T]`,
+  `Table`, `Col`, or `Raw`/`RawSQL` constants instead.
+- Where the builder must inline a **string literal** — `Column.Default(string)`
+  on DDL and the `StringAgg` separator on MySQL/Oracle (those dialects require
+  a literal) — it encodes it per dialect: `'` is doubled everywhere; MySQL
+  also doubles `\` (its default backslash-escape mode would otherwise let
+  `\'` break out of the literal); NUL bytes are rejected on every dialect.
+  These values must still be code constants, never user input. On PostgreSQL
+  with `standard_conforming_strings=off`, backslashes would need extra care —
+  keep literals constant-only there too.
+- `Default(float)` rejects `NaN`/`±Inf` instead of emitting invalid SQL.
+
+### 3. LIKE / ILIKE patterns are not parameter-injection, but are wildcard-injectable
 
 `%` and `_` in user input change pattern semantics (`Like("%"+input+"%")`).
 Escape `%`, `_`, and the escape character itself, and use an explicit
@@ -77,7 +99,7 @@ Escape `%`, `_`, and the escape character itself, and use an explicit
 `usersName.Like("%" + squill.EscapeLike(input) + "%")`. Document the pattern
 syntax wherever users pass wildcard input.
 
-### 3. Identifier / type / function names built at runtime
+### 4. Identifier / type / function names built at runtime
 
 If a name must be dynamic and cannot come from a `Table`/`Field`:
 
@@ -86,27 +108,43 @@ If a name must be dynamic and cannot come from a `Table`/`Field`:
 - prefer a whitelist over validation,
 - never accept dotted multi-token expressions.
 
-Function names, cast type names and raw table strings in `Raw`/strings share
-this rule. Savepoint names in `exec.Tx.Savepoint/RollbackTo` are validated with
-that identifier pattern (tested with an injection attempt).
+Function names (`Func`, `WindowFunc`, `Keyword`), cast type names (`Cast`,
+`CastType`, `NativeType`) are validated against a strict identifier/type
+pattern at construction; invalid names fail at `ToSQL()`. Raw table strings in
+`Raw`/plain expression strings bypass validation and quote nothing — keep them
+constants. Savepoint names in `exec.Tx.Savepoint/RollbackTo` are validated with
+the identifier pattern (tested with an injection attempt).
 
-### 4. Emulation must not silently diverge
+### 5. Emulation must not silently diverge
 
 Emulated features are deterministic rewrites and are marked `emulated` in
 `featureSupport`:
 
 - `ILIKE` -> `LOWER(a) LIKE LOWER(b)` (locale/ASCII limitations: SQLite
-  `LOWER` is ASCII-only; collation differences remain).
-- MySQL `NULLS FIRST/LAST` -> leading `IS NULL` / `IS NOT NULL` sort key.
+  `LOWER` is ASCII-only; collation differences remain; plain B-tree indexes on
+  the column are not used — create expression indexes if needed).
+- MySQL `NULLS FIRST/LAST` -> leading `IS NULL` / `IS NOT NULL` sort key (the
+  sort expression is rendered twice, so binds repeat and indexes may not apply).
+- MySQL `IS [NOT] DISTINCT FROM` -> `<=>` / `NOT (a <=> b)` (renders each
+  operand once). Oracle has no `<=>` and uses explicit NULL checks, which
+  render operands/binds more than once.
+- Aggregate `FILTER (WHERE ...)` off PostgreSQL/SQLite -> `CASE WHEN ...`.
+- MySQL `VALUES` statement -> `VALUES ROW(...), ROW(...)`.
+- Oracle upserts -> `MERGE` (one `SELECT ... FROM dual` source per row, joined
+  with `UNION ALL`); Oracle 11g inserts -> `INSERT ALL`.
 - Oracle omits `AS` for table aliases and the `RECURSIVE` keyword.
 - Oracle 11g pagination via nested `ROWNUM`.
 - Oracle treats empty string as NULL; beware behavior differences for values.
+
+Because some emulations re-render an operand, a volatile function expression
+there is evaluated more than once in the generated SQL; prefer binding computed
+values when that matters.
 
 Unsupported features return `*UnsupportedError` — fail closed. Never add a
 silent fallback that changes semantics or needs an extra round-trip without an
 explicit design decision.
 
-### 5. Logging, errors and PII
+### 6. Logging, errors and PII
 
 - `ToSQL()` returns `(sql, args)` separately; errors from rendering do not
   include bound args. `Raw` error messages quote the raw SQL fragment so a
@@ -116,7 +154,7 @@ explicit design decision.
 - Future codegen (`cmd/squill-gen`) must not print DSNs/passwords; use env vars
   and least-privilege read-only introspection users.
 
-### 6. Exec layer (`squill/exec`)
+### 7. Exec layer (`squill/exec`)
 
 - `WithTx` / `WithTxOptions` roll back on returned errors and panics (panic is
   re-raised after rollback). Commit is explicit.
@@ -124,20 +162,41 @@ explicit design decision.
 - Driver-level `Tx.ExecContext` etc. are exposed for raw commands: same
   constants-only rule applies to their query strings.
 
-### 7. Codegen / DDL (future)
+### 8. DDL builders and codegen (codegen future)
 
-- Introspection queries must be read-only and limit output to the target schema.
-- Generated schema files are the trust boundary for identifiers; review their
-  diffs like code.
-- Generated DDL builders must validate dynamic type/name inputs as above.
+- DDL builders (`CreateTable`, `CreateIndex`, `AlterTable`, `DropTable`,
+  `DropIndex`, `Truncate`) quote table/column identifiers and escape string
+  literals as described in §2; dynamic names still belong in code constants.
+- Codegen (`cmd/squill-gen`, future):
+  - Introspection queries must be read-only and limit output to the target schema.
+  - Generated schema files are the trust boundary for identifiers; review their
+    diffs like code.
+  - Generated DDL builders must validate dynamic type/name inputs as above.
 
 ## Test expectations for security-relevant changes
 
-- Quoting/escaping tests for identifiers containing quote characters and dots.
-- Placeholder/arg mismatch errors for `Raw` and `RawSQL`.
+- `security_test.go` covers: dialect-safe string literal escaping (MySQL
+  backslash breakout, trailing backslash, NUL rejection, non-finite floats),
+  `StringAgg` separator escaping, identifiers/aliases with embedded quote
+  characters, the custom-`Dialect` fallback path, and `Raw` placeholder/arg
+  mismatch errors.
+- Placeholder/arg mismatch errors for `Raw` and `RawSQL` (both directions).
 - Savepoint name rejection tests.
 - Unknown dialect features return `*UnsupportedError`.
 - When adding `EscapeLike`, test `%`, `_`, escape char, and combinations.
+
+## Concurrency
+
+- Built-in dialects and `featureSupport`/`typeNames` maps are immutable after
+  init; `ToSQL()` on a constructed builder is read-only and safe to call
+  concurrently, provided the builder/expression is not mutated.
+- Builders mutate in place and return the receiver. Chainable expression
+  methods (`Agg.Distinct/OrderBy/WithinGroup/Filter/Over`, `Case.When/Else`,
+  `WinFn.Over`, `StringAgg.OrderBy`, `OrderTerm.NullsFirst/Last`) also mutate
+  the receiver: do not share a value across goroutines while configuring it —
+  build per query or treat it as frozen once shared.
+- `Raw`/`RawValue`/`RawSQL` keep the variadic args slice; do not mutate a
+  caller-owned slice after passing it.
 
 ## Review checklist
 

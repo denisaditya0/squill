@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -106,6 +107,10 @@ func Load(root string) (*Catalog, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return nil, fmt.Errorf("%s: unexpected trailing data after JSON object", path)
 	}
 	if raw.Version != 1 {
 		return nil, fmt.Errorf("%s: unsupported version %d (want 1)", path, raw.Version)

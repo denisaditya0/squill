@@ -175,11 +175,16 @@ db.CreateTable("users").
   (`FeatureIdentity`). Identity + `Default` is rejected everywhere.
 - `IfNotExists` → `FeatureCreateIfNotExists` (PG/MySQL/SQLite; Oracle unsupported).
 - `Default` renders bool via `FeatureBoolLiteral` (PG/MySQL/SQLite `TRUE/FALSE`, Oracle
-  `1/0`), strings with `''` doubling, numeric literals; unsupported Go types fail.
-  `DefaultExpr` renders any expression (`Raw("CURRENT_TIMESTAMP")`). DEFAULT is emitted
-  before inline constraints (`DEFAULT 1 NOT NULL`) because Oracle rejects the reverse order.
-- Out of scope in this basic slice: FKs, CHECK, composite/table-level primary keys,
-  `CREATE INDEX`, `ALTER`/`DROP`/`TRUNCATE` (still planned in the catalog).
+  `1/0`), numeric literals (rejecting `NaN`/`±Inf`), and strings as dialect-safe
+  literals: `'` doubled everywhere, `\` doubled as well on MySQL (backslash-escape
+  mode), NUL bytes rejected; unsupported Go types fail. Keep string defaults
+  constant-only. `DefaultExpr` renders any expression
+  (`Raw("CURRENT_TIMESTAMP")`). DEFAULT is emitted before inline constraints
+  (`DEFAULT 1 NOT NULL`) because Oracle rejects the reverse order.
+- Still out of scope in `CREATE TABLE`: FKs, CHECK, composite/table-level primary
+  keys, generated columns, temp tables, `CREATE TABLE AS SELECT`. `CREATE INDEX`,
+  `ALTER TABLE`, `DROP TABLE/INDEX` and `TRUNCATE` are implemented; see the DDL
+  rows in §3.
 
 ## 5. Functions, aggregates and window functions
 
@@ -267,6 +272,8 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 | Layer | What it proves | Where |
 |---|---|---|
 | Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go` |
+| Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
+| Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |
 | Feature behavior | rendered output matches `native`/`emulated`/`unsupported` for all 5 dialects × every `Feature` | `features_test.go` |
 | Dialect pagination matrix | limit / offset / both across 5 dialects (and Oracle 11g ROWNUM wrap) | `TestPaginationPerDialect` |

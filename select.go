@@ -253,7 +253,11 @@ func (s *SelectBuilder) ToSQL() (string, []any, error) {
 }
 
 func (s *SelectBuilder) writeSQL(c *ctx) {
-	c.writePaginated(s.limit, s.offset, s.writeCore)
+	if s.limit == nil && s.offset == nil {
+		s.writeCore(c)
+	} else {
+		c.writePaginated(s.limit, s.offset, s.writeCore)
+	}
 	if c.err == nil {
 		s.writeLock(c)
 	}

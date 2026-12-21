@@ -1,6 +1,9 @@
 package squill
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Expr is any renderable SQL node: condition, column, literal, subquery.
 type Expr interface {
@@ -110,26 +113,39 @@ type rawExpr struct {
 func Raw(sql string, args ...any) Expr { return rawExpr{s: sql, args: args} }
 
 func (r rawExpr) writeSQL(c *ctx) {
-	i := 0
-	for j := 0; j < len(r.s); j++ {
-		if r.s[j] != '?' {
-			c.writeByte(r.s[j])
-			continue
+	if strings.IndexByte(r.s, '?') < 0 {
+		if len(r.args) > 0 {
+			c.fail(fmt.Errorf("squill: Raw: %d arg(s) provided but only 0 placeholder(s) used", len(r.args)))
+			return
 		}
-		if j+1 < len(r.s) && r.s[j+1] == '?' {
-			c.writeByte('?')
-			j++
-			continue
-		}
-		if i < len(r.args) {
-			c.bind(r.args[i])
-			i++
-		} else {
-			c.fail(fmt.Errorf("squill: Raw: placeholder #%d in %q has no argument (use ?? for a literal ?)", i+1, r.s))
-		}
+		c.write(r.s)
+		return
 	}
-	if len(r.args) > i {
-		c.fail(fmt.Errorf("squill: Raw: %d arg(s) provided but only %d placeholder(s) used", len(r.args), i))
+	s := r.s
+	argI := 0
+	for len(s) > 0 {
+		i := strings.IndexByte(s, '?')
+		if i < 0 {
+			c.write(s)
+			break
+		}
+		c.write(s[:i])
+		s = s[i:]
+		if len(s) > 1 && s[1] == '?' {
+			c.writeByte('?')
+			s = s[2:]
+			continue
+		}
+		if argI < len(r.args) {
+			c.bind(r.args[argI])
+			argI++
+		} else {
+			c.fail(fmt.Errorf("squill: Raw: placeholder #%d in %q has no argument (use ?? for a literal ?)", argI+1, r.s))
+		}
+		s = s[1:]
+	}
+	if len(r.args) > argI {
+		c.fail(fmt.Errorf("squill: Raw: %d arg(s) provided but only %d placeholder(s) used", len(r.args), argI))
 	}
 }
 
@@ -277,6 +293,7 @@ func (in inExpr) writeSQL(c *ctx) {
 	} else {
 		c.write(" IN (")
 	}
+	c.reserveArgs(len(in.vals))
 	for i, v := range in.vals {
 		if i > 0 {
 			c.write(", ")

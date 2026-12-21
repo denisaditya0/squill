@@ -53,10 +53,12 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `dialect.go` | `Dialect` interface, `UnsupportedError`, built-in dialect defs, pagination funcs |
 | `context.go` | `ctx`, `render`, `writePaginated` |
 | `expr.go` | `Table`, `Col`, `Field[T]`, predicates, `Raw`, `And/Or/Not`, `OrderTerm` |
+| `predicates_extra.go` | quantified `ANY`/`ALL`/`SOME`, row-value comparisons |
 | `select.go` | `DB`, `SelectBuilder`, joins |
 | `dml.go` | `InsertBuilder`, `UpdateBuilder`, `DeleteBuilder`, `writeReturning` |
 | `cte.go` | `CTE`, `writeWith` |
-| `union.go` | `UnionBuilder` |
+| `union.go` | `UnionBuilder`, `ValuesBuilder` |
+| `grouping.go` | `Rollup`/`Cube`/`GroupingSets`, `Lateral` |
 | `statement.go` | `Statement` interface, `rawStatement`, `DB.RawSQL` |
 | `exec/` | `Exec/Query/QueryRow`, `WithTx`, `Tx`, `Savepoint/RollbackTo` |
 | `pg/ mysql/ sqlite/ oracle/` | dialect-bound shortcuts (`Default`, `V11` for Oracle) |

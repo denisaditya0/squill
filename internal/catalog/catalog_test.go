@@ -129,6 +129,11 @@ func TestLoadCatalogValidation(t *testing.T) {
 			content: `{"version":1,"dialects":[],"constructs":[]}`,
 			wantErr: "no dialects declared",
 		},
+		{
+			name:    "trailing data",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[]} {"extra":true}`,
+			wantErr: "unexpected trailing data",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
