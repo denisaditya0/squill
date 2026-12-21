@@ -1,0 +1,132 @@
+# Adding a dialect
+
+This walks through adding a database the way `squill` expects, using
+**SQL Server** (`mssql`) as the example: a dialect whose placeholder, quoting,
+pagination and several feature levels differ from the built-ins.
+
+## Mental model
+
+A dialect is data + a few pure functions. It never changes the AST:
+
+- `featureSupport[id][feature]` in `features.go` — the single source of truth
+  for capabilities (`SupportNative`, `SupportEmulated`, `SupportNone`).
+- `quote(ident)` — identifier quoting.
+- `placeholder(n)` — bind marker for the n-th argument (1-based).
+- `paginate(stmt, limit, offset)` — applies pagination to an already rendered
+  statement (this is the only hook that may wrap/prepend/append SQL).
+- `name` — shown in `SupportMatrix()`, README, `UnsupportedError`.
+
+Nodes stay dialect-neutral and consult the matrix via `c.d.Supports(f)` /
+`c.d.Support(f)`. If a node needs special syntax for one dialect, prefer
+encoding it as a `Feature` (native/emulated) over a name check.
+
+## Worked example: SQL Server
+
+### 1. Decide the matrix row first
+
+| Feature | SQL Server | Why |
+|---|---|---|
+| `FeatureILike` | `SupportEmulated` | no ILIKE; `LOWER(a) LIKE LOWER(b)` |
+| `FeatureReturning` | `SupportNone` | uses `OUTPUT`, not `RETURNING` (don't fake it) |
+| `FeatureNullsOrdering` | `SupportEmulated` | no `NULLS FIRST/LAST`; leading `CASE WHEN x IS NULL THEN 1 ELSE 0 END` sort key |
+| `FeatureRightJoin` | `SupportNative` | yes |
+| `FeatureFullJoin` | `SupportNative` | yes |
+| `FeatureTableAliasAS` | `SupportNative` | `FROM t AS a` valid |
+| `FeatureRecursiveKW` | `SupportEmulated` | T-SQL has no `RECURSIVE` keyword (omit it) |
+
+The matrix is where these decisions are recorded and reviewed. If a feature
+is `SupportNone`, make sure the node actually returns `UnsupportedError`; the
+behavior test will verify it. If a feature is `SupportEmulated`, you must add
+the emulation branch to the node AND a matching expectation in
+`TestSupportLevelsMatchBehavior`.
+
+### 2. Register the dialect
+
+In `features.go`:
+
+```go
+const idMSSQL dialectID = "mssql"
+
+// inside featureSupport: complete row for every AllFeatures entry
+
+// BuiltinDialects(): append the new dialect
+```
+
+In `dialect.go` (or a new `dialect_mssql.go` once this grows):
+
+```go
+func quoteBracket(s string) string {
+    return "[" + strings.ReplaceAll(s, "]", "]]") + "]"
+}
+
+func pagMSSQL(stmt string, limit, offset *uint64) (string, error) {
+    // T-SQL requires ORDER BY for OFFSET/FETCH. If the statement has neither,
+    // fail loudly instead of emitting invalid SQL.
+    if !strings.Contains(stmt, " ORDER BY ") {
+        return "", errors.New("squill: sqlserver pagination requires ORDER BY")
+    }
+    // OFFSET <n> ROWS / FETCH NEXT <m> ROWS ONLY
+    ...
+}
+
+var MSSQL Dialect = &dialect{
+    id:          idMSSQL,
+    name:        "sqlserver",
+    quote:       quoteBracket,
+    placeholder: func(n int) string { return fmt.Sprintf("@p%d", n) },
+    paginate:    pagMSSQL,
+}
+```
+
+Notes:
+- `paginate` sees the finished statement string. It can wrap it (Oracle 11g)
+  or append clauses. If a dialect needs to inspect structure (like SQL Server's
+  `ORDER BY` requirement), returning an error is acceptable; a structured
+  pagination hook is a future refactor if more dialects need it.
+- Placeholders: `?` works in some drivers, but named positional `@pN` matches
+  the T-SQL ecosystem and keeps numbering consistent.
+
+### 3. Thin subpackage
+
+Create `mssql/mssql.go` mirroring `pg/pg.go`:
+
+```go
+package mssql
+
+import "github.com/denisaditya0/squill"
+
+var Default = squill.New(squill.MSSQL)
+
+func Select(cols ...any) *squill.SelectBuilder        { return Default.Select(cols...) }
+// ... SelectFrom, InsertInto, Update, DeleteFrom, Union, UnionAll, With, WithRecursive, RawSQL
+```
+
+### 4. Tests (required)
+
+Add the dialect to the shared test matrices; individual cases then run
+automatically:
+
+- `squill_test.go` → `factories()`
+- `TestPaginationPerDialect` → limit-only / offset-only rows
+- `features_internal_test.go` → add `idMSSQL` to `ids` and every cell
+- `features_test.go` → `BuiltinDialects()` drives the behavior test
+- `rawsql_test.go` → add a placeholder rewrite case (e.g. `@p1/@p2`)
+
+Also verify `Supports` semantics: only `SupportNative` counts as `Supports == true`;
+emulated features must still render successfully.
+
+### 5. Regenerate docs
+
+- `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
+- `docs/index.html` dialect table: add a column (syntax details)
+- `docs/reference.md`: mention dialect-specific notes (if any)
+
+## Checklist
+
+- [ ] `dialectID` + complete `featureSupport` row (test enforces completeness)
+- [ ] `quote`, `placeholder`, `paginate`; placeholder numbering 1-based
+- [ ] `BuiltinDialects()` includes it in a sensible order
+- [ ] subpackage wrapper with `Default` + `RawSQL`
+- [ ] added to every test matrix; pagination cases added
+- [ ] README matrix regenerated; site table + reference updated
+- [ ] `gofmt -l .`, `go vet ./...`, `go test ./... -count=1`

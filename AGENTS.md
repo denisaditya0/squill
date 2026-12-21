@@ -1,0 +1,100 @@
+# AGENTS.md
+
+squill is a dialect-first, AST-based SQL query builder for Go. Not an ORM.
+Core renders SQL only; `squill/exec` is an optional `database/sql` runner.
+
+Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy),
+[`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
+[`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/).
+
+## Ground rules (do not break)
+
+- All SQL nodes live in the root package `squill`. `Expr`, `writeSQL(*ctx)` and
+  `ctx` are unexported on purpose; outside packages compose existing nodes
+  (`Raw`, `RawSQL`, builders) instead of implementing new ones.
+- Dialect = data, not `if d.Name() == "mysql"`. Capability decisions go through
+  `featureSupport` in `features.go` via `c.d.Support(f)` / `c.d.Supports(f)`.
+- Render SQL only through `ctx`: `c.write`, `c.ident`, `c.bind`, `c.fail`,
+  `c.unsupported`. Never `fmt.Sprintf` values or identifiers into SQL.
+- Values are always bound (`bindVal`, `c.bind`). Only `uint64` pagination
+  numbers are inlined, because they are type-safe and avoid Oracle 12.1 bind quirks.
+- Emulate only when deterministic (`ILIKE` -> `LOWER() LIKE LOWER()`). Otherwise
+  call `c.unsupported(FeatureX)` so ToSQL returns `*UnsupportedError`. Never
+  silently drop or approximate semantics.
+- Dialect is fixed at construction (`squill.New(d)`, `pg.Default`, ...).
+  `ToSQL()` takes no dialect/flavor argument.
+- One render pass, top-down: subqueries/CTEs are nodes, never rendered strings.
+  Paginated builders use `c.writePaginated` so nested placeholder numbering
+  stays continuous (`$1`, `$2`, ...).
+- `RETURNING` renders unqualified columns: `writeReturning` sets `c.unqualified`.
+- Core has zero third-party dependencies. `squill/exec` imports only core + stdlib.
+- Builders build SQL. Transactions/BEGIN/COMMIT belong to `squill/exec`;
+  locking clauses (`FOR UPDATE`) belong to builders with Feature cells if they differ.
+- `pg/`, `mysql/`, `sqlite/`, `oracle/` are thin wrappers over `squill.New(...)`.
+
+## Where things live
+
+| File / dir | Owns |
+|---|---|
+| `features.go` | **Single source of truth**: `Feature`, `AllFeatures`, `SupportLevel`, `featureSupport`, `SupportMatrix()`, `SupportMatrixMarkdown()` |
+| `dialect.go` | `Dialect` interface, `UnsupportedError`, built-in dialect defs, pagination funcs |
+| `context.go` | `ctx`, `render`, `writePaginated` |
+| `expr.go` | `Table`, `Col`, `Field[T]`, predicates, `Raw`, `And/Or/Not`, `OrderTerm` |
+| `select.go` | `DB`, `SelectBuilder`, joins |
+| `dml.go` | `InsertBuilder`, `UpdateBuilder`, `DeleteBuilder`, `writeReturning` |
+| `cte.go` | `CTE`, `writeWith` |
+| `union.go` | `UnionBuilder` |
+| `statement.go` | `Statement` interface, `rawStatement`, `DB.RawSQL` |
+| `exec/` | `Exec/Query/QueryRow`, `WithTx`, `Tx`, `Savepoint/RollbackTo` |
+| `pg/ mysql/ sqlite/ oracle/` | dialect-bound shortcuts (`Default`, `V11` for Oracle) |
+
+## Playbooks
+
+### Change / add a feature flag
+1. Add `FeatureX` const and an `AllFeatures` entry in `features.go`.
+2. Add a cell for **every** dialect in `featureSupport`
+   (`SupportNative`, `SupportEmulated`, `SupportNone`). Completeness is enforced
+   by `TestFeatureSupportMatrixComplete`.
+3. In the node: native branch via `c.d.Supports(FeatureX)`; otherwise emulate or
+   `c.unsupported(FeatureX)`.
+4. Add a case in `TestSupportLevelsMatchBehavior` with native + emulated
+   expectations; behavior is checked for every dialect.
+5. Regenerate README matrix: `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
+   (PowerShell: `$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS`)
+6. Update `docs/reference.md` and, if behavior changed, `docs/index.html`.
+
+### Add a dialect
+Follow [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md). Short version:
+new `dialectID` + full `featureSupport` row + `quote`/`placeholder`/`paginate` +
+`BuiltinDialects()` + subpackage + pagination tests + docs.
+
+### Add a statement / expression node
+Follow [`docs/adding-a-node.md`](docs/adding-a-node.md) and copy
+[`docs/templates/`](docs/templates/). Short version: new file in root package,
+struct + `DB` factory + `ToSQL` (`render(b.db.d, b)`) + `writeSQL(c *ctx)`,
+tests across dialects, update `docs/reference.md`.
+
+## Definition of done
+
+- `gofmt -l .` prints nothing
+- `go vet ./...`
+- `go test ./... -count=1`
+- README matrix sync test passes (regenerated if needed)
+- `docs/reference.md` updated for public API changes
+- No new dependency in core (or `exec`)
+
+## Do not
+
+- No ORM features (relations, lazy loading, identity map, sessions).
+- No transaction control nodes (`BEGIN`/`COMMIT` SQL strings) in core.
+- No dialect-name checks inside nodes; no `fmt.Sprintf` SQL.
+- No emulation that needs an extra round-trip or changes semantics silently.
+- No new third-party dependency without explicit approval.
+
+## Commands
+
+```powershell
+gofmt -l . ; go vet ./... ; go test ./... -count=1
+go test ./... -cover
+$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS
+```

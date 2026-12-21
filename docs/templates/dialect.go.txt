@@ -1,0 +1,49 @@
+package squill
+
+// ============================================================================
+// TEMPLATE: new dialect (copy to dialect_<name>.go or extend dialect.go).
+// Steps:
+//  1. features.go: add dialectID + complete featureSupport row for ALL AllFeatures.
+//  2. dialect.go / this file: quote, placeholder, paginate funcs + Dialect var.
+//  3. features.go: add the dialect to BuiltinDialects().
+//  4. Subpackage <name>/<name>.go mirroring pg/pg.go (Default + shortcuts + RawSQL).
+//  5. Tests: factories(), TestPaginationPerDialect, raw sql placeholder test;
+//     features tests pick it up via BuiltinDialects().
+//  6. Regenerate README matrix (SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .)
+//     and update docs/index.html + docs/reference.md.
+// ============================================================================
+
+const idExample dialectID = "example" // also add to featureSupport in features.go
+
+func quoteExample(s string) string {
+	// Escape the closing quote by doubling it, e.g. [x] -> [x]].
+	return "[" + strings.ReplaceAll(s, "]", "]]") + "]"
+}
+
+func examplePlaceholder(n int) string {
+	// n is 1-based.
+	return "@p" + strconv.Itoa(n)
+}
+
+// pagExample applies LIMIT/OFFSET semantics for the dialect. Numbers are
+// uint64 and inlined; never interpolate user-provided strings here.
+func pagExample(stmt string, limit, offset *uint64) (string, error) {
+	switch {
+	case limit != nil && offset != nil:
+		return fmt.Sprintf("%s OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", stmt, *offset, *limit), nil
+	case limit != nil:
+		return fmt.Sprintf("%s FETCH FIRST %d ROWS ONLY", stmt, *limit), nil
+	case offset != nil:
+		return fmt.Sprintf("%s OFFSET %d ROWS", stmt, *offset), nil
+	default:
+		return stmt, nil
+	}
+}
+
+var ExampleDialect Dialect = &dialect{
+	id:          idExample,
+	name:        "example",
+	quote:       quoteExample,
+	placeholder: examplePlaceholder,
+	paginate:    pagExample,
+}

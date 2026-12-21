@@ -47,6 +47,13 @@ sql, args, err := pg.Select("id", "name").From("users").
 	ToSQL()
 ```
 
+## Docs
+
+- [`AGENTS.md`](AGENTS.md) — contributor/agent ground rules and playbooks
+- [`docs/reference.md`](docs/reference.md) — public surface map (statements → clauses → expressions → functions) and coverage map
+- [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
+- Landing page: <https://denisaditya0.github.io/squill/>
+
 ## Layout
 
 - `squill` — core AST, builders (`Select`, `Insert`, `Update`, `Delete`, `Union`, `CTE`) and dialects

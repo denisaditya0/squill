@@ -1,0 +1,89 @@
+package squill
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// ============================================================================
+// TEMPLATE: new top-level statement builder (e.g. CREATE TABLE / TRUNCATE).
+// Copy to root package, rename, then implement writeSQL using ONLY ctx helpers:
+//   c.write / c.writeByte  fixed SQL text
+//   c.ident(s)             quoted identifier
+//   c.bind(v)              dialect placeholder + args append (or bindVal{v})
+//   c.fail(err)            misuse error
+//   c.unsupported(feature) *UnsupportedError for Feature with SupportNone
+//   c.unqualified          true only around RETURNING-like output lists
+// Never use fmt.Sprintf for values or identifiers; type names/dynamic SQL text
+// are code-level constants and should be validated if they ever come from input.
+// ============================================================================
+
+// Example returns a builder bound to db.
+func (db *DB) Example(table string) *ExampleBuilder {
+	return &ExampleBuilder{db: db, table: table}
+}
+
+// ExampleBuilder builds a statement.
+type ExampleBuilder struct {
+	db    *DB
+	table string
+	vals  []any
+	limit *uint64
+}
+
+// Value adds one value (bound as a parameter). Use Raw(...) for expressions.
+func (b *ExampleBuilder) Value(v any) *ExampleBuilder {
+	b.vals = append(b.vals, v)
+	return b
+}
+
+// Limit is pagination-knob example; dialect applies LIMIT/OFFSET via CompilePagination.
+func (b *ExampleBuilder) Limit(n uint64) *ExampleBuilder {
+	b.limit = &n
+	return b
+}
+
+// ToSQL renders for the factory's dialect.
+func (b *ExampleBuilder) ToSQL() (string, []any, error) {
+	return render(b.db.d, b)
+}
+
+func (b *ExampleBuilder) writeSQL(c *ctx) {
+	if b.limit == nil {
+		b.writeCore(c)
+		return
+	}
+	c.writePaginated(b.limit, nil, b.writeCore)
+}
+
+func (b *ExampleBuilder) writeCore(c *ctx) {
+	c.write("EXAMPLE ")
+	c.ident(b.table)
+	if len(b.vals) == 0 {
+		c.fail(errors.New("squill: EXAMPLE requires at least one Value"))
+		return
+	}
+	c.write(" (")
+	for i, v := range b.vals {
+		if i > 0 {
+			c.write(", ")
+		}
+		if e, ok := v.(Expr); ok {
+			e.writeSQL(c)
+		} else {
+			c.bind(v)
+		}
+	}
+	c.writeByte(')')
+
+	// Feature-flag pattern (add Feature to features.go + matrix + behavior test):
+	//   if !c.d.Supports(FeatureExample) { c.unsupported(FeatureExample); return }
+	//   c.write(" ...")
+	//
+	// Dialect-neutral value/quotation helpers you may need:
+	_ = fmt.Sprintf  // NOTE: for error messages only, never for SQL
+	_ = strconv.Itoa
+	_ = strings.Builder{}
+}
