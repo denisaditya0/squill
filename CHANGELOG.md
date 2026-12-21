@@ -29,6 +29,14 @@ follows.
   including a late `.From(...)`) and `TestJoinVariants` (ON/USING/NATURAL/CROSS,
   mixed forms, empty-USING error); `ExampleSelectBuilder_InnerJoin` and
   `ExampleSelectBuilder_InnerJoinUsing` publish to the examples page.
+- **Examples expansion, batch 1** (`examples_queries_test.go`): nine runnable,
+  output-asserted package examples that render the same query for all five
+  built-in dialects side by side — multi-aggregate `GROUP BY`/`HAVING`/`ORDER
+  BY`, recursive CTE, set operations, window frame, pagination, locking
+  (including SQLite's `*UnsupportedError`), upsert (`ON CONFLICT`,
+  `ON DUPLICATE KEY`, `MERGE`), `CREATE TABLE`, and `EXTRACT`/`COLLATE`
+  rejections. They are generated into `examples.html` by `cmd/site`
+  automatically.
 
 ## [0.2.8] - 2026-12-22
 
