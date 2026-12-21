@@ -131,6 +131,34 @@ sql, args, err := q.ToSQL()
       </table>
     </div>
     <p style="margin-top:14px">Pagination numbers are inlined as <code>uint64</code> literals (injection-safe), which also avoids Oracle 12.1 bind quirks in <code>row_limiting_clause</code>.</p>
+    <p>The matrix above is generated from one source of truth: <code>featureSupport</code> in <code>features.go</code>, also readable via <code>squill.SupportMatrix()</code> / <code>squill.SupportMatrixMarkdown()</code>. Tests enforce that every dialect declares every feature and that node behaviour (<code>native</code> / <code>emulated</code> / <code>unsupported</code>) matches the matrix — and that the README table stays in sync.</p>
+  </div>
+</section>
+
+<section id="exec">
+  <div class="wrap">
+    <h2>Executing statements &amp; transactions</h2>
+    <p>Core stays pure <code>(sql, args)</code>. The optional <code>squill/exec</code> package runs builders and raw SQL commands, and groups them in transactions over any <code>database/sql</code> driver.</p>
+<pre><span class="tok-k">import</span> (
+    <span class="tok-s">"github.com/denisaditya0/squill/exec"</span>
+    <span class="tok-s">"github.com/denisaditya0/squill/pg"</span>
+)
+
+<span class="tok-c">// one statement — builder or raw SQL command:</span>
+_, err := exec.Exec(ctx, db, pg.InsertInto(users).Columns(<span class="tok-s">"name"</span>).Values(<span class="tok-s">"bob"</span>))
+_, err = exec.Exec(ctx, db, pg.RawSQL(<span class="tok-s">"TRUNCATE TABLE audit_log"</span>))
+
+<span class="tok-c">// atomic CRUD block: commits on nil, rolls back on error or panic:</span>
+err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
+    <span class="tok-k">if</span> _, err := tx.Exec(ctx, pg.InsertInto(users).Columns(<span class="tok-s">"name"</span>).Values(<span class="tok-s">"bob"</span>)); err != nil {
+        <span class="tok-k">return</span> err
+    }
+    <span class="tok-k">if</span> _, err := tx.Exec(ctx, pg.RawSQL(<span class="tok-s">"SET LOCAL statement_timeout = ?"</span>, 5000)); err != nil {
+        <span class="tok-k">return</span> err
+    }
+    <span class="tok-k">return</span> tx.Savepoint(ctx, <span class="tok-s">"s1"</span>) <span class="tok-c">// plus tx.RollbackTo(ctx, "s1")</span>
+})</pre>
+    <p><code>exec.Exec</code>, <code>exec.Query</code> and <code>exec.QueryRow</code> accept any <code>squill.Statement</code> (Select, Insert, Update, Delete, Union, RawSQL) and work with <code>*sql.DB</code>, <code>*sql.Conn</code> or <code>*sql.Tx</code>. Transaction control stays out of the AST — it belongs to the executor, not the SQL builder.</p>
   </div>
 </section>
 
@@ -143,6 +171,7 @@ sql, args, err := q.ToSQL()
       <span class="pill">subqueries</span><span class="pill">EXISTS</span><span class="pill">IN (subquery)</span><span class="pill">typed fields</span>
       <span class="pill">Raw escape hatch with ??</span><span class="pill">GROUP BY / HAVING</span><span class="pill">DISTINCT</span>
       <span class="pill">RETURNING</span><span class="pill">aliases</span><span class="pill">nil-skipping conditions</span>
+      <span class="pill">RawSQL command</span><span class="pill">exec.WithTx</span><span class="pill">savepoints</span><span class="pill">support matrix</span>
     </div>
   </div>
 </section>
@@ -153,7 +182,7 @@ sql, args, err := q.ToSQL()
     <ul class="roadmap">
       <li><code>cmd/squill-gen</code> — jOOQ-style schema codegen from a DSN (<code>-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go</code>); offline DDL mode later.</li>
       <li>Generated row structs and scan plans.</li>
-      <li>Optional execution / fetch layer (<code>Fetch[T]</code>, transactions, batch).</li>
+      <li><code>Fetch[T]</code> / struct scanning helpers and batch execution in <code>squill/exec</code>.</li>
       <li>More nodes: window functions, upsert (<code>ON CONFLICT</code> / <code>ON DUPLICATE KEY</code> / <code>MERGE</code>), <code>LATERAL</code>, parenthesised set-operation branches.</li>
     </ul>
   </div>

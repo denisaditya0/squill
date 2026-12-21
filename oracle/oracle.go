@@ -29,3 +29,6 @@ func Union(first any, rest ...any) *squill.UnionBuilder    { return Default.Unio
 func UnionAll(first any, rest ...any) *squill.UnionBuilder { return Default.UnionAll(first, rest...) }
 func With(name string, q any) *squill.CTE                  { return Default.With(name, q) }
 func WithRecursive(name string, q any) *squill.CTE         { return Default.WithRecursive(name, q) }
+func RawSQL(query string, args ...any) squill.Statement {
+	return Default.RawSQL(query, args...)
+}

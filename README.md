@@ -53,23 +53,73 @@ sql, args, err := pg.Select("id", "name").From("users").
   (`Postgres`, `MySQL`, `SQLite`, `Oracle12`, `Oracle11`; `Oracle` = `Oracle12`)
 - `squill/pg`, `squill/mysql`, `squill/sqlite`, `squill/oracle` — dialect-bound entry
   points (`oracle.Default`/`V12` = 12c+, `oracle.V11` = 11g ROWNUM pagination)
+- `features.go` — single source of truth for dialect capabilities
+- `squill/exec` — optional execution layer: `Exec`/`Query`/`QueryRow` over any
+  `Statement`, `WithTx`/`WithTxOptions` transactions, `Savepoint`/`RollbackTo`
+  (core has no dependency on it)
 
-## Dialect differences handled
+## Dialect support matrix
 
-| Concern | PostgreSQL | MySQL | SQLite | Oracle 12c+ | Oracle 11g |
+Single source of truth: `featureSupport` in `features.go`. Read it with
+`squill.SupportMatrix()` or render it with `squill.SupportMatrixMarkdown()`.
+Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupported` = `*UnsupportedError`.
+
+<!-- support-matrix:start -->
+| Feature | postgresql | mysql | sqlite | oracle (12c+) | oracle (11g) |
 |---|---|---|---|---|---|
-| Placeholders | `$1` | `?` | `?` | `:1` | `:1` |
-| Quoting | `"x"` | `` `x` `` | `"x"` | `"x"` | `"x"` |
-| `ILIKE` | native | `LOWER() LIKE LOWER()` | `LOWER() LIKE LOWER()` | `LOWER() LIKE LOWER()` | `LOWER() LIKE LOWER()` |
-| `NULLS FIRST/LAST` | native | leading `IS NULL` sort key | native | native | native |
-| `LIMIT/OFFSET` | `LIMIT n OFFSET m` | `LIMIT n OFFSET m` (offset-only: `LIMIT 18446744073709551615 OFFSET m`) | `LIMIT n OFFSET m` (offset-only: `LIMIT -1 OFFSET m`) | `OFFSET m ROWS FETCH NEXT n ROWS ONLY` | nested `ROWNUM` emulation |
-| `RETURNING` | native | `UnsupportedError` | native (3.35+) | `UnsupportedError` | `UnsupportedError` |
-| Table alias `AS` | yes | yes | yes | omitted | omitted |
-| Recursive CTE keyword | `WITH RECURSIVE` | `WITH RECURSIVE` | `WITH RECURSIVE` | `WITH` (no keyword) | `WITH` (no keyword) |
-| `RIGHT` / `FULL JOIN` | native | `RIGHT` only (`FULL` → `UnsupportedError`) | native (3.39+) | native | native |
+| ILIKE | native | emulated | emulated | emulated | emulated |
+| RETURNING | native | unsupported | native | unsupported | unsupported |
+| NULLS FIRST/LAST | native | emulated | native | native | native |
+| RIGHT JOIN | native | native | native | native | native |
+| FULL OUTER JOIN | native | unsupported | native | native | native |
+| AS for table aliases | native | native | native | emulated | emulated |
+| RECURSIVE keyword | native | native | native | emulated | emulated |
+<!-- support-matrix:end -->
 
-Pagination limits/offsets are inlined as numeric literals (`uint64`, so safe);
-this also sidesteps Oracle 12.1 bind quirks in `row_limiting_clause`.
+Notes:
+
+- `ILIKE` emulation is `LOWER(col) LIKE LOWER(?)`.
+- `NULLS FIRST/LAST` emulation prepends an `IS NULL` / `IS NOT NULL` sort key (MySQL).
+- Oracle emulates `AS` for table aliases (omitted) and the `RECURSIVE` keyword (omitted).
+- Pagination numbers are inlined as numeric literals (`uint64`, so safe); this
+  also sidesteps Oracle 12.1 bind quirks in `row_limiting_clause`.
+- Offset-only pagination: MySQL uses `LIMIT 18446744073709551615 OFFSET n`,
+  SQLite uses `LIMIT -1 OFFSET n`, PostgreSQL/Oracle 12c use `OFFSET n` directly,
+  Oracle 11g wraps with `ROWNUM`.
+- `RETURNING` renders fields unqualified (`RETURNING "id"`).
+- SQLite version notes: `RETURNING` needs 3.35+, `FULL`/`RIGHT JOIN` needs 3.39+.
+
+## Executing statements and transactions (`squill/exec`)
+
+Core stays pure `(sql, args)`. The optional `exec` package runs statements and
+groups them in transactions; raw SQL commands are first-class via `RawSQL`:
+
+```go
+import (
+	"github.com/denisaditya0/squill/exec"
+	"github.com/denisaditya0/squill/pg"
+)
+
+// One statement (builder or raw SQL):
+_, err := exec.Exec(ctx, db, pg.InsertInto(users).Columns("name").Values("bob"))
+_, err = exec.Exec(ctx, db, pg.RawSQL("TRUNCATE TABLE audit_log"))
+
+// Atomic CRUD block; wraps *sql.Tx, commits on nil, rolls back on error/panic:
+err = exec.WithTx(ctx, db, func(tx *exec.Tx) error {
+	if _, err := tx.Exec(ctx, pg.InsertInto(users).Columns("name").Values("bob")); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, pg.RawSQL("SET LOCAL statement_timeout = ?", 5000)); err != nil {
+		return err
+	}
+	return tx.Savepoint(ctx, "s1") // plus tx.RollbackTo(ctx, "s1")
+})
+```
+
+`exec.Exec`, `exec.Query`, `exec.QueryRow` accept any `squill.Statement`
+(Select/Insert/Update/Delete/Union/RawSQL) and work with `*sql.DB`, `*sql.Conn`
+or `*sql.Tx` through the `Runner`/`RowQuerier` interfaces. Executor tests use a
+tiny in-test fake `database/sql/driver`, so there are no external dependencies.
 
 ## Notes
 
@@ -89,8 +139,8 @@ this also sidesteps Oracle 12.1 bind quirks in `row_limiting_clause`.
   (`-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go`), plus offline
   DDL mode later.
 - Generated row structs and scan plans.
-- Optional execution/fetch layer (`Fetch[T]`, transactions, batch).
+- `Fetch[T]` / struct scanning helpers and batch execution in `squill/exec`.
 - More nodes: window functions, upsert (`ON CONFLICT` / `ON DUPLICATE KEY` /
-  `MERGE`), `LATERAL`, set-operation branches with parentheses.
+  `MERGE`), `LATERAL`, set-operation branches with parentheses, `CREATE TABLE`.
 
 Run `go test ./...` from this directory.

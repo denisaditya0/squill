@@ -1,0 +1,191 @@
+package squill_test
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/denisaditya0/squill"
+)
+
+func TestSupportMatrix(t *testing.T) {
+	builtins := squill.BuiltinDialects()
+	matrix := squill.SupportMatrix()
+	if len(matrix) != len(builtins) {
+		t.Fatalf("SupportMatrix has %d rows, want %d", len(matrix), len(builtins))
+	}
+	for i, row := range matrix {
+		d := builtins[i]
+		if row.Dialect != d.Name() {
+			t.Errorf("row %d dialect = %q, want %q", i, row.Dialect, d.Name())
+		}
+		for _, f := range squill.AllFeatures {
+			lvl, ok := row.Features[f]
+			if !ok {
+				t.Errorf("matrix row %q missing feature %q", row.Dialect, f)
+				continue
+			}
+			if lvl != d.Support(f) {
+				t.Errorf("%s.Support(%q) = %v, matrix says %v", d.Name(), f, d.Support(f), lvl)
+			}
+			if supports := d.Supports(f); supports != (lvl == squill.SupportNative) {
+				t.Errorf("%s.Supports(%q) = %v, but level is %v", d.Name(), f, supports, lvl)
+			}
+		}
+	}
+	md := squill.SupportMatrixMarkdown()
+	for _, f := range squill.AllFeatures {
+		if !strings.Contains(md, "| "+string(f)+" |") {
+			t.Errorf("markdown matrix is missing feature %q", f)
+		}
+	}
+}
+
+// TestSupportLevelsMatchBehavior checks that the matrix in features.go agrees
+// with what the nodes actually render: native -> syntax emitted as-is,
+// emulated -> deterministic rewrite, unsupported -> *UnsupportedError.
+func TestSupportLevelsMatchBehavior(t *testing.T) {
+	contains := func(s string) func(string) bool {
+		return func(sql string) bool { return strings.Contains(sql, s) }
+	}
+
+	nums := squill.T("nums")
+	cases := []struct {
+		feature  squill.Feature
+		build    func(f *squill.DB) query
+		native   func(sql string) bool
+		emulated func(sql string) bool
+	}{
+		{
+			feature: squill.FeatureILike,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Where(usersName.ILike("%x%"))
+			},
+			native: contains(" ILIKE "),
+			emulated: func(sql string) bool {
+				return strings.Contains(sql, "LOWER(") && strings.Contains(sql, ") LIKE LOWER(") && !strings.Contains(sql, " ILIKE ")
+			},
+		},
+		{
+			feature: squill.FeatureReturning,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("name").Values("x").Returning(usersID)
+			},
+			native:   contains(" RETURNING "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureNullsOrdering,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).OrderBy(squill.Desc(ordersTotal).NullsLast())
+			},
+			native: contains("NULLS LAST"),
+			emulated: func(sql string) bool {
+				return strings.Contains(sql, "IS NULL,") && !strings.Contains(sql, "NULLS LAST")
+			},
+		},
+		{
+			feature: squill.FeatureRightJoin,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).RightJoin(orders, ordersUserID.EqField(usersID))
+			},
+			native:   contains(" RIGHT JOIN "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureFullJoin,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).FullJoin(orders, ordersUserID.EqField(usersID))
+			},
+			native:   contains(" FULL OUTER JOIN "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureTableAliasAS,
+			build: func(f *squill.DB) query {
+				u := users.As("u")
+				return f.Select(squill.NewField[string](u, "name")).From(u)
+			},
+			native: contains(" AS "),
+			emulated: func(sql string) bool {
+				return !strings.Contains(sql, " AS ") && strings.Contains(sql, "FROM ")
+			},
+		},
+		{
+			feature: squill.FeatureRecursiveKW,
+			build: func(f *squill.DB) query {
+				anchor := f.Select(squill.Raw("1 AS n"))
+				step := f.Select(squill.Raw("n + 1")).From(nums).Where(squill.Raw("n < ?", int64(10)))
+				cte := f.WithRecursive("nums", f.UnionAll(anchor, step)).Columns("n")
+				return f.Select(squill.Raw("n")).From(cte.Ref()).With(cte)
+			},
+			native: contains("WITH RECURSIVE "),
+			emulated: func(sql string) bool {
+				return strings.HasPrefix(sql, `WITH "`) && !strings.Contains(sql, "RECURSIVE")
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		for _, d := range squill.BuiltinDialects() {
+			t.Run(string(tc.feature)+"/"+d.Name(), func(t *testing.T) {
+				sql, _, err := tc.build(squill.New(d)).ToSQL()
+				switch lvl := d.Support(tc.feature); lvl {
+				case squill.SupportNative:
+					if err != nil {
+						t.Fatalf("native feature returned error: %v", err)
+					}
+					if !tc.native(sql) {
+						t.Errorf("native rendering not as expected:\n%s", sql)
+					}
+				case squill.SupportEmulated:
+					if err != nil {
+						t.Fatalf("emulated feature returned error: %v", err)
+					}
+					if tc.emulated != nil && !tc.emulated(sql) {
+						t.Errorf("emulated rendering not as expected:\n%s", sql)
+					}
+				default: // SupportNone
+					var ue *squill.UnsupportedError
+					if !errors.As(err, &ue) || ue.Feature != tc.feature {
+						t.Errorf("want UnsupportedError{%s}, got %v", tc.feature, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestREADMESupportMatrixInSync keeps README's generated matrix in sync with
+// featureSupport. Update with: SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync
+func TestREADMESupportMatrixInSync(t *testing.T) {
+	const start = "<!-- support-matrix:start -->"
+	const end = "<!-- support-matrix:end -->"
+
+	raw, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatalf("read README.md: %v", err)
+	}
+	content := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	i := strings.Index(content, start)
+	j := strings.Index(content, end)
+	if i < 0 || j < 0 || j < i {
+		t.Fatalf("README.md is missing the %s / %s markers", start, end)
+	}
+	got := strings.TrimSpace(content[i+len(start) : j])
+	want := strings.TrimSpace(squill.SupportMatrixMarkdown())
+	if got == want {
+		return
+	}
+	if os.Getenv("SQUILL_UPDATE_DOCS") == "1" {
+		updated := content[:i+len(start)] + "\n" + want + "\n" + content[j:]
+		if err := os.WriteFile("README.md", []byte(updated), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Errorf("README.md support matrix is out of date.\n"+
+		"Update with: SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync\n"+
+		"--- got ---\n%s\n--- want ---\n%s", got, want)
+}

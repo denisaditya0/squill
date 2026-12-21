@@ -13,19 +13,6 @@ import (
 	"strings"
 )
 
-// Feature is a SQL capability that differs between database dialects.
-type Feature string
-
-const (
-	FeatureILike         Feature = "ILIKE"
-	FeatureReturning     Feature = "RETURNING"
-	FeatureNullsOrdering Feature = "NULLS FIRST/LAST"
-	FeatureRightJoin     Feature = "RIGHT JOIN"
-	FeatureFullJoin      Feature = "FULL OUTER JOIN"
-	FeatureTableAliasAS  Feature = "AS for table aliases"
-	FeatureRecursiveKW   Feature = "RECURSIVE keyword"
-)
-
 // UnsupportedError is returned when a query uses a feature the target dialect
 // does not support and that cannot be emulated deterministically.
 type UnsupportedError struct {
@@ -43,6 +30,12 @@ type Dialect interface {
 	Quote(ident string) string
 	// Placeholder returns the bind marker for the n-th argument (1-based).
 	Placeholder(n int) string
+	// Support reports how this dialect handles f: native, emulated, or
+	// unsupported. See featureSupport.
+	Support(f Feature) SupportLevel
+	// Supports reports whether f is natively supported by the dialect.
+	// Emulated features return false here even though the builder makes them
+	// work; use Support to distinguish emulated from unsupported.
 	Supports(f Feature) bool
 	// CompilePagination applies LIMIT/OFFSET to an already rendered statement.
 	// Limit and offset are always inlined as numeric literals (they are uint64,
@@ -53,17 +46,20 @@ type Dialect interface {
 type paginateFunc func(stmt string, limit, offset *uint64) (string, error)
 
 type dialect struct {
+	id          dialectID
 	name        string
 	quote       func(string) string
 	placeholder func(int) string
-	features    map[Feature]bool
 	paginate    paginateFunc
 }
 
 func (d *dialect) Name() string              { return d.name }
 func (d *dialect) Quote(ident string) string { return d.quote(ident) }
 func (d *dialect) Placeholder(n int) string  { return d.placeholder(n) }
-func (d *dialect) Supports(f Feature) bool   { return d.features[f] }
+func (d *dialect) Support(f Feature) SupportLevel {
+	return featureSupport[d.id][f]
+}
+func (d *dialect) Supports(f Feature) bool { return d.Support(f) == SupportNative }
 func (d *dialect) CompilePagination(stmt string, limit, offset *uint64) (string, error) {
 	return d.paginate(stmt, limit, offset)
 }
@@ -73,14 +69,6 @@ func quoteBacktick(s string) string  { return "`" + strings.ReplaceAll(s, "`", "
 func dollarPlaceholder(n int) string { return "$" + strconv.Itoa(n) }
 func colonPlaceholder(n int) string  { return ":" + strconv.Itoa(n) }
 func questionPlaceholder(int) string { return "?" }
-
-func feat(fs ...Feature) map[Feature]bool {
-	m := make(map[Feature]bool, len(fs))
-	for _, f := range fs {
-		m[f] = true
-	}
-	return m
-}
 
 // limitOffset is shared by dialects that use LIMIT/OFFSET syntax.
 // offsetOnly is emitted after OFFSET when the dialect cannot express OFFSET
@@ -152,57 +140,45 @@ func pagOracle11(stmt string, limit, offset *uint64) (string, error) {
 // Built-in dialects.
 var (
 	Postgres Dialect = &dialect{
+		id:          idPostgres,
 		name:        "postgresql",
 		quote:       quoteDouble,
 		placeholder: dollarPlaceholder,
-		features: feat(
-			FeatureILike, FeatureReturning, FeatureNullsOrdering,
-			FeatureRightJoin, FeatureFullJoin, FeatureTableAliasAS, FeatureRecursiveKW,
-		),
-		paginate: pagPostgres,
+		paginate:    pagPostgres,
 	}
 
 	MySQL Dialect = &dialect{
+		id:          idMySQL,
 		name:        "mysql",
 		quote:       quoteBacktick,
 		placeholder: questionPlaceholder,
-		features: feat(
-			FeatureRightJoin, FeatureTableAliasAS, FeatureRecursiveKW,
-		),
-		paginate: pagMySQL,
+		paginate:    pagMySQL,
 	}
 
 	SQLite Dialect = &dialect{
+		id:          idSQLite,
 		name:        "sqlite",
 		quote:       quoteDouble,
 		placeholder: questionPlaceholder,
-		features: feat(
-			FeatureReturning, FeatureNullsOrdering, FeatureRightJoin,
-			FeatureFullJoin, FeatureTableAliasAS, FeatureRecursiveKW,
-		),
-		paginate: pagSQLite,
+		paginate:    pagSQLite,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
 	Oracle12 Dialect = &dialect{
+		id:          idOracle12,
 		name:        "oracle (12c+)",
 		quote:       quoteDouble,
 		placeholder: colonPlaceholder,
-		features: feat(
-			FeatureNullsOrdering, FeatureRightJoin, FeatureFullJoin,
-		),
-		paginate: pagOracle12,
+		paginate:    pagOracle12,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
 	Oracle11 Dialect = &dialect{
+		id:          idOracle11,
 		name:        "oracle (11g)",
 		quote:       quoteDouble,
 		placeholder: colonPlaceholder,
-		features: feat(
-			FeatureNullsOrdering, FeatureRightJoin, FeatureFullJoin,
-		),
-		paginate: pagOracle11,
+		paginate:    pagOracle11,
 	}
 
 	// Oracle is an alias for Oracle12.
