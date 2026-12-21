@@ -10,10 +10,12 @@ import (
 // niladic keyword): now, lower, pg_catalog.now, CURRENT_TIMESTAMP, ...
 var sqlNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`)
 
-// castTypeRe matches a SQL type name made of identifier words, optional
-// numeric precision/scale, and optional trailing qualifiers:
-// numeric(10,2), varchar(50), double precision, timestamp(6) with time zone.
-var castTypeRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)*(?:\(\s*\d+(?:\s*,\s*\d+)?\s*\))?(?:\s+[A-Za-z_][A-Za-z0-9_]*)*$`)
+// castTypeRe matches a SQL type name made of identifier words, an optional
+// schema/domain qualifier, optional numeric precision/scale, optional trailing
+// qualifiers, and optional array suffixes: jsonb, varchar(50),
+// double precision, timestamp(6) with time zone, public.mood, text[],
+// numeric(10,2)[]. It is an allowlist of safe characters for type positions.
+var castTypeRe = regexp.MustCompile(`^(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-z_][A-Za-z0-9_]*)*(?:\(\s*\d+(?:\s*,\s*\d+)?\s*\))?(?:\s+[A-Za-z_][A-Za-z0-9_]*)*(?:\[\s*\d*\s*\])*$`)
 
 // ---------- generic function / keyword / cast ----------
 

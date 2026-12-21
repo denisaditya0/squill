@@ -9,10 +9,16 @@ build?" in two layers:
    `dialects` lists where the construct applies (`"all"` or a list of ids).
    Dialect behavior (native / emulated / unsupported) stays in
    `features.go` — this file is the inventory, not the capability matrix.
-2. **Functions** — `catalog/functions/<dialect>.json` (harvested snapshots).
+2. **Functions** - `catalog/functions/<dialect>.json` (harvested snapshots).
    Raw lists dumped from each engine's own metadata so we know the full
    universe that generic `Func[T]` must cover, plus progress on curated typed
    wrappers (tracked as constructs such as `fn.catalog.scalar`).
+3. **Types** - `catalog/types/<dialect>.json` (harvested/static snapshots).
+   Dialect-specific type inventories (e.g. PostgreSQL `jsonb`, `inet`,
+   ranges, arrays) for `NativeType`, dialect type constants and the future
+   schema codegen type mapping. PostgreSQL and MySQL are harvested from the
+   server; SQLite's file is static (SQLite has no server type catalog; STRICT
+   table types + affinity rules); Oracle is pending dictionary verification.
 
 The dashboard and landing page are generated automatically by `cmd/site` in the
 GitHub Pages workflow on every push to `main` (`index.html`, `catalog.html`,
@@ -48,17 +54,38 @@ workflow picks both up on push; there is no generated HTML to update by hand.
 `dialect` must be one of the ids in `catalog/constructs.json`
 (`postgresql`, `mysql`, `sqlite`, `oracle12`, `oracle11`). The dashboard only
 needs `functions` length + metadata, so per-item fields can be dialect-specific.
-Snapshots are version snapshots, not live — note the harvested server version
+Snapshots are version snapshots, not live - note the harvested server version
 and date in each file.
+
+`catalog/types/<dialect>.json`:
+
+```json
+{
+  "dialect": "postgresql",
+  "source": "pg_catalog.pg_type",
+  "harvested_at": "2026-12-21",
+  "server_version": "16.16",
+  "types": [ { "name": "jsonb", "sql": "jsonb", "kind": "base", "category": "U", "array": "jsonb[]" } ]
+}
+```
+
+`cmd/catalog` validates snapshots (`LoadTypes`) and prints harvested counts;
+missing snapshots are reported as `not harvested`. Current snapshots:
+PostgreSQL 16.16 (74 base/domain/enum/range types, excluding internals),
+MySQL 8.4.13 (35 `Data Types` help topics), SQLite static STRICT types (6).
+Oracle type snapshot is pending (dictionary built-in list to verify).
 
 ## Harvest queries
 
 | Dialect | File | Source | Command (repo root) |
 |---|---|---|---|
 | PostgreSQL | `catalog/harvest/postgres.sql` | `pg_catalog.pg_proc` + `pg_get_function_*` | `psql "$DATABASE_URL" -At -f catalog/harvest/postgres.sql > catalog/functions/postgresql.json` |
+| PostgreSQL types | `catalog/harvest/postgres_types.sql` | `pg_catalog.pg_type` + `format_type` | `psql "$DATABASE_URL" -At -f catalog/harvest/postgres_types.sql > catalog/types/postgresql.json` |
 | SQLite | `catalog/harvest/sqlite.sql` | `PRAGMA function_list` | `sqlite3 :memory: < catalog/harvest/sqlite.sql > catalog/functions/sqlite.json` |
+| SQLite types | static snapshot `catalog/types/sqlite.json` | STRICT table types (no server type catalog) | edited manually; affinity rules noted in `notes` |
 | Oracle | `catalog/harvest/oracle.sql` | `V$SQLFN_METADATA` (emits TSV rows; convert to `catalog/functions/oracle12.json`, see script header) | `docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle_dump.tsv` |
 | MySQL | `catalog/harvest/mysql.sql` | `mysql.help_topic` heuristic (cross-check official docs index) | `mysql -N -B -e "source catalog/harvest/mysql.sql" > catalog/functions/mysql.json` |
+| MySQL types | `catalog/harvest/mysql_types.sql` | `mysql.help_topic` (`Data Types` category) | `mysql -N -B -e "source catalog/harvest/mysql_types.sql" > catalog/types/mysql.json` |
 
 ### Docker recipe (how the committed snapshots were harvested)
 

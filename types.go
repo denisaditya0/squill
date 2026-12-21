@@ -11,11 +11,13 @@ type typeKind int
 const (
 	typeUnset typeKind = iota
 	typeBool
+	typeSmallInt
 	typeInt32
 	typeBigInt
 	typeFloat64
 	typeDecimal
 	typeText
+	typeChar
 	typeVarChar
 	typeBytes
 	typeDate
@@ -55,6 +57,7 @@ type Type struct {
 // Logical column types.
 var (
 	Bool        Type = Type{kind: typeBool}
+	SmallInt    Type = Type{kind: typeSmallInt}
 	Int32       Type = Type{kind: typeInt32}
 	BigInt      Type = Type{kind: typeBigInt}
 	Float64     Type = Type{kind: typeFloat64}
@@ -66,6 +69,10 @@ var (
 	UUID        Type = Type{kind: typeUUID}
 	JSON        Type = Type{kind: typeJSON}
 )
+
+// Char returns a fixed-length character type (CHAR(n) / CHAR(n); TEXT on
+// SQLite, which treats length as an affinity hint).
+func Char(n int) Type { return Type{kind: typeChar, n: n} }
 
 // VarChar returns a length-bounded character type (VARCHAR(n) / VARCHAR2(n);
 // TEXT on SQLite).
@@ -95,6 +102,10 @@ func (t Type) validate() error {
 		if t.n <= 0 {
 			return fmt.Errorf("squill: VarChar length must be > 0, got %d", t.n)
 		}
+	case typeChar:
+		if t.n <= 0 {
+			return fmt.Errorf("squill: Char length must be > 0, got %d", t.n)
+		}
 	case typeDecimal:
 		if t.n <= 0 || t.scale < 0 || t.scale > t.n {
 			return fmt.Errorf("squill: Decimal(%d,%d) requires precision > 0 and 0 <= scale <= precision", t.n, t.scale)
@@ -113,12 +124,14 @@ func (t Type) validate() error {
 var typeNames = map[dialectID]map[typeKind]string{
 	idPostgres: {
 		typeBool:        "BOOLEAN",
+		typeSmallInt:    "SMALLINT",
 		typeInt32:       "INTEGER",
 		typeBigInt:      "BIGINT",
 		typeFloat64:     "DOUBLE PRECISION",
 		typeDecimal:     "NUMERIC(%d,%d)",
 		typeText:        "TEXT",
 		typeVarChar:     "VARCHAR(%d)",
+		typeChar:        "CHAR(%d)",
 		typeBytes:       "BYTEA",
 		typeDate:        "DATE",
 		typeTimestamp:   "TIMESTAMP",
@@ -128,12 +141,14 @@ var typeNames = map[dialectID]map[typeKind]string{
 	},
 	idMySQL: {
 		typeBool:        "BOOLEAN",
+		typeSmallInt:    "SMALLINT",
 		typeInt32:       "INT",
 		typeBigInt:      "BIGINT",
 		typeFloat64:     "DOUBLE",
 		typeDecimal:     "DECIMAL(%d,%d)",
 		typeText:        "LONGTEXT",
 		typeVarChar:     "VARCHAR(%d)",
+		typeChar:        "CHAR(%d)",
 		typeBytes:       "BLOB",
 		typeDate:        "DATE",
 		typeTimestamp:   "DATETIME(6)",
@@ -143,12 +158,14 @@ var typeNames = map[dialectID]map[typeKind]string{
 	},
 	idSQLite: {
 		typeBool:        "INTEGER",
+		typeSmallInt:    "INTEGER",
 		typeInt32:       "INTEGER",
 		typeBigInt:      "INTEGER",
 		typeFloat64:     "REAL",
 		typeDecimal:     "NUMERIC(%d,%d)",
 		typeText:        "TEXT",
 		typeVarChar:     "TEXT",
+		typeChar:        "TEXT",
 		typeBytes:       "BLOB",
 		typeDate:        "TEXT",
 		typeTimestamp:   "TEXT",
@@ -158,12 +175,14 @@ var typeNames = map[dialectID]map[typeKind]string{
 	},
 	idOracle12: {
 		typeBool:        "NUMBER(1)",
+		typeSmallInt:    "NUMBER(5)",
 		typeInt32:       "NUMBER(10)",
 		typeBigInt:      "NUMBER(19)",
 		typeFloat64:     "BINARY_DOUBLE",
 		typeDecimal:     "NUMBER(%d,%d)",
 		typeText:        "CLOB",
 		typeVarChar:     "VARCHAR2(%d)",
+		typeChar:        "CHAR(%d)",
 		typeBytes:       "BLOB",
 		typeDate:        "DATE",
 		typeTimestamp:   "TIMESTAMP",
@@ -173,12 +192,14 @@ var typeNames = map[dialectID]map[typeKind]string{
 	},
 	idOracle11: {
 		typeBool:        "NUMBER(1)",
+		typeSmallInt:    "NUMBER(5)",
 		typeInt32:       "NUMBER(10)",
 		typeBigInt:      "NUMBER(19)",
 		typeFloat64:     "BINARY_DOUBLE",
 		typeDecimal:     "NUMBER(%d,%d)",
 		typeText:        "CLOB",
 		typeVarChar:     "VARCHAR2(%d)",
+		typeChar:        "CHAR(%d)",
 		typeBytes:       "BLOB",
 		typeDate:        "DATE",
 		typeTimestamp:   "TIMESTAMP",
@@ -204,7 +225,7 @@ func (d *dialect) RenderType(t Type) (string, error) {
 		return "", &UnsupportedError{Dialect: d.name, Feature: Feature("column type")}
 	}
 	switch t.kind {
-	case typeVarChar:
+	case typeVarChar, typeChar:
 		if strings.Contains(name, "%d") {
 			return fmt.Sprintf(name, t.n), nil
 		}

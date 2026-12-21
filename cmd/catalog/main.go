@@ -30,6 +30,10 @@ func run(root string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	types, err := catalog.LoadTypes(root, c)
+	if err != nil {
+		return err
+	}
 	r := catalog.BuildReport(c, fns)
 	fmt.Fprintf(w, "constructs: %d/%d implemented (%.1f%%), %d planned\n", r.Implemented, r.Total, r.Percent, r.Planned)
 	for _, d := range r.Dialects {
@@ -40,6 +44,13 @@ func run(root string, w io.Writer) error {
 			fmt.Fprintf(w, "  functions %-8s %d harvested (%s)\n", f.Dialect, f.Count, f.Source)
 		} else {
 			fmt.Fprintf(w, "  functions %-8s not harvested\n", f.Dialect)
+		}
+	}
+	for _, t := range types {
+		if t.Harvested {
+			fmt.Fprintf(w, "  types     %-8s %d harvested (%s)\n", t.Dialect, t.Count, t.Source)
+		} else {
+			fmt.Fprintf(w, "  types     %-8s not harvested\n", t.Dialect)
 		}
 	}
 	return nil

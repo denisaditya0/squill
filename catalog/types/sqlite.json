@@ -1,0 +1,15 @@
+{
+  "dialect": "sqlite",
+  "source": "SQLite STRICT table types (static; SQLite has no server type catalog)",
+  "harvested_at": "2026-12-21",
+  "server_version": "3.54.1",
+  "types": [
+    {"name": "INT", "sql": "INT", "strict": true},
+    {"name": "INTEGER", "sql": "INTEGER", "strict": true},
+    {"name": "REAL", "sql": "REAL", "strict": true},
+    {"name": "TEXT", "sql": "TEXT", "strict": true},
+    {"name": "BLOB", "sql": "BLOB", "strict": true},
+    {"name": "ANY", "sql": "ANY", "strict": true}
+  ],
+  "notes": "Outside STRICT tables SQLite accepts arbitrary type names and derives a type affinity: INTEGER, TEXT, BLOB, REAL or NUMERIC."
+}

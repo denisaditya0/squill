@@ -210,3 +210,61 @@ func TestRepoCatalog(t *testing.T) {
 		t.Errorf("functions rows = %d, want one per dialect (%d)", len(r.Functions), len(c.Dialects))
 	}
 }
+
+func TestLoadTypes(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+	writeTestFile(t, filepath.Join(root, "catalog", "types", "postgresql.json"),
+		`{"dialect":"postgresql","source":"pg_catalog.pg_type","harvested_at":"2026-12-21","server_version":"16.0","types":[{"name":"jsonb"},{"name":"text"}]}`)
+
+	c, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	types, err := LoadTypes(root, c)
+	if err != nil {
+		t.Fatalf("LoadTypes: %v", err)
+	}
+	if len(types) != 2 {
+		t.Fatalf("type rows = %d, want 2", len(types))
+	}
+	if ty := types[0]; !ty.Harvested || ty.Count != 2 || ty.Source != "pg_catalog.pg_type" {
+		t.Errorf("postgresql types = %+v", ty)
+	}
+	if ty := types[1]; ty.Harvested || ty.Count != 0 {
+		t.Errorf("mysql types should not be harvested: %+v", ty)
+	}
+
+	// Validation errors: unknown dialect, duplicate snapshot, bad JSON.
+	for _, tc := range []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{"unknown dialect", `{"dialect":"oracle","types":[]}`, "unknown dialect"},
+		{"bad json", `{not json`, "invalid character"},
+	} {
+		root := t.TempDir()
+		writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+		writeTestFile(t, filepath.Join(root, "catalog", "types", "bad.json"), tc.content)
+		c, err := Load(root)
+		if err != nil {
+			t.Fatalf("%s: Load: %v", tc.name, err)
+		}
+		if _, err := LoadTypes(root, c); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("%s: error = %v, want substring %q", tc.name, err, tc.wantErr)
+		}
+	}
+
+	root = t.TempDir()
+	writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+	writeTestFile(t, filepath.Join(root, "catalog", "types", "a.json"), `{"dialect":"postgresql","types":[]}`)
+	writeTestFile(t, filepath.Join(root, "catalog", "types", "b.json"), `{"dialect":"postgresql","types":[]}`)
+	c, err = Load(root)
+	if err != nil {
+		t.Fatalf("Load dup: %v", err)
+	}
+	if _, err := LoadTypes(root, c); err == nil || !strings.Contains(err.Error(), "duplicate type snapshot") {
+		t.Errorf("duplicate error = %v", err)
+	}
+}

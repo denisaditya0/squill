@@ -162,16 +162,27 @@ tables, set operations and CTEs.
 ### Column types (`Type`) and basic `CREATE TABLE`
 
 Logical, dialect-neutral column types (`types.go`); `Dialect.RenderType` maps them per dialect
-(single table `typeNames`). `NativeType("citext")` is the validated escape hatch.
+(single table `typeNames`). `NativeType(sql)` is the validated escape hatch:
+the grammar allows an optional schema/domain qualifier, identifier words,
+numeric precision/scale, trailing words and array suffixes — e.g. `jsonb`,
+`text[]`, `numeric(10,2)[]`, `public.mood`, `timestamp(6) with time zone`.
+Dialect-specific type constants live in the dialect packages: `pg.JSONB`,
+`pg.JSON`, `pg.INET`, `pg.TSVECTOR`, `pg.TextArray`, ...; `mysql.TINYINT`,
+`mysql.Uint32`, `mysql.LONGBLOB`, ...; `sqlite.StrictInt`, `sqlite.StrictAny`,
+...; `oracle.TimestampWithTimeZone`, `oracle.IntervalDayToSecond`,
+`oracle.CLOB`, ... . Harvested type inventories live in
+`catalog/types/<dialect>.json` (see `catalog/SOURCES.md`; Oracle pending).
 
 | Logical | PostgreSQL | MySQL | SQLite | Oracle 12c+ | Oracle 11g |
 |---|---|---|---|---|---|
 | `Bool` | `BOOLEAN` | `BOOLEAN` | `INTEGER` | `NUMBER(1)` | `NUMBER(1)` |
+| `SmallInt` | `SMALLINT` | `SMALLINT` | `INTEGER` | `NUMBER(5)` | `NUMBER(5)` |
 | `Int32` | `INTEGER` | `INT` | `INTEGER` | `NUMBER(10)` | `NUMBER(10)` |
 | `BigInt` | `BIGINT` | `BIGINT` | `INTEGER` | `NUMBER(19)` | `NUMBER(19)` |
 | `Float64` | `DOUBLE PRECISION` | `DOUBLE` | `REAL` | `BINARY_DOUBLE` | `BINARY_DOUBLE` |
 | `Decimal(p,s)` | `NUMERIC(p,s)` | `DECIMAL(p,s)` | `NUMERIC(p,s)` | `NUMBER(p,s)` | `NUMBER(p,s)` |
 | `Text` | `TEXT` | `LONGTEXT` | `TEXT` | `CLOB` | `CLOB` |
+| `Char(n)` | `CHAR(n)` | `CHAR(n)` | `TEXT` | `CHAR(n)` | `CHAR(n)` |
 | `VarChar(n)` | `VARCHAR(n)` | `VARCHAR(n)` | `TEXT` | `VARCHAR2(n)` | `VARCHAR2(n)` |
 | `Bytes` | `BYTEA` | `BLOB` | `BLOB` | `BLOB` | `BLOB` |
 | `Date` | `DATE` | `DATE` | `TEXT` | `DATE` | `DATE` |

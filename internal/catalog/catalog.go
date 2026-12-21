@@ -245,6 +245,76 @@ func LoadFunctions(root string, c *Catalog) ([]FunctionSummary, error) {
 	return out, nil
 }
 
+type rawTypeSnapshot struct {
+	Dialect       string            `json:"dialect"`
+	Source        string            `json:"source"`
+	HarvestedAt   string            `json:"harvested_at"`
+	ServerVersion string            `json:"server_version"`
+	Types         []json.RawMessage `json:"types"`
+}
+
+// TypeSummary describes one dialect's harvested data-type inventory.
+type TypeSummary struct {
+	Dialect       string
+	Harvested     bool
+	Count         int
+	Source        string
+	HarvestedAt   string
+	ServerVersion string
+	File          string
+}
+
+// LoadTypes reads optional harvested snapshots from catalog/types/. Dialects
+// without a snapshot get a row with Harvested=false (e.g. Oracle until its
+// data dictionary type list is verified, or SQLite's static STRICT-type list
+// when committed).
+func LoadTypes(root string, c *Catalog) ([]TypeSummary, error) {
+	dir := filepath.Join(root, "catalog", "types")
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	found := make(map[string]TypeSummary)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		var snap rawTypeSnapshot
+		if err := json.Unmarshal(data, &snap); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		if !c.HasDialect(snap.Dialect) {
+			return nil, fmt.Errorf("%s: unknown dialect %q", path, snap.Dialect)
+		}
+		if _, dup := found[snap.Dialect]; dup {
+			return nil, fmt.Errorf("%s: duplicate type snapshot for dialect %q", path, snap.Dialect)
+		}
+		found[snap.Dialect] = TypeSummary{
+			Dialect:       snap.Dialect,
+			Harvested:     true,
+			Count:         len(snap.Types),
+			Source:        snap.Source,
+			HarvestedAt:   snap.HarvestedAt,
+			ServerVersion: snap.ServerVersion,
+			File:          e.Name(),
+		}
+	}
+	out := make([]TypeSummary, 0, len(c.Dialects))
+	for _, d := range c.Dialects {
+		if s, ok := found[d.ID]; ok {
+			out = append(out, s)
+		} else {
+			out = append(out, TypeSummary{Dialect: d.ID})
+		}
+	}
+	return out, nil
+}
+
 type AreaStat struct {
 	Area        string
 	Total       int

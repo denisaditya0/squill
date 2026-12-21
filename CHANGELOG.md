@@ -13,6 +13,16 @@ Post-0.2.0 work on `main` (pending approval for the next release):
 
 ### Added
 
+- **Types**: new logical `SmallInt` and `Char(n)` types mapped across all five
+  dialects. `NativeType` / `Cast` / `CastType` grammar now safely allows
+  schema/domain qualifiers and array suffixes (`jsonb`, `text[]`,
+  `numeric(10,2)[]`, `public.mood`, `timestamp(6) with time zone`).
+  Dialect-specific type constants: `pg.JSONB`/`JSON`/`INET`/`TSVECTOR`/range
+  types/`TextArray`..., `mysql.TINYINT`/`Uint32`/`LONGBLOB`/spatial types...,
+  `sqlite.StrictInt`/`StrictAny`..., `oracle.TimestampWithTimeZone`/
+  `IntervalDayToSecond`/`CLOB`.... Harvested type inventories added in
+  `catalog/types/` (PostgreSQL 74, MySQL 35, SQLite static 6; Oracle pending),
+  with `catalog/harvest/*_types.sql`, `LoadTypes`, and `cmd/catalog` counts.
 - **Nested queries**: `Scalar[T](q)` wraps a subquery as a typed `Value[T]` for
   projections, predicates/arithmetic, `UPDATE SET`, `INSERT VALUES` and
   `RETURNING` (correlated references use qualified outer fields); `Subquery(q,
@@ -27,6 +37,9 @@ Post-0.2.0 work on `main` (pending approval for the next release):
 
 ### Tests & docs
 
+- `types_extra_test.go` covers the native-type grammar, `SmallInt`/`Char(n)`
+  across dialects and dialect type constants; `internal/catalog` tests cover
+  `LoadTypes` validation.
 - `nested_test.go`: correlated scalar subqueries, 3-level paginated placeholder
   continuity (PG + Oracle 11g), CTE + subquery binds, set-op in `IN`,
   derived-table JOIN with typed alias, `EXISTS` in `CASE`, subquery in
