@@ -170,7 +170,7 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | ALTER COLUMN SET/DROP DEFAULT | native | native | unsupported | native | native |
 | ALTER COLUMN SET/DROP NOT NULL | native | unsupported | unsupported | native | native |
 | ALTER TABLE ADD CONSTRAINT | native | native | unsupported | native | native |
-| ALTER TABLE DROP CONSTRAINT | native | unsupported | unsupported | native | native |
+| ALTER TABLE DROP CONSTRAINT | native | native | unsupported | native | native |
 | ALTER TABLE RENAME TO | native | native | native | native | native |
 | CREATE OR REPLACE VIEW | native | native | unsupported | native | native |
 | CREATE VIEW IF NOT EXISTS | unsupported | unsupported | native | unsupported | unsupported |
@@ -186,6 +186,22 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | index INCLUDE columns | native | unsupported | unsupported | unsupported | unsupported |
 | INSERT IGNORE | unsupported | native | native | unsupported | unsupported |
 | REPLACE INTO | unsupported | native | native | unsupported | unsupported |
+| ALTER TABLE ADD COLUMN IF NOT EXISTS | native | unsupported | unsupported | unsupported | unsupported |
+| ALTER TABLE DROP COLUMN IF EXISTS | native | unsupported | unsupported | unsupported | unsupported |
+| DROP TABLE CASCADE | native | unsupported | unsupported | native | native |
+| NEXTVAL / CURRVAL | native | unsupported | unsupported | native | native |
+| index USING method | native | native | unsupported | unsupported | unsupported |
+| CREATE INDEX CONCURRENTLY | native | unsupported | unsupported | unsupported | unsupported |
+| WITH CHECK OPTION | native | native | unsupported | native | native |
+| CREATE SCHEMA | native | native | unsupported | unsupported | unsupported |
+| CREATE SCHEMA IF NOT EXISTS | native | native | unsupported | unsupported | unsupported |
+| DROP SCHEMA | native | native | unsupported | unsupported | unsupported |
+| DROP SCHEMA IF EXISTS | native | native | unsupported | unsupported | unsupported |
+| DROP SCHEMA CASCADE | native | unsupported | unsupported | unsupported | unsupported |
+| CTE SEARCH FIRST BY | native | unsupported | unsupported | native | native |
+| CTE CYCLE | unsupported | unsupported | unsupported | native | native |
+| CTE CYCLE ... USING (PostgreSQL) | native | unsupported | unsupported | unsupported | unsupported |
+| SELECT ... INTO | native | unsupported | unsupported | unsupported | unsupported |
 | IDENTITY / AUTO_INCREMENT columns | native | native | emulated | native | unsupported |
 | CREATE TABLE IF NOT EXISTS | native | native | native | unsupported | unsupported |
 | boolean literals | native | native | native | emulated | emulated |
@@ -310,9 +326,9 @@ Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 
 ## Roadmap
 
-Catalog constructs: **209/218 implemented (95.9%)** across PostgreSQL, MySQL,
-SQLite and Oracle 12c+/11g — 9 remaining DDL forms are tracked as planned
-backlog on the live catalog page.
+Catalog constructs: **221/221 implemented (100%)** across PostgreSQL, MySQL,
+SQLite and Oracle 12c+/11g - see the live catalog page.
+
 
 Next:
 

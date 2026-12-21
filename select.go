@@ -77,6 +77,7 @@ type SelectBuilder struct {
 	lockOf     []any
 	lockWaitN  uint32
 	withTies   bool
+	into       string
 }
 
 // Select starts a SELECT with the given projections. Projections may be Field,
@@ -199,6 +200,15 @@ func (s *SelectBuilder) Wait(seconds uint32) *SelectBuilder {
 // emitting SQL one dialect silently approximates.
 func (s *SelectBuilder) WithTies() *SelectBuilder {
 	s.withTies = true
+	return s
+}
+
+// Into selects into a new table instead of returning rows:
+// SELECT "a" INTO "new_table" FROM ... (PostgreSQL only; other dialects return
+// *UnsupportedError, FeatureSelectInto). MySQL's INTO OUTFILE/variables and
+// Oracle PL/SQL SELECT INTO are different constructs and stay out of scope.
+func (s *SelectBuilder) Into(table string) *SelectBuilder {
+	s.into = table
 	return s
 }
 
@@ -620,6 +630,15 @@ func (s *SelectBuilder) writeCore(c *ctx) {
 			}
 			col.writeSQL(c)
 		}
+	}
+
+	if s.into != "" {
+		if !c.d.Supports(FeatureSelectInto) {
+			c.unsupported(FeatureSelectInto)
+			return
+		}
+		c.write(" INTO ")
+		writeQualifiedIdent(c, s.into)
 	}
 
 	if len(s.from) > 0 {

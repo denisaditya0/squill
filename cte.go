@@ -1,5 +1,9 @@
 package squill
 
+import (
+	"errors"
+)
+
 // CTE is a common table expression created by DB.With / DB.WithRecursive.
 //
 //	active := db.With("active_users", db.Select(UsersID).From(Users).Where(UsersActive.Eq(true)))
@@ -10,6 +14,14 @@ type CTE struct {
 	query        Expr
 	recursive    bool
 	materialized *bool
+	searchOrder  string // "DEPTH" or "BREADTH"
+	searchBy     []string
+	searchSet    string
+	cycleBy      []string
+	cycleSet     string
+	cycleTo      any
+	cycleDefault any
+	cycleUsing   string
 }
 
 // With declares a common table expression. It is attached to a query with the
@@ -61,6 +73,41 @@ func (cte *CTE) NotMaterialized() *CTE {
 // Name returns the CTE name.
 func (cte *CTE) Name() string { return cte.name }
 
+// SearchDepthFirst adds SEARCH DEPTH FIRST BY cols SET setCol (PostgreSQL 14+,
+// Oracle; FeatureCTESearch). byCols and setCol are quoted identifiers.
+func (cte *CTE) SearchDepthFirst(byCols []string, setCol string) *CTE {
+	cte.searchOrder = "DEPTH"
+	cte.searchBy = append([]string(nil), byCols...)
+	cte.searchSet = setCol
+	return cte
+}
+
+// SearchBreadthFirst adds SEARCH BREADTH FIRST BY cols SET setCol.
+func (cte *CTE) SearchBreadthFirst(byCols []string, setCol string) *CTE {
+	cte.searchOrder = "BREADTH"
+	cte.searchBy = append([]string(nil), byCols...)
+	cte.searchSet = setCol
+	return cte
+}
+
+// Cycle adds CYCLE cols SET setCol TO to DEFAULT def (PostgreSQL 14+, Oracle;
+// FeatureCTECycle). to and def are code-level literal values; PostgreSQL also
+// requires CycleUsing for the path column.
+func (cte *CTE) Cycle(byCols []string, setCol string, to, def any) *CTE {
+	cte.cycleBy = append([]string(nil), byCols...)
+	cte.cycleSet = setCol
+	cte.cycleTo = to
+	cte.cycleDefault = def
+	return cte
+}
+
+// CycleUsing adds USING pathCol to CYCLE (required on PostgreSQL; Oracle has no
+// USING form and rejects it).
+func (cte *CTE) CycleUsing(pathCol string) *CTE {
+	cte.cycleUsing = pathCol
+	return cte
+}
+
 func (cte *CTE) writeSQL(c *ctx) {
 	c.ident(cte.name)
 	if len(cte.cols) > 0 {
@@ -88,6 +135,64 @@ func (cte *CTE) writeSQL(c *ctx) {
 	}
 	cte.query.writeSQL(c)
 	c.writeByte(')')
+	if c.err != nil {
+		return
+	}
+	if cte.searchOrder != "" {
+		if !c.d.Supports(FeatureCTESearch) {
+			c.unsupported(FeatureCTESearch)
+			return
+		}
+		if len(cte.searchBy) == 0 || cte.searchSet == "" {
+			c.fail(errors.New("squill: CTE Search requires BY columns and a SET column"))
+			return
+		}
+		c.write(" SEARCH ")
+		c.write(cte.searchOrder)
+		c.write(" FIRST BY ")
+		writeIdentList(c, cte.searchBy)
+		c.write(" SET ")
+		c.ident(cte.searchSet)
+	}
+	if len(cte.cycleBy) > 0 {
+		requiresUsing := false
+		if s, ok := c.d.(cycleClauser); ok {
+			requiresUsing = s.cycleRequiresUsing()
+		}
+		if cte.cycleUsing != "" {
+			if !requiresUsing || !c.d.Supports(FeatureCTECycleUsing) {
+				c.unsupported(FeatureCTECycleUsing)
+				return
+			}
+		} else {
+			if requiresUsing {
+				// PostgreSQL's CYCLE form always takes USING, so the plain
+				// form is unsupported on that profile.
+				c.unsupported(FeatureCTECycle)
+				return
+			}
+			if !c.d.Supports(FeatureCTECycle) {
+				c.unsupported(FeatureCTECycle)
+				return
+			}
+		}
+		if cte.cycleSet == "" || cte.cycleTo == nil || cte.cycleDefault == nil {
+			c.fail(errors.New("squill: CTE Cycle requires a SET column, To value and Default value"))
+			return
+		}
+		c.write(" CYCLE ")
+		writeIdentList(c, cte.cycleBy)
+		c.write(" SET ")
+		c.ident(cte.cycleSet)
+		c.write(" TO ")
+		writeDefaultValue(c, cte.cycleTo)
+		c.write(" DEFAULT ")
+		writeDefaultValue(c, cte.cycleDefault)
+		if cte.cycleUsing != "" {
+			c.write(" USING ")
+			c.ident(cte.cycleUsing)
+		}
+	}
 }
 
 func writeWith(c *ctx, ctes []*CTE) {

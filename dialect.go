@@ -121,6 +121,51 @@ type sequenceStyler interface {
 	sequenceCycleNeedsMax() bool
 }
 
+// cascadeStyler reports the keywords for DROP ... CASCADE / RESTRICT
+// ("CASCADE"/"RESTRICT", Oracle "CASCADE CONSTRAINTS" with no RESTRICT); empty
+// means unsupported.
+type cascadeStyler interface {
+	cascadeKeyword() string
+	restrictKeyword() string
+}
+
+// indexUsingPlacer reports where an index USING method is written:
+// indexUsingAfterTable (PostgreSQL: ON t USING m (...)) or
+// indexUsingAfterColumns (MySQL: ON t (...) USING m); indexUsingNone otherwise.
+type indexUsingPlacer interface {
+	indexUsingPlacement() indexUsingPlace
+}
+
+// sequenceValueStyler reports how NEXTVAL/CURRVAL render: sequenceValueFunction
+// (PostgreSQL nextval('s')) or sequenceValueDot (Oracle s.NEXTVAL).
+type sequenceValueStyler interface {
+	sequenceValueStyle() sequenceValueStyle
+}
+
+// cycleClauser reports whether CYCLE requires a USING path column
+// (PostgreSQL 14+; Oracle has no USING form).
+type cycleClauser interface {
+	cycleRequiresUsing() bool
+}
+
+// indexUsingPlace is where an index USING method is written.
+type indexUsingPlace int
+
+const (
+	indexUsingNone         indexUsingPlace = iota
+	indexUsingAfterTable                   // PostgreSQL: ON t USING m (cols)
+	indexUsingAfterColumns                 // MySQL: ON t (cols) USING m
+)
+
+// sequenceValueStyle is how NEXTVAL/CURRVAL render.
+type sequenceValueStyle int
+
+const (
+	sequenceValueNone     sequenceValueStyle = iota
+	sequenceValueFunction                    // nextval('s') / currval('s')
+	sequenceValueDot                         // "s".NEXTVAL
+)
+
 // insertModifier reports a dialect's INSERT modifiers ("" = unsupported):
 // "INSERT IGNORE INTO" / "INSERT OR IGNORE INTO" and "REPLACE INTO" /
 // "INSERT OR REPLACE INTO".
@@ -209,6 +254,11 @@ type dialect struct {
 	seqCycleNeedsMax bool // CYCLE requires an explicit MAXVALUE (Oracle)
 	ignorePrefix     string
 	replacePrefix    string
+	cascade          string
+	restrict         string
+	indexUsing       indexUsingPlace
+	seqValue         sequenceValueStyle
+	cycleUsing       bool
 }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
@@ -321,6 +371,16 @@ func (d *dialect) tempTableKeyword() string { return d.tempKeyword }
 func (d *dialect) generatedStoredColumns() bool { return d.generatedStored }
 
 func (d *dialect) sequenceCycleNeedsMax() bool { return d.seqCycleNeedsMax }
+
+func (d *dialect) cascadeKeyword() string { return d.cascade }
+
+func (d *dialect) restrictKeyword() string { return d.restrict }
+
+func (d *dialect) indexUsingPlacement() indexUsingPlace { return d.indexUsing }
+
+func (d *dialect) sequenceValueStyle() sequenceValueStyle { return d.seqValue }
+
+func (d *dialect) cycleRequiresUsing() bool { return d.cycleUsing }
 
 func (d *dialect) indexExpressionParens() bool { return d.indexExprParens }
 
@@ -435,6 +495,11 @@ var (
 		interval:        intervalStandard,
 		jsonAgg:         "JSON_AGG",
 		bitXor:          "#",
+		cascade:         "CASCADE",
+		indexUsing:      indexUsingAfterTable,
+		restrict:        "RESTRICT",
+		seqValue:        sequenceValueFunction,
+		cycleUsing:      true,
 		alter:           alterStylePostgres,
 		tempKeyword:     "TEMPORARY",
 		generatedStored: true,
@@ -459,6 +524,9 @@ var (
 		interval:         intervalMySQLStyle,
 		jsonAgg:          "JSON_ARRAYAGG",
 		bitXor:           "^",
+		cascade:          "",
+		indexUsing:       indexUsingAfterColumns,
+		seqValue:         sequenceValueNone,
 		alter:            alterStyleMySQL,
 		tempKeyword:      "TEMPORARY",
 		generatedStored:  true,
@@ -479,6 +547,8 @@ var (
 		quoteChar:       '"',
 		ph:              placeholderQuestion,
 		jsonAgg:         "json_group_array",
+		cascade:         "",
+		seqValue:        sequenceValueNone,
 		tempKeyword:     "TEMPORARY",
 		generatedStored: true,
 		ignorePrefix:    "INSERT OR IGNORE INTO",
@@ -499,6 +569,8 @@ var (
 		tempKeyword:      "GLOBAL TEMPORARY",
 		generatedStored:  false,
 		seqCycleNeedsMax: true,
+		cascade:          "CASCADE CONSTRAINTS",
+		seqValue:         sequenceValueDot,
 		stringAgg:        StringAggOracle,
 		quoteChar:        '"',
 		ph:               placeholderColon,
@@ -521,6 +593,8 @@ var (
 		tempKeyword:      "GLOBAL TEMPORARY",
 		generatedStored:  false,
 		seqCycleNeedsMax: true,
+		cascade:          "CASCADE CONSTRAINTS",
+		seqValue:         sequenceValueDot,
 		stringAgg:        StringAggOracle,
 		quoteChar:        '"',
 		ph:               placeholderColon,

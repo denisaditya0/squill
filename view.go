@@ -10,6 +10,7 @@ type CreateViewBuilder struct {
 	cols        []string
 	orReplace   bool
 	ifNotExists bool
+	checkOption bool
 }
 
 // CreateView starts a CREATE VIEW name AS <query> statement.
@@ -45,6 +46,13 @@ func (b *CreateViewBuilder) IfNotExists() *CreateViewBuilder {
 	return b
 }
 
+// WithCheckOption adds WITH CHECK OPTION (PostgreSQL, MySQL, Oracle; SQLite
+// returns *UnsupportedError, FeatureViewCheckOption).
+func (b *CreateViewBuilder) WithCheckOption() *CreateViewBuilder {
+	b.checkOption = true
+	return b
+}
+
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateViewBuilder) ToSQL() (string, []any, error) {
 	return render(b.db.d, b)
@@ -67,6 +75,10 @@ func (b *CreateViewBuilder) writeSQL(c *ctx) {
 		c.unsupported(FeatureCreateViewIfNotExists)
 		return
 	}
+	if b.checkOption && !c.d.Supports(FeatureViewCheckOption) {
+		c.unsupported(FeatureViewCheckOption)
+		return
+	}
 	c.write("CREATE ")
 	if b.orReplace {
 		c.write("OR REPLACE ")
@@ -83,6 +95,9 @@ func (b *CreateViewBuilder) writeSQL(c *ctx) {
 	}
 	c.write(" AS ")
 	b.q.writeSQL(c)
+	if b.checkOption {
+		c.write(" WITH CHECK OPTION")
+	}
 }
 
 // DropViewBuilder builds DROP VIEW [IF EXISTS] name.

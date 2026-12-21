@@ -152,3 +152,56 @@ func (b *DropSequenceBuilder) writeSQL(c *ctx) {
 	}
 	c.ident(b.name)
 }
+
+// ---------- sequence values ----------
+
+type seqValueExpr struct {
+	name string
+	next bool
+}
+
+func (e seqValueExpr) writeSQL(c *ctx) {
+	if e.name == "" {
+		c.fail(errors.New("squill: sequence value requires a sequence name"))
+		return
+	}
+	if !c.d.Supports(FeatureSequenceValues) {
+		c.unsupported(FeatureSequenceValues)
+		return
+	}
+	style := sequenceValueNone
+	if s, ok := c.d.(sequenceValueStyler); ok {
+		style = s.sequenceValueStyle()
+	}
+	switch style {
+	case sequenceValueFunction:
+		if e.next {
+			c.write("nextval(")
+		} else {
+			c.write("currval(")
+		}
+		writeSQLStringLiteral(c, e.name)
+		c.writeByte(')')
+	case sequenceValueDot:
+		c.ident(e.name)
+		if e.next {
+			c.write(".NEXTVAL")
+		} else {
+			c.write(".CURRVAL")
+		}
+	default:
+		c.unsupported(FeatureSequenceValues)
+	}
+}
+
+// NextVal renders nextval('seq') (PostgreSQL) or "seq".NEXTVAL (Oracle). The
+// sequence name is a code-level constant; MySQL/SQLite return *UnsupportedError
+// (FeatureSequenceValues).
+func NextVal(seq string) Value[int64] {
+	return NewValue[int64](seqValueExpr{name: seq, next: true})
+}
+
+// CurrVal renders currval('seq') or "seq".CURRVAL.
+func CurrVal(seq string) Value[int64] {
+	return NewValue[int64](seqValueExpr{name: seq})
+}

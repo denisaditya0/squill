@@ -600,9 +600,9 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 		{
 			feature: squill.FeatureAlterDropConstraint,
 			build: func(f *squill.DB) query {
-				return f.AlterTable("users").DropConstraint("users_name_uq")
+				return f.AlterTable("users").DropConstraint("users_name_uq", squill.ConstraintUnique)
 			},
-			native: contains("DROP CONSTRAINT"),
+			native: contains("DROP "),
 		},
 		{
 			feature: squill.FeatureAlterRenameTable,
@@ -710,6 +710,138 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 				return f.ReplaceInto(users).Columns("email").Values("a@x")
 			},
 			native: contains("REPLACE"),
+		},
+		{
+			feature: squill.FeatureAlterAddColumnIfNotExists,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").AddColumn("age", squill.Int32, squill.WithIfNotExists())
+			},
+			native: contains("IF NOT EXISTS"),
+		},
+		{
+			feature: squill.FeatureDropColumnIfExists,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").DropColumnIfExists("age")
+			},
+			native: contains("IF EXISTS"),
+		},
+		{
+			feature: squill.FeatureDropTableCascade,
+			build: func(f *squill.DB) query {
+				return f.DropTable("users").Cascade()
+			},
+			native: contains("CASCADE"),
+		},
+		{
+			feature: squill.FeatureSequenceValues,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.NextVal("users_seq"))
+			},
+			native: func(sql string) bool {
+				u := strings.ToUpper(sql)
+				return strings.Contains(u, "NEXTVAL")
+			},
+		},
+		{
+			feature: squill.FeatureIndexUsing,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("users_id_idx").On("users").Columns("id").Using("btree")
+			},
+			native: contains("USING btree"),
+		},
+		{
+			feature: squill.FeatureIndexConcurrently,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("users_id_idx").On("users").Columns("id").Concurrently()
+			},
+			native: contains("CONCURRENTLY"),
+		},
+		{
+			feature: squill.FeatureViewCheckOption,
+			build: func(f *squill.DB) query {
+				return f.CreateView("v", f.Select(usersID).From(users)).WithCheckOption()
+			},
+			native: contains("WITH CHECK OPTION"),
+		},
+		{
+			feature: squill.FeatureCreateSchema,
+			build: func(f *squill.DB) query {
+				return f.CreateSchema("app")
+			},
+			native: contains("CREATE SCHEMA"),
+		},
+		{
+			feature: squill.FeatureCreateSchemaIfNotExists,
+			build: func(f *squill.DB) query {
+				return f.CreateSchema("app").IfNotExists()
+			},
+			native: contains("IF NOT EXISTS"),
+		},
+		{
+			feature: squill.FeatureDropSchema,
+			build: func(f *squill.DB) query {
+				return f.DropSchema("app")
+			},
+			native: contains("DROP SCHEMA"),
+		},
+		{
+			feature: squill.FeatureDropSchemaIfExists,
+			build: func(f *squill.DB) query {
+				return f.DropSchema("app").IfExists()
+			},
+			native: contains("IF EXISTS"),
+		},
+		{
+			feature: squill.FeatureDropSchemaCascade,
+			build: func(f *squill.DB) query {
+				return f.DropSchema("app").Cascade()
+			},
+			native: contains("CASCADE"),
+		},
+		{
+			feature: squill.FeatureCTESearch,
+			build: func(f *squill.DB) query {
+				q := f.UnionAll(
+					f.Select(squill.Raw("1 AS n")),
+					f.Select(squill.Raw("n + 1")).From(squill.T("nums")).Where(squill.Raw("n < 3")),
+				)
+				cte := f.WithRecursive("nums", q).SearchDepthFirst([]string{"n"}, "ord")
+				return f.Select(squill.Raw("n"), squill.Raw("ord")).From(cte.Ref()).With(cte)
+			},
+			native: contains("SEARCH DEPTH FIRST BY "),
+		},
+		{
+			feature: squill.FeatureCTECycle,
+			build: func(f *squill.DB) query {
+				q := f.UnionAll(
+					f.Select(squill.Raw("1 AS n")),
+					f.Select(squill.Raw("n + 1")).From(squill.T("nums")).Where(squill.Raw("n < 3")),
+				)
+				cte := f.WithRecursive("nums", q).Cycle([]string{"n"}, "is_cycle", true, false)
+				return f.Select(squill.Raw("n")).From(cte.Ref()).With(cte)
+			},
+			native: contains(" CYCLE "),
+		},
+		{
+			feature: squill.FeatureCTECycleUsing,
+			build: func(f *squill.DB) query {
+				q := f.UnionAll(
+					f.Select(squill.Raw("1 AS n")),
+					f.Select(squill.Raw("n + 1")).From(squill.T("nums")).Where(squill.Raw("n < 3")),
+				)
+				cte := f.WithRecursive("nums", q).
+					Cycle([]string{"n"}, "is_cycle", true, false).
+					CycleUsing("path")
+				return f.Select(squill.Raw("n")).From(cte.Ref()).With(cte)
+			},
+			native: contains(" USING "),
+		},
+		{
+			feature: squill.FeatureSelectInto,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Into("users_copy")
+			},
+			native: contains(" INTO "),
 		},
 		{
 			feature: squill.FeatureRollup,

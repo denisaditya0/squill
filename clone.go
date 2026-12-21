@@ -106,6 +106,8 @@ func (v *ValuesBuilder) Clone() *ValuesBuilder {
 func (cte *CTE) Clone() *CTE {
 	c := *cte
 	c.cols = append([]string(nil), cte.cols...)
+	c.searchBy = append([]string(nil), cte.searchBy...)
+	c.cycleBy = append([]string(nil), cte.cycleBy...)
 	if cte.materialized != nil {
 		v := *cte.materialized
 		c.materialized = &v

@@ -21,6 +21,7 @@ type columnDef struct {
 	defaultExpr   Expr
 	hasGenerated  bool
 	generatedExpr Expr
+	ifNotExists   bool
 }
 
 // ColumnBuilder configures one column of a CREATE TABLE statement. Methods
@@ -120,6 +121,8 @@ const (
 
 type tableConstraint struct {
 	kind     constraintKind
+	name     string // CONSTRAINT name ... when named
+	named    bool
 	cols     []string
 	refTable Expr
 	refCols  []string
@@ -268,6 +271,48 @@ func (b *CreateTableBuilder) Check(cond any) *CreateTableBuilder {
 	return b
 }
 
+// NamedPrimaryKey adds CONSTRAINT name PRIMARY KEY (cols...).
+func (b *CreateTableBuilder) NamedPrimaryKey(name string, cols ...string) *CreateTableBuilder {
+	b.constraints = append(b.constraints, &tableConstraint{
+		kind: constraintPrimaryKey, name: name, named: true,
+		cols: append([]string(nil), cols...),
+	})
+	return b
+}
+
+// NamedUnique adds CONSTRAINT name UNIQUE (cols...).
+func (b *CreateTableBuilder) NamedUnique(name string, cols ...string) *CreateTableBuilder {
+	b.constraints = append(b.constraints, &tableConstraint{
+		kind: constraintUnique, name: name, named: true,
+		cols: append([]string(nil), cols...),
+	})
+	return b
+}
+
+// NamedForeignKey adds CONSTRAINT name FOREIGN KEY (cols...) REFERENCES ...
+// Refine it with OnDelete/OnUpdate like ForeignKey.
+func (b *CreateTableBuilder) NamedForeignKey(name string, cols []string, refTable any, refCols ...string) *ForeignKeyBuilder {
+	fk := &tableConstraint{
+		kind:     constraintForeignKey,
+		name:     name,
+		named:    true,
+		cols:     append([]string(nil), cols...),
+		refTable: exprOrInvalid(refTable),
+		refCols:  append([]string(nil), refCols...),
+	}
+	b.constraints = append(b.constraints, fk)
+	return &ForeignKeyBuilder{owner: b, fk: fk}
+}
+
+// NamedCheck adds CONSTRAINT name CHECK (cond).
+func (b *CreateTableBuilder) NamedCheck(name string, cond any) *CreateTableBuilder {
+	b.constraints = append(b.constraints, &tableConstraint{
+		kind: constraintCheck, name: name, named: true,
+		check: exprOrInvalid(cond),
+	})
+	return b
+}
+
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateTableBuilder) ToSQL() (string, []any, error) {
 	return render(b.db.d, b)
@@ -373,6 +418,15 @@ func writeConstraintCols(c *ctx, kind string, cols []string) bool {
 }
 
 func writeTableConstraint(c *ctx, con *tableConstraint) {
+	if con.named {
+		if con.name == "" {
+			c.fail(errors.New("squill: named constraint requires a name"))
+			return
+		}
+		c.write("CONSTRAINT ")
+		c.ident(con.name)
+		c.writeByte(' ')
+	}
 	switch con.kind {
 	case constraintPrimaryKey:
 		if !writeConstraintCols(c, "PRIMARY KEY", con.cols) {

@@ -64,7 +64,21 @@ func TestAlterTableExtras(t *testing.T) {
 		`ALTER TABLE "users" DROP CONSTRAINT "users_name_uq"`, nil)
 	check(t, "drop constraint oracle11", oracle.V11.AlterTable("users").DropConstraint("users_name_uq"),
 		`ALTER TABLE "users" DROP CONSTRAINT "users_name_uq"`, nil)
-	checkErr(t, "drop constraint mysql", mysql.Default.AlterTable("users").DropConstraint("users_name_uq"),
+	check(t, "drop constraint mysql unique", mysql.Default.AlterTable("users").
+		DropConstraint("users_name_uq", squill.ConstraintUnique),
+		"ALTER TABLE `users` DROP INDEX `users_name_uq`", nil)
+	check(t, "drop constraint mysql check", mysql.Default.AlterTable("users").
+		DropConstraint("users_name_ck", squill.ConstraintCheck),
+		"ALTER TABLE `users` DROP CHECK `users_name_ck`", nil)
+	check(t, "drop constraint mysql foreign key", mysql.Default.AlterTable("orders").
+		DropConstraint("orders_user_fk", squill.ConstraintForeignKey),
+		"ALTER TABLE `orders` DROP FOREIGN KEY `orders_user_fk`", nil)
+	check(t, "drop constraint mysql primary key", mysql.Default.AlterTable("users").
+		DropConstraint("ignored", squill.ConstraintPrimaryKey),
+		"ALTER TABLE `users` DROP PRIMARY KEY", nil)
+	expectErrContains(t, "drop constraint mysql needs kind", mysql.Default.AlterTable("users").
+		DropConstraint("users_name_uq"), "requires a ConstraintKind on MySQL")
+	checkErr(t, "drop constraint sqlite", sqlite.Default.AlterTable("users").DropConstraint("users_name_uq"),
 		squill.FeatureAlterDropConstraint)
 
 	check(t, "rename table pg", pg.Default.AlterTable("users").RenameTable("people"),
