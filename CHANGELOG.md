@@ -9,7 +9,12 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.4` candidate (pending approval) - pagination and locking extras.
+No unreleased changes yet - the next slice (`0.2.5`) is planned in
+`docs/roadmap.md`.
+
+## [0.2.4] - 2026-12-21
+
+Pagination and locking extras.
 
 ### Added
 
