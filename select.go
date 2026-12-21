@@ -1,0 +1,300 @@
+package squill
+
+// DB is a dialect-bound query factory (think jOOQ's DSLContext without the
+// executor). Create it once with New(dialect) and build every query from it.
+type DB struct {
+	d Dialect
+}
+
+// New creates a query factory bound to d.
+func New(d Dialect) *DB { return &DB{d: d} }
+
+// Dialect returns the dialect this factory renders for.
+func (db *DB) Dialect() Dialect { return db.d }
+
+type joinKind int
+
+const (
+	joinInner joinKind = iota
+	joinLeft
+	joinRight
+	joinFull
+	joinCross
+)
+
+type joinClause struct {
+	kind   joinKind
+	target Expr
+	on     Expr // may be nil
+}
+
+// SelectBuilder builds a SELECT statement. Methods mutate the builder and
+// return it, so queries can be assembled conditionally.
+type SelectBuilder struct {
+	db       *DB
+	with     []*CTE
+	distinct bool
+	cols     []Expr
+	from     []Expr
+	joins    []*joinClause
+	where    []Expr
+	groupBy  []Expr
+	having   []Expr
+	orderBy  []Expr
+	limit    *uint64
+	offset   *uint64
+}
+
+// Select starts a SELECT with the given projections. Projections may be Field,
+// Col, Raw, As(...), or a string (raw SQL). nil entries are skipped. With no
+// projections the query renders SELECT *.
+func (db *DB) Select(cols ...any) *SelectBuilder {
+	s := &SelectBuilder{db: db}
+	s.appendCols(cols...)
+	return s
+}
+
+// SelectFrom starts a SELECT * FROM t.
+func (db *DB) SelectFrom(t any) *SelectBuilder {
+	return db.Select().From(t)
+}
+
+func (s *SelectBuilder) appendCols(cols ...any) {
+	for _, col := range cols {
+		if col == nil {
+			continue
+		}
+		e := toExpr(col)
+		if e == nil {
+			continue
+		}
+		s.cols = append(s.cols, e)
+	}
+}
+
+// Columns appends more projections.
+func (s *SelectBuilder) Columns(cols ...any) *SelectBuilder {
+	s.appendCols(cols...)
+	return s
+}
+
+// Distinct adds DISTINCT.
+func (s *SelectBuilder) Distinct() *SelectBuilder {
+	s.distinct = true
+	return s
+}
+
+// From adds tables or subqueries to the FROM clause.
+func (s *SelectBuilder) From(tables ...any) *SelectBuilder {
+	for _, t := range tables {
+		if t == nil {
+			continue
+		}
+		e := toExpr(t)
+		if e == nil {
+			continue
+		}
+		s.from = append(s.from, e)
+	}
+	return s
+}
+
+// With attaches common table expressions declared by DB.With / DB.WithRecursive.
+func (s *SelectBuilder) With(ctes ...*CTE) *SelectBuilder {
+	for _, cte := range ctes {
+		if cte != nil {
+			s.with = append(s.with, cte)
+		}
+	}
+	return s
+}
+
+// Where adds conditions; multiple calls and arguments are ANDed together.
+func (s *SelectBuilder) Where(conds ...any) *SelectBuilder {
+	s.where = appendConds(s.where, conds...)
+	return s
+}
+
+// GroupBy adds GROUP BY expressions.
+func (s *SelectBuilder) GroupBy(exprs ...any) *SelectBuilder {
+	for _, e := range exprs {
+		if e == nil {
+			continue
+		}
+		if x := toExpr(e); x != nil {
+			s.groupBy = append(s.groupBy, x)
+		}
+	}
+	return s
+}
+
+// Having adds HAVING conditions (ANDed).
+func (s *SelectBuilder) Having(conds ...any) *SelectBuilder {
+	s.having = appendConds(s.having, conds...)
+	return s
+}
+
+// OrderBy adds ORDER BY terms. Use Asc/Desc for explicit direction.
+func (s *SelectBuilder) OrderBy(terms ...any) *SelectBuilder {
+	for _, t := range terms {
+		if t == nil {
+			continue
+		}
+		if x := toExpr(t); x != nil {
+			s.orderBy = append(s.orderBy, x)
+		}
+	}
+	return s
+}
+
+// Limit sets LIMIT.
+func (s *SelectBuilder) Limit(n uint64) *SelectBuilder {
+	s.limit = &n
+	return s
+}
+
+// Offset sets OFFSET.
+func (s *SelectBuilder) Offset(n uint64) *SelectBuilder {
+	s.offset = &n
+	return s
+}
+
+func (s *SelectBuilder) addJoin(kind joinKind, target any, on ...any) *SelectBuilder {
+	e := toExpr(target)
+	if e == nil {
+		e = invalidExpr{target}
+	}
+	s.joins = append(s.joins, &joinClause{kind: kind, target: e, on: And(on...)})
+	return s
+}
+
+// InnerJoin adds an INNER JOIN ... ON ... clause.
+func (s *SelectBuilder) InnerJoin(target any, on ...any) *SelectBuilder {
+	return s.addJoin(joinInner, target, on...)
+}
+
+// LeftJoin adds a LEFT JOIN ... ON ... clause.
+func (s *SelectBuilder) LeftJoin(target any, on ...any) *SelectBuilder {
+	return s.addJoin(joinLeft, target, on...)
+}
+
+// RightJoin adds a RIGHT JOIN ... ON ... clause.
+func (s *SelectBuilder) RightJoin(target any, on ...any) *SelectBuilder {
+	return s.addJoin(joinRight, target, on...)
+}
+
+// FullJoin adds a FULL OUTER JOIN ... ON ... clause.
+func (s *SelectBuilder) FullJoin(target any, on ...any) *SelectBuilder {
+	return s.addJoin(joinFull, target, on...)
+}
+
+// CrossJoin adds a CROSS JOIN target clause.
+func (s *SelectBuilder) CrossJoin(target any) *SelectBuilder {
+	return s.addJoin(joinCross, target)
+}
+
+// ToSQL renders the query for the factory's dialect.
+func (s *SelectBuilder) ToSQL() (string, []any, error) {
+	return render(s.db.d, s)
+}
+
+func (s *SelectBuilder) writeSQL(c *ctx) {
+	c.writePaginated(s.limit, s.offset, s.writeCore)
+}
+
+func (s *SelectBuilder) writeCore(c *ctx) {
+	writeWith(c, s.with)
+
+	c.write("SELECT ")
+	if s.distinct {
+		c.write("DISTINCT ")
+	}
+	if len(s.cols) == 0 {
+		c.write("*")
+	} else {
+		for i, col := range s.cols {
+			if i > 0 {
+				c.write(", ")
+			}
+			col.writeSQL(c)
+		}
+	}
+
+	if len(s.from) > 0 {
+		c.write(" FROM ")
+		for i, f := range s.from {
+			if i > 0 {
+				c.write(", ")
+			}
+			f.writeSQL(c)
+		}
+	}
+
+	for _, j := range s.joins {
+		s.writeJoin(c, j)
+	}
+
+	if len(s.where) > 0 {
+		c.write(" WHERE ")
+		writeCondList(c, s.where)
+	}
+	if len(s.groupBy) > 0 {
+		c.write(" GROUP BY ")
+		for i, g := range s.groupBy {
+			if i > 0 {
+				c.write(", ")
+			}
+			g.writeSQL(c)
+		}
+	}
+	if len(s.having) > 0 {
+		c.write(" HAVING ")
+		writeCondList(c, s.having)
+	}
+	if len(s.orderBy) > 0 {
+		c.write(" ORDER BY ")
+		for i, o := range s.orderBy {
+			if i > 0 {
+				c.write(", ")
+			}
+			o.writeSQL(c)
+		}
+	}
+}
+
+func writeCondList(c *ctx, conds []Expr) {
+	for i, cond := range conds {
+		if i > 0 {
+			c.write(" AND ")
+		}
+		cond.writeSQL(c)
+	}
+}
+
+func (s *SelectBuilder) writeJoin(c *ctx, j *joinClause) {
+	switch j.kind {
+	case joinInner:
+		c.write(" INNER JOIN ")
+	case joinLeft:
+		c.write(" LEFT JOIN ")
+	case joinRight:
+		if !c.d.Supports(FeatureRightJoin) {
+			c.unsupported(FeatureRightJoin)
+			return
+		}
+		c.write(" RIGHT JOIN ")
+	case joinFull:
+		if !c.d.Supports(FeatureFullJoin) {
+			c.unsupported(FeatureFullJoin)
+			return
+		}
+		c.write(" FULL OUTER JOIN ")
+	case joinCross:
+		c.write(" CROSS JOIN ")
+	}
+	j.target.writeSQL(c)
+	if j.on != nil {
+		c.write(" ON ")
+		j.on.writeSQL(c)
+	}
+}

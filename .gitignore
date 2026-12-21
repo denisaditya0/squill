@@ -1,0 +1,13 @@
+# binaries / build output
+*.exe
+*.test
+*.out
+/bin/
+
+# editors
+.idea/
+.vscode/
+*.swp
+
+# local env
+.env

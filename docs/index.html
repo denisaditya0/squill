@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>squill — dialect-first SQL query builder for Go</title>
+<meta name="description" content="squill is a dialect-first, AST-based SQL query builder for Go. Not an ORM.">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d;
+    --fg: #e6edf3; --muted: #8b949e; --accent: #7ee787; --accent2: #79c0ff;
+    --code-bg: #0b0f14; --warn: #ffa657;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 72px 0 40px; border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  h1 { font-size: clamp(40px, 7vw, 68px); line-height: 1.05; margin: 18px 0 14px; letter-spacing: -0.03em; }
+  h1 span { color: var(--accent); }
+  .tag { font-size: clamp(18px, 2.4vw, 22px); color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border); color: var(--fg); font-weight: 600; background: var(--panel); }
+  .btn.primary { background: var(--accent); color: #05230d; border-color: var(--accent); }
+  .btn:hover { text-decoration: none; filter: brightness(1.08); }
+  section { padding: 48px 0; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 24px; margin: 0 0 16px; letter-spacing: -0.01em; }
+  p { color: var(--muted); }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; padding: 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.55; }
+  .tok-k { color: var(--accent2); } .tok-s { color: var(--accent); } .tok-c { color: #6e7681; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0; font-size: 14px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 720px; background: var(--panel); }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { color: var(--fg); font-weight: 600; background: #1c2129; }
+  td { color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td code { color: var(--fg); font-size: 12.5px; }
+  .yes { color: var(--accent); } .no { color: var(--warn); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; color: var(--muted); margin: 2px 4px 2px 0; }
+  footer { padding: 32px 0 56px; color: var(--muted); font-size: 14px; }
+  .roadmap li { margin-bottom: 8px; color: var(--muted); }
+  .roadmap code { color: var(--fg); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><span class="dot"></span> squill &nbsp;·&nbsp; Go SQL builder</div>
+    <h1>Write SQL-shaped Go.<br><span>Bind the dialect.</span></h1>
+    <p class="tag">Dialect-first, AST-based SQL query builder for Go. Not an ORM — typed fields when you want them, plain strings when you don't, and one render pass that gets every dialect right.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/denisaditya0/squill">GitHub</a>
+      <a class="btn" href="#dialects">Dialect differences</a>
+      <a class="btn" href="#roadmap">Roadmap</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>The shape of it</h2>
+<pre><span class="tok-k">import</span> (
+    <span class="tok-s">"github.com/denisaditya0/squill"</span>
+    <span class="tok-s">"github.com/denisaditya0/squill/pg"</span>
+)
+
+<span class="tok-k">var</span> (
+    Users = squill.T(<span class="tok-s">"users"</span>)
+    ID    = squill.NewField[int64](Users, <span class="tok-s">"id"</span>)
+    Name  = squill.NewField[string](Users, <span class="tok-s">"name"</span>)
+    Email = squill.NewField[string](Users, <span class="tok-s">"email"</span>)
+)
+
+q := pg.Select(ID, Name).
+    From(Users).
+    Where(Email.ILike(<span class="tok-s">"%bob%"</span>)).
+    OrderBy(squill.Desc(ID).NullsLast()).
+    Limit(10).Offset(20)
+
+sql, args, err := q.ToSQL()
+<span class="tok-c">// SELECT "users"."id", "users"."name" FROM "users"
+// WHERE "users"."email" ILIKE $1 ORDER BY "users"."id" DESC NULLS LAST
+// LIMIT 10 OFFSET 20        args: ["%bob%"]</span></pre>
+    <p>The same query through <code>mysql.Default</code>, <code>sqlite.Default</code>, <code>oracle.Default</code> or <code>oracle.V11</code> renders that database's quoting, placeholders and pagination. Output is a plain <code>(sql, args)</code> pair for <code>database/sql</code> or any driver — no executor required.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Why another Go SQL builder?</h2>
+    <div class="grid">
+      <div class="card"><h3>Dialect-first, not flavor-last</h3><p>You choose the database when you create the factory. There is no <code>BuildWithFlavor</code> step to forget — and subqueries inherit correctly.</p></div>
+      <div class="card"><h3>A real AST</h3><p>Queries compose as nodes, not strings. Placeholder numbering flows through subqueries, CTEs and unions in one render pass.</p></div>
+      <div class="card"><h3>Typed where it pays</h3><p><code>NewField[T]</code> gives <code>Eq/Ne/Gt/In/ILike/EqField/IsNull/InQuery</code> checked against <code>T</code>, plus <code>RETURNING</code> and join predicates.</p></div>
+      <div class="card"><h3>Emulate or fail loud</h3><p><code>ILIKE</code> → <code>LOWER() LIKE LOWER()</code>, NULLS ordering → sort key, Oracle 11g → ROWNUM. Anything not safe to emulate returns <code>*UnsupportedError</code>.</p></div>
+      <div class="card"><h3>Zero-codegen start</h3><p>Plain strings work out of the box. Add generated typed schema later — the builder API is the same.</p></div>
+      <div class="card"><h3>Nil-safe dynamic filters</h3><p><code>And/Or</code> drop <code>nil</code> conditions. If nothing remains, the <code>WHERE</code> disappears instead of turning into <code>WHERE 1=1</code>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="dialects">
+  <div class="wrap">
+    <h2>Dialect differences handled</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Concern</th><th>PostgreSQL</th><th>MySQL</th><th>SQLite</th><th>Oracle 12c+</th><th>Oracle 11g</th></tr></thead>
+        <tbody>
+          <tr><td>Placeholders</td><td><code>$1</code></td><td><code>?</code></td><td><code>?</code></td><td><code>:1</code></td><td><code>:1</code></td></tr>
+          <tr><td>Quoting</td><td><code>"x"</code></td><td><code>`x`</code></td><td><code>"x"</code></td><td><code>"x"</code></td><td><code>"x"</code></td></tr>
+          <tr><td>ILIKE</td><td class="yes">native</td><td>LOWER() LIKE LOWER()</td><td>LOWER() LIKE LOWER()</td><td>LOWER() LIKE LOWER()</td><td>LOWER() LIKE LOWER()</td></tr>
+          <tr><td>NULLS FIRST/LAST</td><td class="yes">native</td><td>leading IS NULL sort key</td><td class="yes">native</td><td class="yes">native</td><td class="yes">native</td></tr>
+          <tr><td>LIMIT / OFFSET</td><td><code>LIMIT n OFFSET m</code></td><td><code>LIMIT n OFFSET m</code>; offset-only uses max-u64 limit</td><td><code>LIMIT n OFFSET m</code>; offset-only uses <code>LIMIT -1</code></td><td><code>OFFSET m ROWS FETCH NEXT n ROWS ONLY</code></td><td>nested <code>ROWNUM</code> emulation</td></tr>
+          <tr><td>RETURNING</td><td class="yes">native</td><td class="no">UnsupportedError</td><td class="yes">native (3.35+)</td><td class="no">UnsupportedError</td><td class="no">UnsupportedError</td></tr>
+          <tr><td>Table alias AS</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">omitted</td><td class="no">omitted</td></tr>
+          <tr><td>Recursive CTE</td><td><code>WITH RECURSIVE</code></td><td><code>WITH RECURSIVE</code></td><td><code>WITH RECURSIVE</code></td><td><code>WITH</code> only</td><td><code>WITH</code> only</td></tr>
+          <tr><td>RIGHT / FULL JOIN</td><td class="yes">native</td><td>RIGHT only; FULL → error</td><td class="yes">native (3.39+)</td><td class="yes">native</td><td class="yes">native</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:14px">Pagination numbers are inlined as <code>uint64</code> literals (injection-safe), which also avoids Oracle 12.1 bind quirks in <code>row_limiting_clause</code>.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>What's inside today</h2>
+    <div>
+      <span class="pill">SELECT</span><span class="pill">INSERT</span><span class="pill">UPDATE</span><span class="pill">DELETE</span>
+      <span class="pill">JOINs</span><span class="pill">UNION / UNION ALL</span><span class="pill">WITH / WITH RECURSIVE</span>
+      <span class="pill">subqueries</span><span class="pill">EXISTS</span><span class="pill">IN (subquery)</span><span class="pill">typed fields</span>
+      <span class="pill">Raw escape hatch with ??</span><span class="pill">GROUP BY / HAVING</span><span class="pill">DISTINCT</span>
+      <span class="pill">RETURNING</span><span class="pill">aliases</span><span class="pill">nil-skipping conditions</span>
+    </div>
+  </div>
+</section>
+
+<section id="roadmap">
+  <div class="wrap">
+    <h2>Roadmap</h2>
+    <ul class="roadmap">
+      <li><code>cmd/squill-gen</code> — jOOQ-style schema codegen from a DSN (<code>-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go</code>); offline DDL mode later.</li>
+      <li>Generated row structs and scan plans.</li>
+      <li>Optional execution / fetch layer (<code>Fetch[T]</code>, transactions, batch).</li>
+      <li>More nodes: window functions, upsert (<code>ON CONFLICT</code> / <code>ON DUPLICATE KEY</code> / <code>MERGE</code>), <code>LATERAL</code>, parenthesised set-operation branches.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    MIT licensed · <a href="https://github.com/denisaditya0/squill">github.com/denisaditya0/squill</a>
+  </div>
+</footer>
+</body>
+</html>

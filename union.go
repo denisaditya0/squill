@@ -1,0 +1,128 @@
+package squill
+
+import "errors"
+
+var errNilUnionBranch = errors.New("squill: union branch is nil")
+
+type unionPart struct {
+	op string // "UNION" or "UNION ALL"; empty for the first branch
+	q  Expr
+}
+
+// UnionBuilder builds a UNION / UNION ALL of complete queries, with optional
+// WITH prefix, ORDER BY and LIMIT/OFFSET applied to the combined result.
+type UnionBuilder struct {
+	db      *DB
+	with    []*CTE
+	parts   []unionPart
+	orderBy []Expr
+	limit   *uint64
+	offset  *uint64
+}
+
+func newUnion(db *DB, first any, rest []any, op string) *UnionBuilder {
+	q := toExpr(first)
+	if q == nil {
+		q = invalidExpr{first}
+	}
+	u := &UnionBuilder{db: db, parts: []unionPart{{q: q}}}
+	for _, r := range rest {
+		if op == "UNION ALL" {
+			u.UnionAll(r)
+		} else {
+			u.Union(r)
+		}
+	}
+	return u
+}
+
+// Union combines queries with UNION.
+func (db *DB) Union(first any, rest ...any) *UnionBuilder {
+	return newUnion(db, first, rest, "UNION")
+}
+
+// UnionAll combines queries with UNION ALL.
+func (db *DB) UnionAll(first any, rest ...any) *UnionBuilder {
+	return newUnion(db, first, rest, "UNION ALL")
+}
+
+// Union appends another query with UNION.
+func (u *UnionBuilder) Union(q any) *UnionBuilder {
+	u.parts = append(u.parts, unionPart{op: "UNION", q: toExpr(q)})
+	return u
+}
+
+// UnionAll appends another query with UNION ALL.
+func (u *UnionBuilder) UnionAll(q any) *UnionBuilder {
+	u.parts = append(u.parts, unionPart{op: "UNION ALL", q: toExpr(q)})
+	return u
+}
+
+// With attaches common table expressions.
+func (u *UnionBuilder) With(ctes ...*CTE) *UnionBuilder {
+	for _, cte := range ctes {
+		if cte != nil {
+			u.with = append(u.with, cte)
+		}
+	}
+	return u
+}
+
+// OrderBy adds ORDER BY terms for the combined result.
+func (u *UnionBuilder) OrderBy(terms ...any) *UnionBuilder {
+	for _, t := range terms {
+		if t == nil {
+			continue
+		}
+		if x := toExpr(t); x != nil {
+			u.orderBy = append(u.orderBy, x)
+		}
+	}
+	return u
+}
+
+// Limit sets LIMIT for the combined result.
+func (u *UnionBuilder) Limit(n uint64) *UnionBuilder {
+	u.limit = &n
+	return u
+}
+
+// Offset sets OFFSET for the combined result.
+func (u *UnionBuilder) Offset(n uint64) *UnionBuilder {
+	u.offset = &n
+	return u
+}
+
+// ToSQL renders the query for the factory's dialect.
+func (u *UnionBuilder) ToSQL() (string, []any, error) {
+	return render(u.db.d, u)
+}
+
+func (u *UnionBuilder) writeSQL(c *ctx) {
+	c.writePaginated(u.limit, u.offset, u.writeCore)
+}
+
+func (u *UnionBuilder) writeCore(c *ctx) {
+	writeWith(c, u.with)
+	for i, p := range u.parts {
+		if i > 0 {
+			c.writeByte(' ')
+			c.write(p.op)
+			c.writeByte(' ')
+		}
+		if p.q == nil {
+			c.fail(errNilUnionBranch)
+			return
+		}
+		p.q.writeSQL(c)
+	}
+	if len(u.orderBy) > 0 {
+		c.write(" ORDER BY ")
+		for i, o := range u.orderBy {
+			if i > 0 {
+				c.write(", ")
+			}
+			o.writeSQL(c)
+		}
+	}
+}
