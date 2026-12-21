@@ -492,8 +492,7 @@ func (b *UpdateBuilder) writeSQL(c *ctx) {
 		writeExprList(c, b.from)
 	}
 	if len(b.where) > 0 {
-		c.write(" WHERE ")
-		writeCondList(c, b.where)
+		writeCondClause(c, " WHERE ", b.where)
 	}
 	writeReturning(c, b.returning)
 }
@@ -574,8 +573,7 @@ func (b *DeleteBuilder) writeSQL(c *ctx) {
 		writeExprList(c, b.using)
 	}
 	if len(b.where) > 0 {
-		c.write(" WHERE ")
-		writeCondList(c, b.where)
+		writeCondClause(c, " WHERE ", b.where)
 	}
 	writeReturning(c, b.returning)
 }

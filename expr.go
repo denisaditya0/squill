@@ -507,21 +507,6 @@ func flattenConds(op string, conds []any) Expr {
 	}
 }
 
-// appendConds appends non-nil conditions converted to Expr.
-func appendConds(dst []Expr, conds ...any) []Expr {
-	for _, cond := range conds {
-		if cond == nil {
-			continue
-		}
-		e := toExpr(cond)
-		if e == nil {
-			continue
-		}
-		dst = append(dst, e)
-	}
-	return dst
-}
-
 type notExpr struct{ x Expr }
 
 func (n notExpr) writeSQL(c *ctx) {

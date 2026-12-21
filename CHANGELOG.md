@@ -19,6 +19,11 @@ follows.
   FullJoin/CrossJoin` (+ `*JoinUsing`, `Natural*Join`) builders and the join
   writer moved out of `select.go` with no API change, so the SELECT writer and
   the join algebra each have one home.
+- **`conditions.go`**: `appendConds`, `writeCondList` and `writeCondClause`
+  moved out of `expr.go`/`select.go`; `SELECT WHERE/HAVING` and the
+  UPDATE/DELETE/INSERT-upsert `WHERE` emitters now share one helper, so
+  statement writers only decide clause order instead of repeating
+  `if len(...) { write(" WHERE "); list }`.
 - New `join_test.go`: `TestJoinCallOrderIndependence` (joins requested after
   `Where`/`OrderBy`/`Limit`/`ForUpdate` still render between `FROM` and `WHERE`,
   including a late `.From(...)`) and `TestJoinVariants` (ON/USING/NATURAL/CROSS,

@@ -540,8 +540,7 @@ func (s *SelectBuilder) writeCore(c *ctx) {
 	}
 
 	if len(s.where) > 0 {
-		c.write(" WHERE ")
-		writeCondList(c, s.where)
+		writeCondClause(c, " WHERE ", s.where)
 	}
 	if len(s.groupBy) > 0 {
 		c.write(" GROUP BY ")
@@ -553,8 +552,7 @@ func (s *SelectBuilder) writeCore(c *ctx) {
 		}
 	}
 	if len(s.having) > 0 {
-		c.write(" HAVING ")
-		writeCondList(c, s.having)
+		writeCondClause(c, " HAVING ", s.having)
 	}
 	if len(s.windows) > 0 {
 		if !c.d.Supports(FeatureNamedWindow) {
@@ -580,14 +578,5 @@ func (s *SelectBuilder) writeCore(c *ctx) {
 			}
 			o.writeSQL(c)
 		}
-	}
-}
-
-func writeCondList(c *ctx, conds []Expr) {
-	for i, cond := range conds {
-		if i > 0 {
-			c.write(" AND ")
-		}
-		cond.writeSQL(c)
 	}
 }

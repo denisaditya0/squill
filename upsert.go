@@ -227,8 +227,7 @@ func (b *InsertBuilder) writeUpsertTailOnConflict(c *ctx) {
 		c.writeByte(')')
 	}
 	if len(u.targetWhere) > 0 {
-		c.write(" WHERE ")
-		writeCondList(c, u.targetWhere)
+		writeCondClause(c, " WHERE ", u.targetWhere)
 	}
 	if u.doNothing {
 		c.write(" DO NOTHING")
@@ -237,8 +236,7 @@ func (b *InsertBuilder) writeUpsertTailOnConflict(c *ctx) {
 	c.write(" DO UPDATE SET ")
 	writeAssignments(c, u.assignments)
 	if len(b.updateWhere) > 0 {
-		c.write(" WHERE ")
-		writeCondList(c, b.updateWhere)
+		writeCondClause(c, " WHERE ", b.updateWhere)
 	}
 }
 
@@ -317,8 +315,7 @@ func (b *InsertBuilder) writeUpsertMerge(c *ctx) {
 	c.write(") WHEN MATCHED THEN UPDATE SET ")
 	writeAssignments(c, u.assignments)
 	if len(b.updateWhere) > 0 {
-		c.write(" WHERE ")
-		writeCondList(c, b.updateWhere)
+		writeCondClause(c, " WHERE ", b.updateWhere)
 	}
 	c.write(" WHEN NOT MATCHED THEN INSERT (")
 	writeIdentList(c, b.cols)
