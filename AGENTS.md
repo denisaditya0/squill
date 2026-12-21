@@ -4,14 +4,25 @@ squill is a dialect-first, AST-based SQL query builder for Go. Not an ORM.
 Core renders SQL only; `squill/exec` is an optional `database/sql` runner.
 
 Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy),
+[`docs/security.md`](docs/security.md) (trust boundaries + checklist),
 [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/).
 
+Live coverage report: <https://denisaditya0.github.io/squill/coverage.html>
+(regenerated on every push to `main`; `go tool cover -func` text in
+`docs/coverage.txt`).
+
 ## Ground rules (do not break)
 
-- All SQL nodes live in the root package `squill`. `Expr`, `writeSQL(*ctx)` and
+- All SQL nodes live in the root package `squill`, usually one file per concern
+  in the **same directory** (`select.go`, `dml.go`, `expr.go`, new node -> new
+  `*.go` file at repo root, not a new subpackage). `Expr`, `writeSQL(*ctx)` and
   `ctx` are unexported on purpose; outside packages compose existing nodes
   (`Raw`, `RawSQL`, builders) instead of implementing new ones.
+- Security: user input only ever goes into **value** positions (bound). Table/
+  column names come from code-defined `Table`/`Field`; `Raw`/`RawSQL` SQL text
+  and function/type names are constants only. Read `docs/security.md` before
+  touching escaping, quoting or `Raw`.
 - Dialect = data, not `if d.Name() == "mysql"`. Capability decisions go through
   `featureSupport` in `features.go` via `c.d.Support(f)` / `c.d.Supports(f)`.
 - Render SQL only through `ctx`: `c.write`, `c.ident`, `c.bind`, `c.fail`,

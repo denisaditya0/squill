@@ -3,7 +3,6 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["docs/**"]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +22,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Coverage report
+        run: |
+          go test ./... -count=1 -coverprofile=coverage.out
+          go tool cover -func=coverage.out > docs/coverage.txt
+          go tool cover -html=coverage.out -o docs/coverage.html
       - uses: actions/configure-pages@v5
         with:
           enablement: true

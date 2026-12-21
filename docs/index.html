@@ -63,6 +63,7 @@
     <div class="cta">
       <a class="btn primary" href="https://github.com/denisaditya0/squill">GitHub</a>
       <a class="btn" href="#dialects">Dialect differences</a>
+      <a class="btn" href="#coverage">Coverage</a>
       <a class="btn" href="#roadmap">Roadmap</a>
     </div>
   </div>
@@ -173,6 +174,34 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
       <span class="pill">RETURNING</span><span class="pill">aliases</span><span class="pill">nil-skipping conditions</span>
       <span class="pill">RawSQL command</span><span class="pill">exec.WithTx</span><span class="pill">savepoints</span><span class="pill">support matrix</span>
     </div>
+  </div>
+</section>
+
+<section id="coverage">
+  <div class="wrap">
+    <h2>Coverage &amp; test map</h2>
+    <p>jOOQ's surface is huge — every expression, enum and dialect quirk. squill tracks its own surface explicitly in <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md</a> (✅ available today / 🧭 planned) rather than pretending to enumerate everything. The <a href="coverage.html">live coverage report</a> is regenerated on every push to <code>main</code> by running the test suite with <code>go test ./... -coverprofile=coverage.out</code>.</p>
+    <div class="grid">
+      <div class="card"><h3>squill core · 78.6%</h3><p>Statement coverage of the builder, AST and dialect code (snapshot 2026-12-21).</p></div>
+      <div class="card"><h3>squill/exec · 85.7%</h3><p>Transactions, rollback-on-panic, savepoints, raw statements — tested via an in-test fake driver.</p></div>
+      <div class="card"><h3>5 × 7 feature matrix</h3><p>Every dialect × every feature is checked against its declared level: native, emulated, or <code>*UnsupportedError</code>.</p></div>
+      <div class="card"><h3>5 pagination styles</h3><p>Limit-only, offset-only and both across PostgreSQL, MySQL, SQLite, Oracle 12c+ and Oracle 11g ROWNUM.</p></div>
+    </div>
+    <p style="margin-top:14px">This is <strong>statement coverage of implemented code</strong>, not "all possible queries". Confidence comes from layers on top: cross-dialect golden SQL per node, matrix completeness + behavior tests, README sync test, exec driver-log tests. Planned next layers: golden query corpus per statement × dialect, opt-in integration tests against real engines, and fuzz/property tests for placeholder/arg invariants.</p>
+    <div class="table-wrap" style="margin-top:16px">
+      <table>
+        <thead><tr><th>Test layer</th><th>What it proves</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code></td></tr>
+          <tr><td>Matrix completeness</td><td>Every dialect declares every feature in <code>features.go</code></td><td><code>features_internal_test.go</code></td></tr>
+          <tr><td>Matrix behavior</td><td>Rendered SQL matches <code>native</code> / <code>emulated</code> / <code>unsupported</code></td><td><code>features_test.go</code></td></tr>
+          <tr><td>Pagination matrix</td><td>Limit / offset / both across 5 dialect behaviors</td><td><code>TestPaginationPerDialect</code></td></tr>
+          <tr><td>Docs sync</td><td>README matrix equals <code>SupportMatrixMarkdown()</code></td><td><code>TestREADMESupportMatrixInSync</code></td></tr>
+          <tr><td>Exec / transactions</td><td>Exact driver log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoint injection rejection</td><td><code>exec/exec_test.go</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:14px">Full generated report: <a href="coverage.html">coverage.html</a> · function table: <a href="coverage.txt">coverage.txt</a> · snapshot notes and known thin spots: <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md §10</a>.</p>
   </div>
 </section>
 
