@@ -54,6 +54,29 @@ type Dialect interface {
 
 type paginateFunc func(stmt string, limit, offset *uint64) (string, error)
 
+// tiesPaginator is implemented by dialects that can express
+// FETCH FIRST n ROWS WITH TIES. It is optional so external Dialect
+// implementations keep compiling; a dialect without it reports
+// FeatureFetchWithTies as unsupported.
+type tiesPaginator interface {
+	CompilePaginationTies(stmt string, limit, offset *uint64) (string, error)
+}
+
+// lockOfStyle describes what FOR UPDATE OF takes: table names/aliases
+// (PostgreSQL, MySQL) or columns (Oracle). It is dialect data, not a node
+// check, so nodes never branch on a dialect name.
+type lockOfStyle int
+
+const (
+	lockOfNone lockOfStyle = iota
+	lockOfTables
+	lockOfColumns
+)
+
+type lockOfStyler interface {
+	lockOfTargetStyle() lockOfStyle
+}
+
 type placeholderStyle int
 
 const (
@@ -102,6 +125,7 @@ type dialect struct {
 	quote            func(string) string
 	placeholder      func(int) string
 	paginate         paginateFunc
+	paginateTies     paginateFunc // nil when FETCH ... WITH TIES is unavailable
 	identity         IdentityStyle
 	upsertStyle      UpsertStyle
 	stringAgg        StringAggStyle
@@ -111,6 +135,7 @@ type dialect struct {
 	nullSafeEq       bool       // MySQL <=> null-safe equality operator
 	dropIndexOn      bool       // DROP INDEX name ON table (MySQL)
 	rxStyle          regexStyle // regex match syntax when supported
+	lockOf           lockOfStyle
 }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
@@ -197,6 +222,15 @@ func (d *dialect) CompilePagination(stmt string, limit, offset *uint64) (string,
 	return d.paginate(stmt, limit, offset)
 }
 
+func (d *dialect) CompilePaginationTies(stmt string, limit, offset *uint64) (string, error) {
+	if d.paginateTies == nil {
+		return "", &UnsupportedError{Dialect: d.name, Feature: FeatureFetchWithTies}
+	}
+	return d.paginateTies(stmt, limit, offset)
+}
+
+func (d *dialect) lockOfTargetStyle() lockOfStyle { return d.lockOf }
+
 func quoteDouble(s string) string    { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 func quoteBacktick(s string) string  { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
 func dollarPlaceholder(n int) string { return "$" + strconv.Itoa(n) }
@@ -255,6 +289,22 @@ func pagOracle12(stmt string, limit, offset *uint64) (string, error) {
 	return b.String(), nil
 }
 
+// pagFetchWithTies renders OFFSET/FETCH FIRST n ROWS WITH TIES, shared by the
+// dialects that support it (PostgreSQL 13+, Oracle 12c+). WITH TIES always
+// requires LIMIT and ORDER BY; the builder validates both before rendering.
+func pagFetchWithTies(stmt string, limit, offset *uint64) (string, error) {
+	if limit == nil {
+		return "", errors.New("squill: WITH TIES requires a limit")
+	}
+	var b strings.Builder
+	b.WriteString(stmt)
+	if offset != nil {
+		fmt.Fprintf(&b, " OFFSET %d ROWS", *offset)
+	}
+	fmt.Fprintf(&b, " FETCH FIRST %d ROWS WITH TIES", *limit)
+	return b.String(), nil
+}
+
 // pagOracle11 emulates LIMIT/OFFSET with nested ROWNUM predicates.
 func pagOracle11(stmt string, limit, offset *uint64) (string, error) {
 	switch {
@@ -276,17 +326,19 @@ func pagOracle11(stmt string, limit, offset *uint64) (string, error) {
 // Built-in dialects.
 var (
 	Postgres Dialect = &dialect{
-		id:          idPostgres,
-		name:        "postgresql",
-		quote:       quoteDouble,
-		placeholder: dollarPlaceholder,
-		paginate:    pagPostgres,
-		identity:    IdentityGenerated,
-		upsertStyle: UpsertStyleOnConflict,
-		stringAgg:   StringAggPostgres,
-		quoteChar:   '"',
-		ph:          placeholderDollar,
-		rxStyle:     regexTilde,
+		id:           idPostgres,
+		name:         "postgresql",
+		quote:        quoteDouble,
+		placeholder:  dollarPlaceholder,
+		paginate:     pagPostgres,
+		paginateTies: pagFetchWithTies,
+		identity:     IdentityGenerated,
+		upsertStyle:  UpsertStyleOnConflict,
+		stringAgg:    StringAggPostgres,
+		quoteChar:    '"',
+		ph:           placeholderDollar,
+		rxStyle:      regexTilde,
+		lockOf:       lockOfTables,
 	}
 
 	MySQL Dialect = &dialect{
@@ -304,6 +356,7 @@ var (
 		nullSafeEq:       true,
 		dropIndexOn:      true,
 		rxStyle:          regexFunc,
+		lockOf:           lockOfTables,
 	}
 
 	SQLite Dialect = &dialect{
@@ -321,17 +374,19 @@ var (
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
 	Oracle12 Dialect = &dialect{
-		id:          idOracle12,
-		name:        "oracle (12c+)",
-		quote:       quoteDouble,
-		placeholder: colonPlaceholder,
-		paginate:    pagOracle12,
-		identity:    IdentityGenerated,
-		upsertStyle: UpsertStyleMerge,
-		stringAgg:   StringAggOracle,
-		quoteChar:   '"',
-		ph:          placeholderColon,
-		rxStyle:     regexFunc,
+		id:           idOracle12,
+		name:         "oracle (12c+)",
+		quote:        quoteDouble,
+		placeholder:  colonPlaceholder,
+		paginate:     pagOracle12,
+		paginateTies: pagFetchWithTies,
+		identity:     IdentityGenerated,
+		upsertStyle:  UpsertStyleMerge,
+		stringAgg:    StringAggOracle,
+		quoteChar:    '"',
+		ph:           placeholderColon,
+		rxStyle:      regexFunc,
+		lockOf:       lockOfColumns,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -347,6 +402,7 @@ var (
 		quoteChar:   '"',
 		ph:          placeholderColon,
 		rxStyle:     regexFunc,
+		lockOf:      lockOfColumns,
 	}
 
 	// Oracle is an alias for Oracle12.

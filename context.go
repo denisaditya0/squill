@@ -113,6 +113,22 @@ func render(d Dialect, n Expr) (string, []any, error) {
 // context is pre-seeded with the current arg count so placeholder numbering
 // stays continuous when the statement is nested inside another query.
 func (c *ctx) writePaginated(limit, offset *uint64, writeCore func(*ctx)) {
+	c.compilePagination(limit, offset, writeCore, c.d.CompilePagination)
+}
+
+// writePaginatedTies is writePaginated for FETCH FIRST n ROWS WITH TIES.
+// Dialects without a ties-capable paginator report FeatureFetchWithTies so the
+// caller never gets LIMIT semantics in place of WITH TIES semantics.
+func (c *ctx) writePaginatedTies(limit, offset *uint64, writeCore func(*ctx)) {
+	tp, ok := c.d.(tiesPaginator)
+	if !ok {
+		c.unsupported(FeatureFetchWithTies)
+		return
+	}
+	c.compilePagination(limit, offset, writeCore, tp.CompilePaginationTies)
+}
+
+func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), compile func(string, *uint64, *uint64) (string, error)) {
 	if c.err != nil {
 		return
 	}
@@ -123,7 +139,7 @@ func (c *ctx) writePaginated(limit, offset *uint64, writeCore func(*ctx)) {
 		c.fail(sub.err)
 		return
 	}
-	stmt, err := c.d.CompilePagination(string(sub.buf), limit, offset)
+	stmt, err := compile(string(sub.buf), limit, offset)
 	if err != nil {
 		c.fail(err)
 		return

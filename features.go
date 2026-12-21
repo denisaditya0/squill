@@ -51,6 +51,11 @@ const (
 	FeatureForShare                 Feature = "SELECT ... FOR SHARE"
 	FeatureSkipLocked               Feature = "SKIP LOCKED"
 	FeatureNoWait                   Feature = "NOWAIT"
+	FeatureForNoKeyUpdate           Feature = "FOR NO KEY UPDATE"
+	FeatureForKeyShare              Feature = "FOR KEY SHARE"
+	FeatureLockOf                   Feature = "FOR UPDATE OF"
+	FeatureLockWait                 Feature = "FOR UPDATE WAIT n"
+	FeatureFetchWithTies            Feature = "FETCH FIRST ... WITH TIES"
 
 	FeatureRollup                Feature = "GROUP BY ROLLUP"
 	FeatureCube                  Feature = "GROUP BY CUBE"
@@ -112,6 +117,11 @@ var AllFeatures = []Feature{
 	FeatureForShare,
 	FeatureSkipLocked,
 	FeatureNoWait,
+	FeatureForNoKeyUpdate,
+	FeatureForKeyShare,
+	FeatureLockOf,
+	FeatureLockWait,
+	FeatureFetchWithTies,
 	FeatureRollup,
 	FeatureCube,
 	FeatureGroupingSets,
@@ -207,6 +217,11 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureDeleteUsing:              SupportNative,
 		FeatureCTEMaterialized:          SupportNative,
 		FeatureDistinctOn:               SupportNative,
+		FeatureForNoKeyUpdate:           SupportNative,
+		FeatureForKeyShare:              SupportNative,
+		FeatureLockOf:                   SupportNative,
+		FeatureLockWait:                 SupportNone,
+		FeatureFetchWithTies:            SupportNative,
 		FeatureForUpdate:                SupportNative,
 		FeatureForShare:                 SupportNative,
 		FeatureSkipLocked:               SupportNative,
@@ -273,6 +288,11 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureGroupingSets:             SupportNone,
 		FeatureLateral:                  SupportNative,
 		FeatureUpdateJoin:               SupportNative,
+		FeatureForNoKeyUpdate:           SupportNone,
+		FeatureForKeyShare:              SupportNone,
+		FeatureLockOf:                   SupportNative,
+		FeatureLockWait:                 SupportNone,
+		FeatureFetchWithTies:            SupportNone,
 		FeatureParenthesizedSetOps:      SupportNative,
 		FeatureExcept:                   SupportNative,
 		FeatureSetOpAll:                 SupportNative,
@@ -325,6 +345,11 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureForShare:                 SupportNone,
 		FeatureSkipLocked:               SupportNone,
 		FeatureNoWait:                   SupportNone,
+		FeatureForNoKeyUpdate:           SupportNone,
+		FeatureForKeyShare:              SupportNone,
+		FeatureLockOf:                   SupportNone,
+		FeatureLockWait:                 SupportNone,
+		FeatureFetchWithTies:            SupportNone,
 		FeatureRollup:                   SupportNone,
 		FeatureCube:                     SupportNone,
 		FeatureGroupingSets:             SupportNone,
@@ -356,6 +381,11 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:                 SupportNative,
 		FeatureCreateIfNotExists:        SupportNone,
 		FeatureBoolLiteral:              SupportEmulated,
+		FeatureForNoKeyUpdate:           SupportNone,
+		FeatureForKeyShare:              SupportNone,
+		FeatureLockOf:                   SupportNative,
+		FeatureLockWait:                 SupportNative,
+		FeatureFetchWithTies:            SupportNative,
 		FeatureUpsert:                   SupportEmulated,
 		FeatureUpsertDoNothing:          SupportNone,
 		FeatureUpsertUpdateWhere:        SupportNative,
@@ -411,6 +441,11 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWindow:                   SupportNative,
 		FeatureWindowFrameGroups:        SupportNone,
 		FeatureIdentity:                 SupportNone,
+		FeatureForNoKeyUpdate:           SupportNone,
+		FeatureForKeyShare:              SupportNone,
+		FeatureLockOf:                   SupportNative,
+		FeatureLockWait:                 SupportNative,
+		FeatureFetchWithTies:            SupportNone,
 		FeatureCreateIfNotExists:        SupportNone,
 		FeatureBoolLiteral:              SupportEmulated,
 		FeatureUpsert:                   SupportEmulated,

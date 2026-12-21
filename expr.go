@@ -62,6 +62,7 @@ func (t *Table) writeTableRef(c *ctx) {
 	writeTableName(c, t.schema, t.name)
 }
 
+// writeTableName renders a possibly schema-qualified table name.
 func writeTableName(c *ctx, schema, name string) {
 	if schema != "" {
 		c.ident(schema)

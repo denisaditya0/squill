@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/denisaditya0/squill"
+	"github.com/denisaditya0/squill/oracle"
 	"github.com/denisaditya0/squill/pg"
 )
 
@@ -61,6 +62,44 @@ func ExampleSelectBuilder_Clone() {
 	// Output:
 	// SELECT "users"."id" FROM "users" WHERE "users"."id" > $1 LIMIT 10
 	// SELECT "users"."id" FROM "users" WHERE "users"."id" <= $1 ORDER BY "users"."id" DESC
+}
+
+func ExampleSelectBuilder_ForUpdateOf() {
+	users := squill.T("users")
+	id := squill.NewField[int64](users, "id")
+
+	// The same call renders table targets on PostgreSQL and column targets on
+	// Oracle; Oracle additionally supports WAIT n.
+	pgSQL, _, err := pg.Default.Select(id).From(users).ForUpdateOf(id).ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	oraSQL, _, err := oracle.Default.Select(id).From(users).ForUpdateOf(id).Wait(5).ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(pgSQL)
+	fmt.Println(oraSQL)
+	// Output:
+	// SELECT "users"."id" FROM "users" FOR UPDATE OF "users"
+	// SELECT "users"."id" FROM "users" FOR UPDATE OF "users"."id" WAIT 5
+}
+
+func ExampleSelectBuilder_WithTies() {
+	users := squill.T("users")
+	id := squill.NewField[int64](users, "id")
+
+	sql, _, err := pg.Default.Select(id).From(users).
+		OrderBy(squill.Desc(id)).
+		Limit(3).
+		WithTies().
+		ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(sql)
+	// Output:
+	// SELECT "users"."id" FROM "users" ORDER BY "users"."id" DESC FETCH FIRST 3 ROWS WITH TIES
 }
 
 func ExampleRegexMatch() {

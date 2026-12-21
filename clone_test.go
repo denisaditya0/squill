@@ -28,6 +28,28 @@ func TestSelectCloneIndependence(t *testing.T) {
 		`SELECT "users"."id" FROM "users" WHERE "users"."active" = $1 OFFSET 10`, []any{true})
 }
 
+func TestSelectCloneLockingAndTies(t *testing.T) {
+	base := pg.Default.Select(usersID).From(users).OrderBy(squill.Asc(usersID))
+
+	locked := base.Clone().ForNoKeyUpdate().ForUpdateOf(users)
+	checked := base.Clone().WithTies().Limit(3)
+
+	// The lock clause and WITH TIES stay on the clones only.
+	check(t, "clone locking base unchanged", base,
+		`SELECT "users"."id" FROM "users" ORDER BY "users"."id" ASC`, nil)
+	check(t, "clone locking applied", locked,
+		`SELECT "users"."id" FROM "users" ORDER BY "users"."id" ASC FOR NO KEY UPDATE OF "users"`, nil)
+	check(t, "clone ties applied", checked,
+		`SELECT "users"."id" FROM "users" ORDER BY "users"."id" ASC FETCH FIRST 3 ROWS WITH TIES`, nil)
+
+	// Adding a second OF target to the clone must not leak into the original.
+	locked2 := locked.Clone().ForUpdateOf(users.As("other"))
+	check(t, "clone lock target isolated", locked,
+		`SELECT "users"."id" FROM "users" ORDER BY "users"."id" ASC FOR NO KEY UPDATE OF "users"`, nil)
+	check(t, "clone lock target extended", locked2,
+		`SELECT "users"."id" FROM "users" ORDER BY "users"."id" ASC FOR NO KEY UPDATE OF "users", "other"`, nil)
+}
+
 func TestCloneJoinsAndCTE(t *testing.T) {
 	base := pg.Default.Select(usersID).From(users).LeftJoin(orders, ordersUserID.EqField(usersID))
 	clone := base.Clone().InnerJoin(orders.As("o2"), squill.Raw("1 = 1"))

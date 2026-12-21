@@ -1,6 +1,10 @@
 package squill
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"strconv"
+)
 
 // DB is a dialect-bound query factory (think jOOQ's DSLContext without the
 // executor). Create it once with New(dialect) and build every query from it.
@@ -38,6 +42,8 @@ const (
 	lockNone lockMode = iota
 	lockForUpdate
 	lockForShare
+	lockForNoKeyUpdate
+	lockForKeyShare
 )
 
 type lockWaitMode int
@@ -46,6 +52,7 @@ const (
 	lockWaitNone lockWaitMode = iota
 	lockSkipLocked
 	lockNoWait
+	lockWaitSeconds
 )
 
 // SelectBuilder builds a SELECT statement. Methods mutate the builder and
@@ -66,6 +73,9 @@ type SelectBuilder struct {
 	offset     *uint64
 	lockMode   lockMode
 	lockWait   lockWaitMode
+	lockOf     []any
+	lockWaitN  uint32
+	withTies   bool
 }
 
 // Select starts a SELECT with the given projections. Projections may be Field,
@@ -137,6 +147,57 @@ func (s *SelectBuilder) SkipLocked() *SelectBuilder {
 // NoWait appends NOWAIT after FOR UPDATE / FOR SHARE.
 func (s *SelectBuilder) NoWait() *SelectBuilder {
 	s.lockWait = lockNoWait
+	return s
+}
+
+// ForNoKeyUpdate appends FOR NO KEY UPDATE (PostgreSQL only; other dialects
+// return *UnsupportedError).
+func (s *SelectBuilder) ForNoKeyUpdate() *SelectBuilder {
+	s.lockMode = lockForNoKeyUpdate
+	return s
+}
+
+// ForKeyShare appends FOR KEY SHARE (PostgreSQL only; other dialects return
+// *UnsupportedError).
+func (s *SelectBuilder) ForKeyShare() *SelectBuilder {
+	s.lockMode = lockForKeyShare
+	return s
+}
+
+// ForUpdateOf narrows a row lock to the given targets: table names/aliases on
+// PostgreSQL and MySQL, columns on Oracle (both take Field/Col values, so
+// ForUpdateOf(usersID) renders the table on PostgreSQL and the column on
+// Oracle). With no lock mode set it implies ForUpdate(); call it after
+// ForNoKeyUpdate/ForKeyShare/ForShare to qualify those modes instead. SQLite
+// returns *UnsupportedError.
+func (s *SelectBuilder) ForUpdateOf(targets ...any) *SelectBuilder {
+	if s.lockMode == lockNone {
+		s.lockMode = lockForUpdate
+	}
+	for _, t := range targets {
+		if t != nil {
+			s.lockOf = append(s.lockOf, t)
+		}
+	}
+	return s
+}
+
+// Wait appends WAIT n (seconds) to the row lock (Oracle only; other dialects
+// return *UnsupportedError). Like SkipLocked()/NoWait(), the last wait modifier
+// wins, but WAIT is rejected when no lock mode is set.
+func (s *SelectBuilder) Wait(seconds uint32) *SelectBuilder {
+	s.lockWait = lockWaitSeconds
+	s.lockWaitN = seconds
+	return s
+}
+
+// WithTies appends FETCH FIRST n ROWS WITH TIES instead of LIMIT (PostgreSQL
+// 13+, Oracle 12c+; other dialects return *UnsupportedError). Requires both
+// Limit() and OrderBy(), and cannot be combined with row locking: Oracle
+// rejects that combination, so squill rejects it for every dialect rather than
+// emitting SQL one dialect silently approximates.
+func (s *SelectBuilder) WithTies() *SelectBuilder {
+	s.withTies = true
 	return s
 }
 
@@ -319,9 +380,30 @@ func (s *SelectBuilder) ToSQL() (string, []any, error) {
 }
 
 func (s *SelectBuilder) writeSQL(c *ctx) {
-	if s.limit == nil && s.offset == nil {
+	if s.withTies {
+		// Gate on the dialect first: an unsupported request must surface as
+		// *UnsupportedError, not as a WITH TIES validation error.
+		switch {
+		case !c.d.Supports(FeatureFetchWithTies):
+			c.unsupported(FeatureFetchWithTies)
+			return
+		case s.limit == nil:
+			c.fail(errors.New("squill: WithTies() requires Limit()"))
+			return
+		case len(s.orderBy) == 0:
+			c.fail(errors.New("squill: WithTies() requires OrderBy()"))
+			return
+		case s.lockMode != lockNone:
+			c.fail(errors.New("squill: WithTies() cannot be combined with row locking"))
+			return
+		}
+	}
+	switch {
+	case s.limit == nil && s.offset == nil:
 		s.writeCore(c)
-	} else {
+	case s.withTies:
+		c.writePaginatedTies(s.limit, s.offset, s.writeCore)
+	default:
 		c.writePaginated(s.limit, s.offset, s.writeCore)
 	}
 	if c.err == nil {
@@ -329,12 +411,21 @@ func (s *SelectBuilder) writeSQL(c *ctx) {
 	}
 }
 
-// writeLock appends row-locking keywords after pagination (LIMIT/OFFSET/FETCH
-// come before FOR UPDATE in PostgreSQL, MySQL and Oracle).
+// writeLock appends row-locking clauses after pagination.
 func (s *SelectBuilder) writeLock(c *ctx) {
+	// Feature gates run before clause validation so an unsupported request is
+	// reported as *UnsupportedError for the most specific feature requested.
+	if s.lockWait == lockWaitSeconds && !c.d.Supports(FeatureLockWait) {
+		c.unsupported(FeatureLockWait)
+		return
+	}
+	if len(s.lockOf) > 0 && !c.d.Supports(FeatureLockOf) {
+		c.unsupported(FeatureLockOf)
+		return
+	}
 	if s.lockMode == lockNone {
 		if s.lockWait != lockWaitNone {
-			c.fail(errors.New("squill: SkipLocked()/NoWait() require ForUpdate() or ForShare()"))
+			c.fail(errors.New("squill: SkipLocked()/NoWait()/Wait() require ForUpdate() or ForShare()"))
 		}
 		return
 	}
@@ -351,6 +442,24 @@ func (s *SelectBuilder) writeLock(c *ctx) {
 			return
 		}
 		c.write(" FOR SHARE")
+	case lockForNoKeyUpdate:
+		if !c.d.Supports(FeatureForNoKeyUpdate) {
+			c.unsupported(FeatureForNoKeyUpdate)
+			return
+		}
+		c.write(" FOR NO KEY UPDATE")
+	case lockForKeyShare:
+		if !c.d.Supports(FeatureForKeyShare) {
+			c.unsupported(FeatureForKeyShare)
+			return
+		}
+		c.write(" FOR KEY SHARE")
+	}
+	if len(s.lockOf) > 0 {
+		s.writeLockOf(c)
+		if c.err != nil {
+			return
+		}
 	}
 	switch s.lockWait {
 	case lockSkipLocked:
@@ -365,6 +474,103 @@ func (s *SelectBuilder) writeLock(c *ctx) {
 			return
 		}
 		c.write(" NOWAIT")
+	case lockWaitSeconds:
+		c.write(" WAIT ")
+		c.write(strconv.FormatUint(uint64(s.lockWaitN), 10))
+	}
+}
+
+// lockTarget is one resolved FOR UPDATE OF entry: a table, a column, or both
+// (a Field/Col knows its table).
+type lockTarget struct {
+	table *Table
+	col   string
+}
+
+// exprNodeProvider exposes a typed value's AST node without knowing T.
+type exprNodeProvider interface{ exprNode() Expr }
+
+// resolveLockTarget accepts the shapes ForUpdateOf documents: *Table, Table,
+// Col, and any Field[T]/Value[T] wrapping a column.
+func resolveLockTarget(v any) (lockTarget, bool) {
+	switch x := v.(type) {
+	case *Table:
+		if x == nil || x.name == "" {
+			return lockTarget{}, false
+		}
+		return lockTarget{table: x}, true
+	case Table:
+		if x.name == "" {
+			return lockTarget{}, false
+		}
+		return lockTarget{table: &x}, true
+	case Col:
+		if x.name == "" {
+			return lockTarget{}, false
+		}
+		return lockTarget{table: x.table, col: x.name}, true
+	case exprNodeProvider:
+		switch n := x.exprNode().(type) {
+		case columnNode:
+			if n.name == "" {
+				return lockTarget{}, false
+			}
+			return lockTarget{table: n.table, col: n.name}, true
+		case Col:
+			if n.name == "" {
+				return lockTarget{}, false
+			}
+			return lockTarget{table: n.table, col: n.name}, true
+		}
+	}
+	return lockTarget{}, false
+}
+
+// writeLockOf renders " OF target, ..." after the lock mode keyword. Which
+// target form is valid is dialect data (lockOfTables/lockOfColumns), so the
+// same builder call works on PostgreSQL/MySQL and Oracle.
+func (s *SelectBuilder) writeLockOf(c *ctx) {
+	style := lockOfNone
+	if st, ok := c.d.(lockOfStyler); ok {
+		style = st.lockOfTargetStyle()
+	}
+	switch style {
+	case lockOfTables:
+		c.write(" OF ")
+		for i, raw := range s.lockOf {
+			lt, ok := resolveLockTarget(raw)
+			if !ok || lt.table == nil {
+				c.fail(fmt.Errorf("squill: ForUpdateOf() target %T is not a table, column or field", raw))
+				return
+			}
+			if i > 0 {
+				c.write(", ")
+			}
+			// PostgreSQL and MySQL take unqualified relation names/aliases
+			// here (PostgreSQL: "must specify unqualified relation names").
+			c.ident(lt.table.ref())
+		}
+	case lockOfColumns:
+		c.write(" OF ")
+		for i, raw := range s.lockOf {
+			lt, ok := resolveLockTarget(raw)
+			if !ok || lt.col == "" {
+				c.fail(fmt.Errorf("squill: ForUpdateOf() on %s takes columns (Field/Col), got %T", c.d.Name(), raw))
+				return
+			}
+			if i > 0 {
+				c.write(", ")
+			}
+			// Oracle takes [table.]column and rejects schema-qualified names
+			// (ORA-00904), so the table part is the alias/name only.
+			if lt.table != nil && lt.table.ref() != "" {
+				c.ident(lt.table.ref())
+				c.writeByte('.')
+			}
+			c.ident(lt.col)
+		}
+	default:
+		c.unsupported(FeatureLockOf)
 	}
 }
 

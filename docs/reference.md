@@ -66,8 +66,9 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | `HAVING` | `Having(conds...)` | ✅ | ANDed, `nil` skipped |
 | `ORDER BY` | `OrderBy(terms...)` | ✅ | `Asc/Desc(...)`, `.NullsFirst()`, `.NullsLast()` (emulated on MySQL) |
 | `LIMIT` / `OFFSET` | `Limit(n)`, `Offset(n)` | ✅ | `uint64`; dialect pagination rules (Oracle 11g ROWNUM wrap) |
+| `FETCH ... WITH TIES` | `WithTies()` | ✅ PG 13+/Oracle 12c+ | replaces LIMIT with `FETCH FIRST n ROWS WITH TIES` (OFFSET becomes `OFFSET n ROWS`); requires `Limit()` and `OrderBy()`; cannot combine with row locking (Oracle rejects it); other dialects → `*UnsupportedError` |
 | `DISTINCT ON` | `DistinctOn(exprs...)` | ✅ PG only | other dialects → `*UnsupportedError`; cannot combine with `Distinct()` |
-| Row locking | `ForUpdate()`, `ForShare()`, `.SkipLocked()`, `.NoWait()` | ✅ | appended after LIMIT/OFFSET/FETCH; `FOR UPDATE` PG/MySQL/Oracle (SQLite unsupported); `FOR SHARE` PG/MySQL only; `SkipLocked`/`NoWait` require `ForUpdate`/`ForShare` |
+| Row locking | `ForUpdate()`, `ForShare()`, `ForNoKeyUpdate()`, `ForKeyShare()`, `ForUpdateOf(targets...)`, `.SkipLocked()`, `.NoWait()`, `.Wait(n)` | ✅ | appended after LIMIT/OFFSET/FETCH; `FOR UPDATE` PG/MySQL/Oracle (SQLite unsupported); `FOR SHARE` PG/MySQL; `FOR NO KEY UPDATE`/`FOR KEY SHARE` PG only; `ForUpdateOf` takes tables/aliases on PG/MySQL (8.0.22+) and columns on Oracle (`Field`/`Col`), defaulting to `ForUpdate()` when no mode is set; targets render unqualified (both servers reject schema qualifiers in `OF`); `Wait(n)` is Oracle-only (`FOR UPDATE WAIT n`); the wait modifiers require a lock mode |
 | `LATERAL` | `Lateral(q, alias)` used in `From`/`Join` (e.g. `CrossJoin(Lateral(sub, "x"))`) | ✅ | PostgreSQL/MySQL only; Oracle/SQLite `*UnsupportedError` |
 | `QUALIFY` | — | 🧭 planned | |
 
@@ -169,9 +170,11 @@ base := pg.Default.Select(ID, Name).From(Users).Where(Active.Eq(true))
 q := base.Clone().Where(ID.Gt(minID)).OrderBy(squill.Desc(ID)).Limit(25)
 ```
 
-The clone owns independent clause slices, rows, joins, upsert clause and
+The clone owns independent clause slices, rows, joins, upsert clause, lock
+clause (`ForUpdateOf` targets, lock mode/wait) and
 limit/offset values; mutating the clone (`Where`, `OrderBy`, `Limit`, `Values`,
-`Set`, `Returning`, `Materialized`, ...) never changes the original. Expression
+`Set`, `Returning`, `Materialized`, `WithTies`, `ForUpdateOf`, ...) never
+changes the original. Expression
 nodes stored in clauses are shared — configure `Agg`/`Case`/`WinFn` before
 sharing and treat them as immutable (see `docs/security.md` concurrency notes).
 Clone `CTE` definitions too if you mutate `.Materialized()`/columns per query.
@@ -398,7 +401,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go`, `locking_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |

@@ -180,6 +180,11 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | SELECT ... FOR SHARE | native | native | unsupported | unsupported | unsupported |
 | SKIP LOCKED | native | native | unsupported | native | native |
 | NOWAIT | native | native | unsupported | native | native |
+| FOR NO KEY UPDATE | native | unsupported | unsupported | unsupported | unsupported |
+| FOR KEY SHARE | native | unsupported | unsupported | unsupported | unsupported |
+| FOR UPDATE OF | native | native | unsupported | native | native |
+| FOR UPDATE WAIT n | unsupported | unsupported | unsupported | native | native |
+| FETCH FIRST ... WITH TIES | native | unsupported | unsupported | native | unsupported |
 | GROUP BY ROLLUP | native | native | unsupported | native | native |
 | GROUP BY CUBE | native | unsupported | unsupported | native | native |
 | GROUP BY GROUPING SETS | native | unsupported | unsupported | native | native |
@@ -282,10 +287,9 @@ Next:
 - Migration tools (after codegen): cross-dialect `Render(dialect)` /
   portability checks, schema + row copy between databases using generated row
   structs.
-- Remaining extras: `QUALIFY`, `FETCH ... WITH TIES`, `FOR UPDATE OF`, richer
-  `ALTER TABLE` (modify type/default, constraints, rename table), named
-  `WINDOW`/frame `EXCLUDE`/null treatment, more `Type`s (SmallInt, Char,
-  Time, Interval, arrays), views/sequences.
+- Remaining extras: `QUALIFY`, richer `ALTER TABLE` (modify type/default,
+  constraints, rename table), named `WINDOW`/frame `EXCLUDE`/null treatment,
+  more `Type`s (SmallInt, Char, Time, Interval, arrays), views/sequences.
 - Testing layers: real-engine integration suite in CI (SQLite/PostgreSQL/MySQL/
   Oracle containers), fuzz/property tests for placeholder/arg invariants.
 

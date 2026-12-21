@@ -34,6 +34,11 @@ func (v Value[T]) Name() string {
 	return ""
 }
 
+// exprNode exposes the wrapped AST node to internal helpers without knowing T
+// (typed values cannot be type-asserted generically). It is not part of the
+// public API contract.
+func (v Value[T]) exprNode() Expr { return v.node }
+
 // Val binds a Go value as a parameter expression. It is a placeholder value,
 // not an inline SQL literal, usable anywhere a Value[T] is accepted:
 //

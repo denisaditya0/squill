@@ -9,8 +9,49 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-No unreleased changes yet - the next slice (`0.2.4`) is planned in
-`docs/roadmap.md`.
+`0.2.4` candidate (pending approval) - pagination and locking extras.
+
+### Added
+
+- **`WithTies()`** on `SelectBuilder`: renders `FETCH FIRST n ROWS WITH TIES`
+  (PostgreSQL 13+, Oracle 12c+). `OFFSET n` becomes `OFFSET n ROWS`; `Limit()`
+  and `OrderBy()` are required; other dialects return `*UnsupportedError`
+  (`FeatureFetchWithTies`).
+- **`ForNoKeyUpdate()` / `ForKeyShare()`**: PostgreSQL-only row-lock modes
+  (`FeatureForNoKeyUpdate`, `FeatureForKeyShare`).
+- **`ForUpdateOf(targets...)`**: `FOR UPDATE OF ...` narrowed to tables/aliases
+  on PostgreSQL and MySQL (8.0.22+) or columns on Oracle. The same call takes
+  `*Table`, `Col` or any `Field[T]`: a field renders as its table on
+  PostgreSQL/MySQL and as `"table"."column"` on Oracle (`FeatureLockOf`).
+  Without a lock mode it implies `ForUpdate()`.
+- **`Wait(seconds)`**: Oracle `FOR UPDATE ... WAIT n` (`FeatureLockWait`); the
+  existing nolock guard now covers it (`SkipLocked()/NoWait()/Wait()` require a
+  lock mode).
+- `WITH TIES` and row locking are rejected together on every dialect: Oracle
+  forbids `row_limiting_clause` with `for_update_clause`, and squill refuses the
+  combination everywhere rather than emit SQL one dialect rejects.
+
+### Changed
+
+- Pagination now runs through a shared `compilePagination` pass so the
+  `WITH TIES` form reuses the nested-placeholder bookkeeping of `LIMIT/OFFSET`.
+- `FOR UPDATE OF` target names render unqualified on PostgreSQL/MySQL
+  (PostgreSQL rejects schema-qualified relation names in the `OF` list; verified
+  against PostgreSQL 16) and as `"table"."column"` on Oracle, which rejects
+  schema-qualified `OF` targets (`ORA-00904`; verified on Oracle 23ai).
+- `SelectBuilder.Clone()` copies the new `lockOf` slice, so adding `OF` targets
+  to a clone cannot leak into the original.
+
+### Tests
+
+- `locking_test.go`: `FETCH ... WITH TIES` (plain, with `OFFSET`, placeholder
+  continuity), unsupported dialects, missing limit/order/lock-combination
+  errors, all four lock modes, `OF` targets per dialect, alias/schema targets,
+  Oracle `WAIT n`, and misuse errors.
+- `clone_test.go`: `TestSelectCloneLockingAndTies` covers lock/`WITH TIES`
+  independence and `lockOf` slice isolation.
+- `features_test.go`: behavior cases for the five new features across all five
+  dialects.
 
 ## [0.2.3] - 2026-12-21
 
@@ -336,8 +377,9 @@ missing benchmarks.
   accumulate here until core is complete. `0.2.1`: nested-query fixes + types
   slice + type inventories for all five dialects. `0.2.2`: dialect expression
   DSL, helpers and examples. `0.2.3`: builder `Clone()`, `exec.StmtCache` and
-  100% Go language stats. Each `0.2.x` candidate is handed off for explicit
-  approval before it is released.
+  100% Go language stats. `0.2.4`: pagination/locking extras (`WITH TIES`,
+  `FOR UPDATE OF`, PG lock modes, Oracle `WAIT n`). Each `0.2.x` candidate is
+  handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so

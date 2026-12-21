@@ -410,6 +410,41 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			emulated: func(string) bool { return true },
 		},
 		{
+			feature: squill.FeatureForNoKeyUpdate,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).ForNoKeyUpdate()
+			},
+			native: contains("FOR NO KEY UPDATE"),
+		},
+		{
+			feature: squill.FeatureForKeyShare,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).ForKeyShare()
+			},
+			native: contains("FOR KEY SHARE"),
+		},
+		{
+			feature: squill.FeatureLockOf,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).ForUpdateOf(usersID)
+			},
+			native: contains("FOR UPDATE OF "),
+		},
+		{
+			feature: squill.FeatureLockWait,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).ForUpdate().Wait(5)
+			},
+			native: contains("FOR UPDATE WAIT 5"),
+		},
+		{
+			feature: squill.FeatureFetchWithTies,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).OrderBy(squill.Asc(usersID)).Limit(2).WithTies()
+			},
+			native: contains("FETCH FIRST 2 ROWS WITH TIES"),
+		},
+		{
 			feature: squill.FeatureRollup,
 			build: func(f *squill.DB) query {
 				return f.Select(usersActive, squill.CountStar()).From(users).GroupBy(usersActive).Rollup(usersID)
