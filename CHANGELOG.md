@@ -7,9 +7,9 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [Unreleased]
+## [0.2.2] - 2026-12-21
 
-`0.2.2` candidate (pending approval) — dialect expression DSL.
+Dialect expression DSL, helpers and documentation examples.
 
 ### Added
 
@@ -289,8 +289,8 @@ missing benchmarks.
 - `0.2.x` - all post-0.2.0 core/SQL/`exec` changes, fixes and hardening
   accumulate here until core is complete. `0.2.1` (current): nested-query
   fixes + types slice + type inventories for all five dialects (released).
-  `0.2.2` candidate on `main`: dialect expression DSL; each `0.2.x` candidate
-  is handed off for explicit approval before it is tagged/released.
+  `0.2.2` (current): dialect expression DSL, helpers and examples. Each
+  `0.2.x` candidate is handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so

@@ -100,7 +100,7 @@ helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.2.1
+go get github.com/denisaditya0/squill@v0.2.2
 ```
 
 Core has zero third-party dependencies; `squill/exec` uses only the standard

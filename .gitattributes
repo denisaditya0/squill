@@ -1,0 +1,4 @@
+# Generated site HTML is never committed. The only tracked .html files are Go
+# templates under internal/site/templates; exclude them from GitHub language
+# statistics so the repository stays 100% Go.
+*.html linguist-vendored
