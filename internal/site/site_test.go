@@ -184,10 +184,123 @@ func TestRunRepo(t *testing.T) {
 		}
 	}
 	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
-	for _, want := range []string{"Construct coverage", "Function inventories", "Planned backlog"} {
+	for _, want := range []string{"Construct coverage", "Function inventories", "Planned backlog", "examples.html"} {
 		if !strings.Contains(catalogPage, want) {
 			t.Errorf("repo catalog.html missing %q", want)
 		}
+	}
+
+	// The examples page is generated from the repository's own example_test.go
+	// files, so it must carry the godoc example names and asserted outputs.
+	examplesPage := readFile(t, filepath.Join(out, "examples.html"))
+	for _, want := range []string{
+		"Package <code>squill</code>",
+		"<code>SelectBuilder.Clone</code>",
+		"<code>SelectBuilder.Window</code>",
+		"Package <code>pg</code>",
+		"func ExampleSelectBuilder_Clone()",
+		`SELECT &#34;users&#34;.&#34;id&#34;`,
+	} {
+		if !strings.Contains(examplesPage, want) {
+			t.Errorf("repo examples.html missing %q", want)
+		}
+	}
+}
+
+const testExampleFile = `package squill_test
+
+import "fmt"
+
+func Example() {
+	fmt.Println("hi")
+	// Output:
+	// hi
+}
+
+func ExampleSelectBuilder_Clone() {
+	fmt.Println("one")
+	fmt.Println("two")
+	// Output:
+	// one
+	// two
+}
+
+func notAnExample() {}
+`
+
+func TestParseExampleFile(t *testing.T) {
+	docs, err := parseExampleFile("example_test.go", []byte(testExampleFile))
+	if err != nil {
+		t.Fatalf("parseExampleFile: %v", err)
+	}
+	if len(docs) != 2 {
+		t.Fatalf("docs = %d, want 2 (non-Example functions are skipped)", len(docs))
+	}
+	if docs[0].Name != "Example" || docs[0].Title != "package example" {
+		t.Errorf("first doc = %+v, want Example/package example", docs[0])
+	}
+	if got, want := docs[1].Title, "SelectBuilder.Clone"; got != want {
+		t.Errorf("title = %q, want %q", got, want)
+	}
+	if got, want := docs[1].Output, "one\ntwo"; got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+	if !strings.Contains(docs[1].Code, "func ExampleSelectBuilder_Clone()") ||
+		!strings.Contains(docs[1].Code, `fmt.Println("two")`) {
+		t.Errorf("code missing body:\n%s", docs[1].Code)
+	}
+	if strings.Contains(docs[1].Code, "// Output:") {
+		t.Errorf("code should stop at the function end (no trailing Output comment):\n%s", docs[1].Code)
+	}
+}
+
+func TestExtractExamplesSkipsMissingPackages(t *testing.T) {
+	root := t.TempDir()
+	groups, err := extractExamples(root)
+	if err != nil || len(groups) != 0 {
+		t.Fatalf("empty root = %v, %v; want no groups, no error", groups, err)
+	}
+
+	writeTestFile(t, filepath.Join(root, "pg", "example_test.go"), "package pg_test\n\nfunc ExampleTIn() {}\n")
+	groups, err = extractExamples(root)
+	if err != nil {
+		t.Fatalf("extractExamples: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Package != "pg" || len(groups[0].Examples) != 1 {
+		t.Fatalf("groups = %+v, want one pg example", groups)
+	}
+	if groups[0].Examples[0].Title != "TIn" || groups[0].Examples[0].Output != "" {
+		t.Errorf("example = %+v, want TIn with empty output", groups[0].Examples[0])
+	}
+}
+
+func TestRunWritesExamplesPage(t *testing.T) {
+	root := testRoot(t, false)
+	writeTestFile(t, filepath.Join(root, "example_test.go"), testExampleFile)
+
+	out := filepath.Join(t.TempDir(), "site")
+	var log bytes.Buffer
+	if err := Run(root, out, "", &log); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	page := readFile(t, filepath.Join(out, "examples.html"))
+	for _, want := range []string{
+		"Package <code>squill</code>",
+		"<code>SelectBuilder.Clone</code>",
+		"func ExampleSelectBuilder_Clone()",
+		"one",
+		"two",
+		"example_test.go",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("examples.html missing %q", want)
+		}
+	}
+	if !strings.Contains(readFile(t, filepath.Join(out, "index.html")), "examples.html") {
+		t.Error("index.html should link to examples.html")
+	}
+	if !strings.Contains(log.String(), "examples.html") {
+		t.Errorf("log missing examples.html: %s", log.String())
 	}
 }
 

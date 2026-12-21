@@ -5,6 +5,8 @@
 //     progress from catalog/constructs.json, coverage cards from coverage.out
 //   - catalog.html — per-construct progress, area/dialect tables, function
 //     inventories from catalog/functions/*.json
+//   - examples.html — every runnable godoc example, extracted from the
+//     repository's *_test.go files (code + asserted Output blocks)
 //   - .nojekyll
 //
 // The Pages workflow runs tests with -coverprofile=coverage.out, generates the
@@ -34,14 +36,15 @@ import (
 	"github.com/denisaditya0/squill/internal/catalog"
 )
 
-//go:embed templates/index.tmpl templates/catalog.tmpl
+//go:embed templates/index.tmpl templates/catalog.tmpl templates/examples.tmpl
 var templateFS embed.FS
 
 // Templates keep a .tmpl extension so the repository tracks no .html files
 // (only the generated Pages output is HTML; see .gitattributes/.gitignore).
 var (
-	indexTmpl   = template.Must(template.ParseFS(templateFS, "templates/index.tmpl"))
-	catalogTmpl = template.Must(template.ParseFS(templateFS, "templates/catalog.tmpl"))
+	indexTmpl    = template.Must(template.ParseFS(templateFS, "templates/index.tmpl"))
+	catalogTmpl  = template.Must(template.ParseFS(templateFS, "templates/catalog.tmpl"))
+	examplesTmpl = template.Must(template.ParseFS(templateFS, "templates/examples.tmpl"))
 )
 
 // ---------- coverage profile parsing ----------
@@ -291,6 +294,14 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("render catalog.html: %w", err)
 	}
+	groups, err := extractExamples(root)
+	if err != nil {
+		return fmt.Errorf("extract examples: %w", err)
+	}
+	examplesHTML, err := render(examplesTmpl, "examples.tmpl", struct{ Groups []exampleGroup }{Groups: groups})
+	if err != nil {
+		return fmt.Errorf("render examples.html: %w", err)
+	}
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
@@ -301,6 +312,7 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	}{
 		{"index.html", indexHTML},
 		{"catalog.html", catalogHTML},
+		{"examples.html", examplesHTML},
 		{".nojekyll", []byte{}},
 	}
 	for _, f := range files {
@@ -315,6 +327,6 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 			fmt.Fprintf(w, "  coverage %-16s %.1f%% (%d/%d)\n", card.Name, card.Percent, card.Covered, card.Total)
 		}
 	}
-	fmt.Fprintf(w, "wrote %s (index.html, catalog.html, .nojekyll)\n", outDir)
+	fmt.Fprintf(w, "wrote %s (index.html, catalog.html, examples.html, .nojekyll)\n", outDir)
 	return nil
 }

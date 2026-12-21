@@ -66,7 +66,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `catalog/functions/*.json` | harvested function snapshots per dialect (see `catalog/SOURCES.md`) |
 | `internal/catalog/` | shared loader/validator/progress report for `catalog/constructs.json` + function snapshots |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
-| `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `.nojekyll`) from `features.go`, catalog data and `coverage.out` (kept internal, not importable outside the module) |
+| `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `example_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |
 
 ## Playbooks

@@ -35,6 +35,11 @@ tag versions both (see *Versioning* at the bottom).
 - **Curated aggregates**: `ArrayAgg[T]` (PG), `JSONAgg` (PG `JSON_AGG`, MySQL/
   Oracle 12.2+ `JSON_ARRAYAGG`, SQLite `json_group_array`), `BoolAnd`/`BoolOr`
   (PG), and `Grouping(exprs...)` (PG/MySQL/Oracle).
+- **Pages examples page**: `cmd/site` now generates `examples.html` by parsing
+  every `example_test.go` (root, `pg`, `mysql`, `sqlite`, `oracle`, `exec`)
+  with `go/parser` — function source, humanized title, and the asserted
+  `// Output:` block. Examples are never executed while building the site, and
+  the page is linked from the landing page and catalog nav.
 
 ### Changed
 
@@ -58,6 +63,9 @@ tag versions both (see *Versioning* at the bottom).
 - `features_test.go`: behavior cases for the eight new features across all five
   dialects; every cell verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40,
   Oracle 23ai and Oracle 11g.
+- `internal/site/site_test.go`: `TestParseExampleFile` (title/output/code
+  extraction), `TestExtractExamplesSkipsMissingPackages`, and
+  `TestRunWritesExamplesPage` (generated page + nav link + build log).
 
 ## [0.2.4] - 2026-12-21
 
