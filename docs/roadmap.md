@@ -59,11 +59,13 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
 
 ## Version handoff plan (`0.2.x` before codegen)
 
-Current published: `v0.2.2`. Tagged releases require explicit approval.
+Current published: `v0.2.2`. `0.2.3` is prepared on `main` (CHANGELOG cut,
+docs and examples updated) and awaits tag approval. Tagged releases require
+explicit approval.
 
 | Version | Scope (candidate handed off on `main` first) | Status |
 |---|---|---|
-| `0.2.3` | `Clone()` on `SelectBuilder`/`InsertBuilder`/`UpdateBuilder`/`DeleteBuilder`/`UnionBuilder`/`ValuesBuilder`/`CTE`; `exec.StmtCache` prepared-statement cache; zero tracked `.html` (templates `.tmpl`) + `linguist-vendored` templates/SQL for 100% Go stats; docs/roadmap + examples test list | **candidate** |
+| `0.2.3` | `Clone()` on `SelectBuilder`/`InsertBuilder`/`UpdateBuilder`/`DeleteBuilder`/`UnionBuilder`/`ValuesBuilder`/`CTE`; `exec.StmtCache` prepared-statement cache; zero tracked `.html` (templates `.tmpl`) + `linguist-vendored` templates/SQL for 100% Go stats; docs/roadmap + examples test list | **prepared - awaiting tag approval** |
 | `0.2.4` | Pagination & locking extras: `FETCH FIRST n ROWS WITH TIES` (PG/Oracle 12c+), `FOR UPDATE OF ...`, `FOR NO KEY UPDATE`/`FOR KEY SHARE` (PG), Oracle `WAIT n`; matrix features + tests | planned |
 | `0.2.5` | Window/aggregate extras: named `WINDOW w AS (...)`, frame `EXCLUDE`, `RESPECT/IGNORE NULLS`, `RANGE` interval bounds; curated `CUME_DIST`, `PERCENT_RANK`, `NTH_VALUE`, `ARRAY_AGG`, `JSON_AGG`, `BOOL_AND`/`BOOL_OR`, `GROUPING` | planned |
 | `0.2.6` | Expressions & types: `COLLATE`, `AT TIME ZONE` (PG), `EXTRACT(field FROM ...)`, `INTERVAL` literals, unary minus/bitwise ops; `Time`/`TimeTZ`/`Bit(n)`/`Interval` via dialect-specific helpers where portable mapping is unsafe; `ANY(array)`/array operators; `ON CONFLICT` partial-index predicate for PG | planned |

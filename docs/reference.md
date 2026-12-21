@@ -339,6 +339,25 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 | `exec.StmtCache` (`NewStmtCache(src)`) | ✅ | optional `Runner`+`RowQuerier` over `*sql.DB`/`*sql.Conn`/`*sql.Tx`: prepares each distinct SQL once, reuses `*sql.Stmt`, `Close()` releases them; `ExecContext`/`QueryContext` return `ErrStmtCacheClosed` after close; `QueryRowContext` delegates to the source on prepare error so Scan reports it (safe concurrently on `*sql.DB`) |
 | `exec.ExecBatch`, `Tx.ExecBatch` | ✅ | sequential batch; stops at first render/exec error (error names statement index); wrap in `WithTx` for atomicity; prefer one multi-row `Insert`/`Values` for bulk writes |
 
+Cached prepared statements - pass the cache where a `Runner`/`RowQuerier` is
+expected; each distinct rendered SQL text is prepared once:
+
+```go
+cache := exec.NewStmtCache(db)
+defer cache.Close()
+
+stmt := pg.Select(id).From(users).Where(id.Eq(int64(7)))
+for i := 0; i < 3; i++ {
+    if _, err := exec.Exec(ctx, cache, stmt); err != nil { // prepared once, reused after
+        return err
+    }
+}
+```
+
+The cache is a thin wrapper: it never rewrites SQL, so a `StmtCache` over a
+`*sql.Tx` keeps the transaction's statement lifetime, and `Close()` releases
+every statement it prepared.
+
 ## 8. Where to update what
 
 | Change | Files to touch |

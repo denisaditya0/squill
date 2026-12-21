@@ -9,8 +9,12 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.3` candidate (pending approval) - template reuse (`Clone`), `exec.StmtCache`
-and 100% Go language stats.
+No unreleased changes yet - the next slice (`0.2.4`) is planned in
+`docs/roadmap.md`.
+
+## [0.2.3] - 2026-12-21
+
+Template reuse (`Clone`), `exec.StmtCache` and 100% Go language stats.
 
 ### Added
 
@@ -46,6 +50,8 @@ and 100% Go language stats.
   insert rows/upsert, update, delete, union).
 - `exec/stmt_cache_test.go` verifies prepare deduplication, query helpers,
   close semantics and prepare-error propagation.
+- `example_test.go` gains `ExampleSelectBuilder_Clone` (template reuse) and
+  `docs/reference.md` gains a `StmtCache` usage snippet.
 
 ## [0.2.2] - 2026-12-21
 
@@ -327,10 +333,11 @@ missing benchmarks.
 - `0.2.0` - missing-SQL-feature pass + `exec` prepared statements and struct
   scanning (official).
 - `0.2.x` - all post-0.2.0 core/SQL/`exec` changes, fixes and hardening
-  accumulate here until core is complete. `0.2.1` (current): nested-query
-  fixes + types slice + type inventories for all five dialects (released).
-  `0.2.2` (current): dialect expression DSL, helpers and examples. Each
-  `0.2.x` candidate is handed off for explicit approval before it is released.
+  accumulate here until core is complete. `0.2.1`: nested-query fixes + types
+  slice + type inventories for all five dialects. `0.2.2`: dialect expression
+  DSL, helpers and examples. `0.2.3`: builder `Clone()`, `exec.StmtCache` and
+  100% Go language stats. Each `0.2.x` candidate is handed off for explicit
+  approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so

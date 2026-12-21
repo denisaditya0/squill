@@ -40,6 +40,29 @@ func ExampleTIn() {
 	// SELECT "app"."users"."id" FROM "app"."users"
 }
 
+func ExampleSelectBuilder_Clone() {
+	users := squill.T("users")
+	id := squill.NewField[int64](users, "id")
+	base := pg.Default.Select(id).From(users)
+
+	recent := base.Clone().Where(id.Gt(int64(100))).Limit(10)
+	older := base.Clone().Where(id.Lte(int64(100))).OrderBy(squill.Desc(id))
+
+	recentSQL, _, err := recent.ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	olderSQL, _, err := older.ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(recentSQL)
+	fmt.Println(olderSQL)
+	// Output:
+	// SELECT "users"."id" FROM "users" WHERE "users"."id" > $1 LIMIT 10
+	// SELECT "users"."id" FROM "users" WHERE "users"."id" <= $1 ORDER BY "users"."id" DESC
+}
+
 func ExampleRegexMatch() {
 	users := squill.T("users")
 	id := squill.NewField[int64](users, "id")
