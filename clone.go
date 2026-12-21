@@ -22,6 +22,7 @@ func (s *SelectBuilder) Clone() *SelectBuilder {
 	c.where = append([]Expr(nil), s.where...)
 	c.groupBy = append([]Expr(nil), s.groupBy...)
 	c.having = append([]Expr(nil), s.having...)
+	c.windows = append([]*WindowDef(nil), s.windows...)
 	c.orderBy = append([]Expr(nil), s.orderBy...)
 	c.lockOf = append([]any(nil), s.lockOf...)
 	if s.limit != nil {

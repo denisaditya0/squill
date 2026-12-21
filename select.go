@@ -68,6 +68,7 @@ type SelectBuilder struct {
 	where      []Expr
 	groupBy    []Expr
 	having     []Expr
+	windows    []*WindowDef
 	orderBy    []Expr
 	limit      *uint64
 	offset     *uint64
@@ -248,6 +249,23 @@ func (s *SelectBuilder) GroupBy(exprs ...any) *SelectBuilder {
 // Having adds HAVING conditions (ANDed).
 func (s *SelectBuilder) Having(conds ...any) *SelectBuilder {
 	s.having = appendConds(s.having, conds...)
+	return s
+}
+
+// Window attaches named window definitions to the SELECT WINDOW clause:
+//
+//	w := squill.Window("w", squill.PartitionBy(UsersActive))
+//	pg.Default.Select(squill.RowNumber().OverNamed("w")).From(Users).Window(w)
+//
+// The clause renders after HAVING and before ORDER BY. Native on PostgreSQL,
+// MySQL, SQLite and Oracle 12c+; Oracle 11g returns *UnsupportedError
+// (FeatureNamedWindow).
+func (s *SelectBuilder) Window(defs ...*WindowDef) *SelectBuilder {
+	for _, d := range defs {
+		if d != nil {
+			s.windows = append(s.windows, d)
+		}
+	}
 	return s
 }
 
@@ -634,6 +652,22 @@ func (s *SelectBuilder) writeCore(c *ctx) {
 	if len(s.having) > 0 {
 		c.write(" HAVING ")
 		writeCondList(c, s.having)
+	}
+	if len(s.windows) > 0 {
+		if !c.d.Supports(FeatureNamedWindow) {
+			c.unsupported(FeatureNamedWindow)
+			return
+		}
+		c.write(" WINDOW ")
+		for i, w := range s.windows {
+			if i > 0 {
+				c.write(", ")
+			}
+			w.writeSQL(c)
+			if c.err != nil {
+				return
+			}
+		}
 	}
 	if len(s.orderBy) > 0 {
 		c.write(" ORDER BY ")

@@ -9,8 +9,55 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-No unreleased changes yet - the next slice (`0.2.5`) is planned in
-`docs/roadmap.md`.
+`0.2.5` candidate (pending approval) - window and aggregate extras.
+
+### Added
+
+- **Named windows**: `squill.Window(name, opts...)` builds a `WindowDef`,
+  `SelectBuilder.Window(defs...)` emits the `WINDOW w AS (...)` clause (after
+  HAVING, before ORDER BY), and `OverNamed(name)` on `WinFn`/`Agg` references it
+  as `OVER "w"`. Native on PostgreSQL, MySQL, SQLite and Oracle 12c+; Oracle 11g
+  returns `*UnsupportedError` (`FeatureNamedWindow`).
+- **Window frame `EXCLUDE`**: `ExcludeCurrentRow()`, `ExcludeGroup()`,
+  `ExcludeTies()`, `ExcludeNoOthers()` options. PostgreSQL/SQLite native;
+  MySQL/Oracle return `*UnsupportedError` (`FeatureWindowFrameExclude`). An
+  `EXCLUDE` without a frame clause is rejected.
+- **`IGNORE NULLS` / `RESPECT NULLS`**: `.IgnoreNulls()` / `.RespectNulls()` on
+  `WinFn` renders `FIRST_VALUE(x IGNORE NULLS) OVER (...)`. Oracle 12c+/11g
+  native; other dialects return `*UnsupportedError` (`FeatureIgnoreNulls`).
+- **RANGE interval bounds**: `PrecedingInterval(n, unit)` and
+  `FollowingInterval(n, unit)` with `IntervalYear`/`Month`/`Day`/`Hour`/`Minute`/
+  `Second`. Renders `INTERVAL '1' DAY` on PostgreSQL/Oracle and `INTERVAL 1 DAY`
+  on MySQL (dialect data, not a node check); allowed only in `RangeBetween`;
+  SQLite returns `*UnsupportedError` (`FeatureWindowRangeInterval`).
+- **Curated rank functions**: `CumeDist()`, `PercentRank()`,
+  `NthValue(v, n)` (n inlined).
+- **Curated aggregates**: `ArrayAgg[T]` (PG), `JSONAgg` (PG `JSON_AGG`, MySQL/
+  Oracle 12.2+ `JSON_ARRAYAGG`, SQLite `json_group_array`), `BoolAnd`/`BoolOr`
+  (PG), and `Grouping(exprs...)` (PG/MySQL/Oracle).
+
+### Changed
+
+- `Agg` carries an optional capability `Feature` that is checked before
+  rendering, and resolves the JSON aggregate's function name from the dialect
+  (`jsonAggNamer`) instead of hardcoding one spelling.
+- Interval literal rendering is dialect data (`intervalStyler`): standard
+  `INTERVAL 'n' UNIT` vs MySQL `INTERVAL n UNIT`. Units are an allowlist
+  (`IntervalYear`..`IntervalSecond`); `n` is inlined as a `uint64`.
+- `SelectBuilder.Clone()` copies the new `windows` slice, so adding named
+  windows to a clone cannot leak into the original.
+
+### Tests
+
+- `agg_window_test.go`: named windows across all five dialects (including the
+  Oracle 11g rejection), multiple definitions with `ORDER BY` ordering, all four
+  `EXCLUDE` modes, `IGNORE`/`RESPECT NULLS`, interval bounds for both interval
+  spellings, misuse errors (named ref plus definition, empty name, `EXCLUDE`
+  without frame, interval in a ROWS frame, unknown unit), and the curated rank/
+  aggregate functions per dialect.
+- `features_test.go`: behavior cases for the eight new features across all five
+  dialects; every cell verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40,
+  Oracle 23ai and Oracle 11g.
 
 ## [0.2.4] - 2026-12-21
 

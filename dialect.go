@@ -77,6 +77,25 @@ type lockOfStyler interface {
 	lockOfTargetStyle() lockOfStyle
 }
 
+// intervalStyle describes how a dialect spells INTERVAL literals.
+type intervalStyle int
+
+const (
+	intervalNone       intervalStyle = iota
+	intervalStandard                 // INTERVAL '1' DAY (PostgreSQL, Oracle)
+	intervalMySQLStyle               // INTERVAL 1 DAY (MySQL)
+)
+
+type intervalStyler interface {
+	intervalLiteralStyle() intervalStyle
+}
+
+// jsonAggNamer reports the dialect's JSON-array aggregation function name
+// ("JSON_AGG", "JSON_ARRAYAGG", "json_group_array"); empty means unsupported.
+type jsonAggNamer interface {
+	jsonAggFunc() string
+}
+
 type placeholderStyle int
 
 const (
@@ -136,6 +155,8 @@ type dialect struct {
 	dropIndexOn      bool       // DROP INDEX name ON table (MySQL)
 	rxStyle          regexStyle // regex match syntax when supported
 	lockOf           lockOfStyle
+	interval         intervalStyle
+	jsonAgg          string
 }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
@@ -230,6 +251,10 @@ func (d *dialect) CompilePaginationTies(stmt string, limit, offset *uint64) (str
 }
 
 func (d *dialect) lockOfTargetStyle() lockOfStyle { return d.lockOf }
+
+func (d *dialect) intervalLiteralStyle() intervalStyle { return d.interval }
+
+func (d *dialect) jsonAggFunc() string { return d.jsonAgg }
 
 func quoteDouble(s string) string    { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 func quoteBacktick(s string) string  { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
@@ -339,6 +364,8 @@ var (
 		ph:           placeholderDollar,
 		rxStyle:      regexTilde,
 		lockOf:       lockOfTables,
+		interval:     intervalStandard,
+		jsonAgg:      "JSON_AGG",
 	}
 
 	MySQL Dialect = &dialect{
@@ -357,6 +384,8 @@ var (
 		dropIndexOn:      true,
 		rxStyle:          regexFunc,
 		lockOf:           lockOfTables,
+		interval:         intervalMySQLStyle,
+		jsonAgg:          "JSON_ARRAYAGG",
 	}
 
 	SQLite Dialect = &dialect{
@@ -370,6 +399,7 @@ var (
 		stringAgg:   StringAggSQLite,
 		quoteChar:   '"',
 		ph:          placeholderQuestion,
+		jsonAgg:     "json_group_array",
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -387,6 +417,8 @@ var (
 		ph:           placeholderColon,
 		rxStyle:      regexFunc,
 		lockOf:       lockOfColumns,
+		interval:     intervalStandard,
+		jsonAgg:      "JSON_ARRAYAGG",
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -403,6 +435,7 @@ var (
 		ph:          placeholderColon,
 		rxStyle:     regexFunc,
 		lockOf:      lockOfColumns,
+		interval:    intervalStandard,
 	}
 
 	// Oracle is an alias for Oracle12.

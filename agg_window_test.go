@@ -197,3 +197,174 @@ func TestWindowErrors(t *testing.T) {
 		t.Fatalf("expected invalid function name error, got %v", err)
 	}
 }
+
+func TestNamedWindows(t *testing.T) {
+	w := squill.Window("w", squill.PartitionBy(usersActive), squill.OrderBy(squill.Desc(usersID)))
+	w2 := squill.Window("w2", squill.PartitionBy(usersActive))
+
+	check(t, "named window pg", pg.Default.
+		Select(usersID, squill.RowNumber().OverNamed("w")).From(users).Window(w),
+		`SELECT "users"."id", ROW_NUMBER() OVER "w" FROM "users" WINDOW "w" AS (PARTITION BY "users"."active" ORDER BY "users"."id" DESC)`, nil)
+
+	check(t, "named window mysql", mysql.Default.
+		Select(usersID, squill.RowNumber().OverNamed("w")).From(users).Window(w),
+		"SELECT `users`.`id`, ROW_NUMBER() OVER `w` FROM `users` WINDOW `w` AS (PARTITION BY `users`.`active` ORDER BY `users`.`id` DESC)", nil)
+
+	check(t, "named window sqlite", sqlite.Default.
+		Select(usersID, squill.RowNumber().OverNamed("w")).From(users).Window(w),
+		`SELECT "users"."id", ROW_NUMBER() OVER "w" FROM "users" WINDOW "w" AS (PARTITION BY "users"."active" ORDER BY "users"."id" DESC)`, nil)
+
+	check(t, "named window oracle12", oracle.Default.
+		Select(usersID, squill.RowNumber().OverNamed("w")).From(users).Window(w),
+		`SELECT "users"."id", ROW_NUMBER() OVER "w" FROM "users" WINDOW "w" AS (PARTITION BY "users"."active" ORDER BY "users"."id" DESC)`, nil)
+
+	checkErr(t, "named window oracle11", oracle.V11.
+		Select(usersID, squill.RowNumber().OverNamed("w")).From(users).Window(w), squill.FeatureNamedWindow)
+
+	// Several definitions, an aggregate reference, and WINDOW placed before
+	// ORDER BY.
+	check(t, "multiple named windows", pg.Default.
+		Select(usersID, squill.RowNumber().OverNamed("w"), squill.Sum(ordersTotal).OverNamed("w2")).
+		From(users).
+		InnerJoin(orders, ordersUserID.EqField(usersID)).
+		Window(w, w2).
+		OrderBy(squill.Asc(usersID)),
+		`SELECT "users"."id", ROW_NUMBER() OVER "w", SUM("orders"."total") OVER "w2" FROM "users" INNER JOIN "orders" ON "orders"."user_id" = "users"."id" WINDOW "w" AS (PARTITION BY "users"."active" ORDER BY "users"."id" DESC), "w2" AS (PARTITION BY "users"."active") ORDER BY "users"."id" ASC`, nil)
+
+	expectErrContains(t, "named ref with definition", pg.Default.
+		Select(squill.RowNumber().OverNamed("w").Over(squill.PartitionBy(usersID))).From(users),
+		"cannot carry its own definition")
+	expectErrContains(t, "empty window name", pg.Default.
+		Select(squill.RowNumber().OverNamed("w")).From(users).Window(squill.Window("")),
+		"requires a non-empty name")
+}
+
+func TestWindowFrameExclude(t *testing.T) {
+	sum := func(d squill.Dialect, ex squill.WindowOption) query {
+		return squill.New(d).Select(squill.Sum(ordersTotal).Over(
+			squill.OrderBy(squill.Asc(ordersID)),
+			squill.RowsBetween(squill.UnboundedPreceding(), squill.CurrentRow()),
+			ex,
+		)).From(orders)
+	}
+
+	check(t, "exclude current row pg", sum(squill.Postgres, squill.ExcludeCurrentRow()),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM "orders"`, nil)
+	check(t, "exclude group pg", sum(squill.Postgres, squill.ExcludeGroup()),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE GROUP) FROM "orders"`, nil)
+	check(t, "exclude ties sqlite", sum(squill.SQLite, squill.ExcludeTies()),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE TIES) FROM "orders"`, nil)
+	check(t, "exclude no others pg", sum(squill.Postgres, squill.ExcludeNoOthers()),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE NO OTHERS) FROM "orders"`, nil)
+
+	for _, d := range []squill.Dialect{squill.MySQL, squill.Oracle12, squill.Oracle11} {
+		checkErr(t, "exclude "+d.Name(), sum(d, squill.ExcludeCurrentRow()), squill.FeatureWindowFrameExclude)
+	}
+
+	expectErrContains(t, "exclude without frame", pg.Default.
+		Select(squill.Sum(ordersTotal).Over(squill.OrderBy(ordersID), squill.ExcludeCurrentRow())).From(orders),
+		"EXCLUDE requires a frame clause")
+}
+
+func TestWindowIgnoreNulls(t *testing.T) {
+	check(t, "ignore nulls oracle12", oracle.Default.
+		Select(squill.FirstValue(ordersTotal).IgnoreNulls().Over(squill.OrderBy(squill.Asc(ordersID)))).From(orders),
+		`SELECT FIRST_VALUE("orders"."total" IGNORE NULLS) OVER (ORDER BY "orders"."id" ASC) FROM "orders"`, nil)
+
+	check(t, "respect nulls oracle11", oracle.V11.
+		Select(squill.LastValue(ordersTotal).RespectNulls().Over(squill.OrderBy(squill.Asc(ordersID)))).From(orders),
+		`SELECT LAST_VALUE("orders"."total" RESPECT NULLS) OVER (ORDER BY "orders"."id" ASC) FROM "orders"`, nil)
+
+	for _, d := range []squill.Dialect{squill.Postgres, squill.MySQL, squill.SQLite} {
+		checkErr(t, "ignore nulls "+d.Name(), squill.New(d).
+			Select(squill.FirstValue(ordersTotal).IgnoreNulls().Over(squill.OrderBy(ordersID))).From(orders),
+			squill.FeatureIgnoreNulls)
+	}
+}
+
+func TestWindowRangeInterval(t *testing.T) {
+	check(t, "range interval pg", pg.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RangeBetween(squill.PrecedingInterval(1, squill.IntervalDay), squill.CurrentRow()),
+	)).From(orders),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) FROM "orders"`, nil)
+
+	check(t, "range interval following pg", pg.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RangeBetween(squill.UnboundedPreceding(), squill.FollowingInterval(2, squill.IntervalHour)),
+	)).From(orders),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC RANGE BETWEEN UNBOUNDED PRECEDING AND INTERVAL '2' HOUR FOLLOWING) FROM "orders"`, nil)
+
+	check(t, "range interval mysql", mysql.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RangeBetween(squill.PrecedingInterval(1, squill.IntervalDay), squill.CurrentRow()),
+	)).From(orders),
+		"SELECT SUM(`orders`.`total`) OVER (ORDER BY `orders`.`id` ASC RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT ROW) FROM `orders`", nil)
+
+	check(t, "range interval oracle", oracle.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RangeBetween(squill.PrecedingInterval(1, squill.IntervalDay), squill.CurrentRow()),
+	)).From(orders),
+		`SELECT SUM("orders"."total") OVER (ORDER BY "orders"."id" ASC RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW) FROM "orders"`, nil)
+
+	checkErr(t, "range interval sqlite", sqlite.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RangeBetween(squill.PrecedingInterval(1, squill.IntervalDay), squill.CurrentRow()),
+	)).From(orders), squill.FeatureWindowRangeInterval)
+
+	expectErrContains(t, "invalid interval unit", pg.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RangeBetween(squill.PrecedingInterval(1, squill.IntervalUnit("FORTNIGHT")), squill.CurrentRow()),
+	)).From(orders), "is not one of")
+
+	expectErrContains(t, "interval bound with rows frame", pg.Default.Select(squill.Sum(ordersTotal).Over(
+		squill.OrderBy(squill.Asc(ordersID)),
+		squill.RowsBetween(squill.PrecedingInterval(1, squill.IntervalDay), squill.CurrentRow()),
+	)).From(orders), "INTERVAL frame bounds require RangeBetween")
+}
+
+func TestCuratedRankAndAggregates(t *testing.T) {
+	check(t, "rank family pg", pg.Default.Select(
+		squill.CumeDist().Over(squill.OrderBy(squill.Asc(ordersID))),
+		squill.PercentRank().Over(squill.OrderBy(squill.Asc(ordersID))),
+		squill.NthValue(ordersTotal, 2).Over(squill.OrderBy(squill.Asc(ordersID))),
+	).From(orders),
+		`SELECT CUME_DIST() OVER (ORDER BY "orders"."id" ASC), PERCENT_RANK() OVER (ORDER BY "orders"."id" ASC), NTH_VALUE("orders"."total", 2) OVER (ORDER BY "orders"."id" ASC) FROM "orders"`, nil)
+
+	check(t, "array agg pg", pg.Default.Select(squill.ArrayAgg(ordersTotal)).From(orders),
+		`SELECT ARRAY_AGG("orders"."total") FROM "orders"`, nil)
+	for _, d := range []squill.Dialect{squill.MySQL, squill.SQLite, squill.Oracle12, squill.Oracle11} {
+		checkErr(t, "array agg "+d.Name(), squill.New(d).
+			Select(squill.ArrayAgg(ordersTotal)).From(orders), squill.FeatureArrayAgg)
+	}
+
+	check(t, "json agg pg", pg.Default.Select(squill.JSONAgg(ordersTotal)).From(orders),
+		`SELECT JSON_AGG("orders"."total") FROM "orders"`, nil)
+	check(t, "json agg mysql", mysql.Default.Select(squill.JSONAgg(ordersTotal)).From(orders),
+		"SELECT JSON_ARRAYAGG(`orders`.`total`) FROM `orders`", nil)
+	check(t, "json agg sqlite", sqlite.Default.Select(squill.JSONAgg(ordersTotal)).From(orders),
+		`SELECT json_group_array("orders"."total") FROM "orders"`, nil)
+	check(t, "json agg oracle12", oracle.Default.Select(squill.JSONAgg(ordersTotal)).From(orders),
+		`SELECT JSON_ARRAYAGG("orders"."total") FROM "orders"`, nil)
+	checkErr(t, "json agg oracle11", oracle.V11.
+		Select(squill.JSONAgg(ordersTotal)).From(orders), squill.FeatureJSONAgg)
+
+	check(t, "bool agg pg", pg.Default.Select(squill.BoolAnd(usersActive), squill.BoolOr(usersActive)).From(users),
+		`SELECT BOOL_AND("users"."active"), BOOL_OR("users"."active") FROM "users"`, nil)
+	for _, d := range []squill.Dialect{squill.MySQL, squill.SQLite, squill.Oracle12, squill.Oracle11} {
+		checkErr(t, "bool agg "+d.Name(), squill.New(d).
+			Select(squill.BoolAnd(usersActive)).From(users), squill.FeatureBoolAgg)
+	}
+
+	check(t, "grouping pg", pg.Default.
+		Select(usersActive, squill.Grouping(usersActive)).From(users).
+		GroupBy(usersActive).Rollup(usersID),
+		`SELECT "users"."active", GROUPING("users"."active") FROM "users" GROUP BY "users"."active", ROLLUP ("users"."id")`, nil)
+	check(t, "grouping mysql", mysql.Default.
+		Select(usersActive, squill.Grouping(usersActive)).From(users).
+		GroupBy(usersActive).Rollup(usersID),
+		"SELECT `users`.`active`, GROUPING(`users`.`active`) FROM `users` GROUP BY `users`.`active`, ROLLUP (`users`.`id`)", nil)
+	checkErr(t, "grouping sqlite", sqlite.Default.
+		Select(usersActive, squill.Grouping(usersActive)).From(users).
+		GroupBy(usersActive).Rollup(usersID), squill.FeatureGrouping)
+}

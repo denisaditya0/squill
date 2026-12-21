@@ -201,6 +201,7 @@ type Agg[T any] struct {
 	within   []Expr
 	filter   Expr
 	over     *windowSpec
+	feature  Feature // capability gate for curated aggregates (ARRAY_AGG, ...)
 }
 
 func newAgg[T any](name string, arg Expr, star bool) *Agg[T] {
@@ -249,7 +250,27 @@ func (a *Agg[T]) Over(opts ...WindowOption) *Agg[T] {
 	return a
 }
 
+// OverNamed turns the aggregate into a window function over a named window:
+// agg(...) OVER w (see SelectBuilder.Window).
+func (a *Agg[T]) OverNamed(name string) *Agg[T] {
+	a.over = &windowSpec{ref: name}
+	return a
+}
+
 func (a *Agg[T]) writeSQL(c *ctx) {
+	if a.feature != "" && !c.d.Supports(a.feature) {
+		c.unsupported(a.feature)
+		return
+	}
+	name := a.name
+	if a.feature == FeatureJSONAgg {
+		namer, ok := c.d.(jsonAggNamer)
+		if !ok || namer.jsonAggFunc() == "" {
+			c.unsupported(FeatureJSONAgg)
+			return
+		}
+		name = namer.jsonAggFunc()
+	}
 	if a.star && a.distinct {
 		c.fail(errors.New("squill: aggregate DISTINCT is not allowed with *"))
 		return
@@ -264,7 +285,7 @@ func (a *Agg[T]) writeSQL(c *ctx) {
 	}
 	emulateFilter := a.filter != nil && !c.d.Supports(FeatureFilterClause)
 
-	c.write(a.name)
+	c.write(name)
 	c.writeByte('(')
 	switch {
 	case emulateFilter:
@@ -277,7 +298,7 @@ func (a *Agg[T]) writeSQL(c *ctx) {
 		if a.star {
 			c.writeByte('1')
 		} else if a.arg == nil {
-			c.fail(fmt.Errorf("squill: %s: nil argument", a.name))
+			c.fail(fmt.Errorf("squill: %s: nil argument", name))
 			return
 		} else {
 			a.arg.writeSQL(c)
@@ -287,7 +308,7 @@ func (a *Agg[T]) writeSQL(c *ctx) {
 		c.writeByte('*')
 	default:
 		if a.arg == nil {
-			c.fail(fmt.Errorf("squill: %s: nil argument", a.name))
+			c.fail(fmt.Errorf("squill: %s: nil argument", name))
 			return
 		}
 		if a.distinct {
@@ -360,6 +381,61 @@ func PercentileDisc[T any](fraction float64, orderBy Value[T]) *Agg[T] {
 	a := newAgg[T]("PERCENTILE_DISC", bindVal{fraction}, false)
 	a.within = append(a.within, orderBy)
 	return a
+}
+
+// ArrayAgg renders ARRAY_AGG(v). The result is a SQL array ([]T); PostgreSQL
+// only, other dialects return *UnsupportedError (FeatureArrayAgg).
+func ArrayAgg[T any](v Value[T]) *Agg[[]T] {
+	a := newAgg[[]T]("ARRAY_AGG", v, false)
+	a.feature = FeatureArrayAgg
+	return a
+}
+
+// JSONAgg renders a JSON array aggregate: JSON_AGG (PostgreSQL), JSON_ARRAYAGG
+// (MySQL, Oracle 12.2+), json_group_array (SQLite). The result is JSON text;
+// Oracle 11g and other dialects without a JSON aggregate return
+// *UnsupportedError (FeatureJSONAgg).
+func JSONAgg(v any) *Agg[string] {
+	a := newAgg[string]("", exprOrInvalid(v), false)
+	a.feature = FeatureJSONAgg
+	return a
+}
+
+// BoolAnd renders BOOL_AND(v) (PostgreSQL only; FeatureBoolAgg).
+func BoolAnd(v Value[bool]) *Agg[bool] {
+	a := newAgg[bool]("BOOL_AND", v, false)
+	a.feature = FeatureBoolAgg
+	return a
+}
+
+// BoolOr renders BOOL_OR(v) (PostgreSQL only; FeatureBoolAgg).
+func BoolOr(v Value[bool]) *Agg[bool] {
+	a := newAgg[bool]("BOOL_OR", v, false)
+	a.feature = FeatureBoolAgg
+	return a
+}
+
+type groupingFn struct{ args []Expr }
+
+// Grouping renders GROUPING(exprs...), the rollup/cube/grouping-sets indicator
+// (0 or 1 per expression). Native on PostgreSQL, MySQL and Oracle; SQLite
+// returns *UnsupportedError (FeatureGrouping).
+func Grouping(exprs ...any) Value[int64] {
+	xs := make([]Expr, len(exprs))
+	for i, e := range exprs {
+		xs[i] = exprOrInvalid(e)
+	}
+	return NewValue[int64](groupingFn{args: xs})
+}
+
+func (g groupingFn) writeSQL(c *ctx) {
+	if !c.d.Supports(FeatureGrouping) {
+		c.unsupported(FeatureGrouping)
+		return
+	}
+	c.write("GROUPING(")
+	writeExprList(c, g.args)
+	c.writeByte(')')
 }
 
 // ---------- portable string aggregation ----------

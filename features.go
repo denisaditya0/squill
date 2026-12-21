@@ -14,11 +14,19 @@ const (
 	FeatureTableAliasAS  Feature = "AS for table aliases"
 	FeatureRecursiveKW   Feature = "RECURSIVE keyword"
 
-	FeatureFilterClause      Feature = "aggregate FILTER (WHERE ...)"
-	FeatureAggOrderBy        Feature = "ORDER BY inside aggregate"
-	FeatureWithinGroup       Feature = "WITHIN GROUP (ORDER BY ...)"
-	FeatureWindow            Feature = "window functions (OVER)"
-	FeatureWindowFrameGroups Feature = "GROUPS window frame"
+	FeatureFilterClause        Feature = "aggregate FILTER (WHERE ...)"
+	FeatureAggOrderBy          Feature = "ORDER BY inside aggregate"
+	FeatureWithinGroup         Feature = "WITHIN GROUP (ORDER BY ...)"
+	FeatureWindow              Feature = "window functions (OVER)"
+	FeatureWindowFrameGroups   Feature = "GROUPS window frame"
+	FeatureNamedWindow         Feature = "named WINDOW clause"
+	FeatureWindowFrameExclude  Feature = "window frame EXCLUDE"
+	FeatureIgnoreNulls         Feature = "IGNORE/RESPECT NULLS (window functions)"
+	FeatureWindowRangeInterval Feature = "RANGE frame with INTERVAL bounds"
+	FeatureArrayAgg            Feature = "ARRAY_AGG"
+	FeatureJSONAgg             Feature = "JSON aggregation (JSON_AGG / JSON_ARRAYAGG)"
+	FeatureBoolAgg             Feature = "BOOL_AND / BOOL_OR"
+	FeatureGrouping            Feature = "GROUPING()"
 
 	FeatureIdentity          Feature = "IDENTITY / AUTO_INCREMENT columns"
 	FeatureCreateIfNotExists Feature = "CREATE TABLE IF NOT EXISTS"
@@ -88,6 +96,14 @@ var AllFeatures = []Feature{
 	FeatureWithinGroup,
 	FeatureWindow,
 	FeatureWindowFrameGroups,
+	FeatureNamedWindow,
+	FeatureWindowFrameExclude,
+	FeatureIgnoreNulls,
+	FeatureWindowRangeInterval,
+	FeatureArrayAgg,
+	FeatureJSONAgg,
+	FeatureBoolAgg,
+	FeatureGrouping,
 	FeatureIdentity,
 	FeatureCreateIfNotExists,
 	FeatureBoolLiteral,
@@ -199,6 +215,14 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureUpsertDoNothing:          SupportNative,
 		FeatureUpsertUpdateWhere:        SupportNative,
 		FeatureUpsertOnConstraint:       SupportNative,
+		FeatureNamedWindow:              SupportNative,
+		FeatureWindowFrameExclude:       SupportNative,
+		FeatureIgnoreNulls:              SupportNone,
+		FeatureWindowRangeInterval:      SupportNative,
+		FeatureArrayAgg:                 SupportNative,
+		FeatureJSONAgg:                  SupportNative,
+		FeatureBoolAgg:                  SupportNative,
+		FeatureGrouping:                 SupportNative,
 		FeatureMultiRowInsert:           SupportNative,
 		FeatureIsDistinctFrom:           SupportNative,
 		FeatureIsTrue:                   SupportNative,
@@ -288,6 +312,14 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureGroupingSets:             SupportNone,
 		FeatureLateral:                  SupportNative,
 		FeatureUpdateJoin:               SupportNative,
+		FeatureNamedWindow:              SupportNative,
+		FeatureWindowFrameExclude:       SupportNone,
+		FeatureIgnoreNulls:              SupportNone,
+		FeatureWindowRangeInterval:      SupportNative,
+		FeatureArrayAgg:                 SupportNone,
+		FeatureJSONAgg:                  SupportNative,
+		FeatureBoolAgg:                  SupportNone,
+		FeatureGrouping:                 SupportNative,
 		FeatureForNoKeyUpdate:           SupportNone,
 		FeatureForKeyShare:              SupportNone,
 		FeatureLockOf:                   SupportNative,
@@ -328,6 +360,14 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIsTrue:                   SupportNative,
 		FeatureIsUnknown:                SupportEmulated,
 		FeatureRegexMatch:               SupportNone,
+		FeatureNamedWindow:              SupportNative,
+		FeatureWindowFrameExclude:       SupportNative,
+		FeatureIgnoreNulls:              SupportNone,
+		FeatureWindowRangeInterval:      SupportNone,
+		FeatureArrayAgg:                 SupportNone,
+		FeatureJSONAgg:                  SupportNative,
+		FeatureBoolAgg:                  SupportNone,
+		FeatureGrouping:                 SupportNone,
 		FeatureDropIfExists:             SupportNative,
 		FeatureTruncate:                 SupportNone,
 		FeatureCreateIndexIfNotExists:   SupportNative,
@@ -381,6 +421,14 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:                 SupportNative,
 		FeatureCreateIfNotExists:        SupportNone,
 		FeatureBoolLiteral:              SupportEmulated,
+		FeatureNamedWindow:              SupportNative,
+		FeatureWindowFrameExclude:       SupportNone,
+		FeatureIgnoreNulls:              SupportNative,
+		FeatureWindowRangeInterval:      SupportNative,
+		FeatureArrayAgg:                 SupportNone,
+		FeatureJSONAgg:                  SupportNative,
+		FeatureBoolAgg:                  SupportNone,
+		FeatureGrouping:                 SupportNative,
 		FeatureForNoKeyUpdate:           SupportNone,
 		FeatureForKeyShare:              SupportNone,
 		FeatureLockOf:                   SupportNative,
@@ -441,6 +489,14 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWindow:                   SupportNative,
 		FeatureWindowFrameGroups:        SupportNone,
 		FeatureIdentity:                 SupportNone,
+		FeatureNamedWindow:              SupportNone,
+		FeatureWindowFrameExclude:       SupportNone,
+		FeatureIgnoreNulls:              SupportNative,
+		FeatureWindowRangeInterval:      SupportNative,
+		FeatureArrayAgg:                 SupportNone,
+		FeatureJSONAgg:                  SupportNone,
+		FeatureBoolAgg:                  SupportNone,
+		FeatureGrouping:                 SupportNative,
 		FeatureForNoKeyUpdate:           SupportNone,
 		FeatureForKeyShare:              SupportNone,
 		FeatureLockOf:                   SupportNative,

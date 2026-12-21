@@ -20,6 +20,8 @@ type windowSpec struct {
 	partitionBy []Expr
 	orderBy     []Expr
 	frame       *frameClause
+	exclude     frameExclude
+	ref         string // reference to a named window: OVER w
 }
 
 func applyWindowOptions(w *windowSpec, opts []WindowOption) *windowSpec {
@@ -63,6 +65,7 @@ const (
 type FrameBound struct {
 	kind frameBoundKind
 	n    uint64
+	unit IntervalUnit // non-empty for INTERVAL bounds (RANGE frames only)
 }
 
 // UnboundedPreceding is the UNBOUNDED PRECEDING frame boundary.
@@ -84,14 +87,82 @@ func (b FrameBound) writeSQL(c *ctx) {
 	switch b.kind {
 	case frameUnboundedPreceding:
 		c.write("UNBOUNDED PRECEDING")
-	case framePreceding:
-		c.write(strconv.FormatUint(b.n, 10) + " PRECEDING")
+		return
 	case frameCurrentRow:
 		c.write("CURRENT ROW")
-	case frameFollowing:
-		c.write(strconv.FormatUint(b.n, 10) + " FOLLOWING")
+		return
 	case frameUnboundedFollowing:
 		c.write("UNBOUNDED FOLLOWING")
+		return
+	}
+	if b.unit != "" {
+		writeIntervalLiteral(c, b.n, b.unit)
+	} else {
+		c.write(strconv.FormatUint(b.n, 10))
+	}
+	if b.kind == framePreceding {
+		c.write(" PRECEDING")
+	} else {
+		c.write(" FOLLOWING")
+	}
+}
+
+// IntervalUnit is a code-constant interval unit for RANGE frame bounds, such
+// as RANGE BETWEEN INTERVAL '1' DAY PRECEDING AND CURRENT ROW.
+type IntervalUnit string
+
+// Interval units accepted in RANGE frame bounds.
+const (
+	IntervalYear   IntervalUnit = "YEAR"
+	IntervalMonth  IntervalUnit = "MONTH"
+	IntervalDay    IntervalUnit = "DAY"
+	IntervalHour   IntervalUnit = "HOUR"
+	IntervalMinute IntervalUnit = "MINUTE"
+	IntervalSecond IntervalUnit = "SECOND"
+)
+
+var intervalUnits = map[IntervalUnit]bool{
+	IntervalYear: true, IntervalMonth: true, IntervalDay: true,
+	IntervalHour: true, IntervalMinute: true, IntervalSecond: true,
+}
+
+// PrecedingInterval is an INTERVAL n <unit> PRECEDING frame boundary for RANGE
+// frames. n is always inlined (uint64, injection-safe); the unit must be one of
+// the Interval* constants.
+func PrecedingInterval(n uint64, unit IntervalUnit) FrameBound {
+	return FrameBound{kind: framePreceding, n: n, unit: unit}
+}
+
+// FollowingInterval is an INTERVAL n <unit> FOLLOWING frame boundary for RANGE
+// frames.
+func FollowingInterval(n uint64, unit IntervalUnit) FrameBound {
+	return FrameBound{kind: frameFollowing, n: n, unit: unit}
+}
+
+// writeIntervalLiteral renders INTERVAL <n> <unit> using the dialect's interval
+// syntax (standard SQL on PostgreSQL/Oracle, MySQL's INTERVAL n UNIT form).
+func writeIntervalLiteral(c *ctx, n uint64, unit IntervalUnit) {
+	if !intervalUnits[unit] {
+		c.fail(fmt.Errorf("squill: interval unit %q is not one of YEAR/MONTH/DAY/HOUR/MINUTE/SECOND", unit))
+		return
+	}
+	style := intervalNone
+	if st, ok := c.d.(intervalStyler); ok {
+		style = st.intervalLiteralStyle()
+	}
+	switch style {
+	case intervalStandard:
+		c.write("INTERVAL '")
+		c.write(strconv.FormatUint(n, 10))
+		c.write("' ")
+		c.write(string(unit))
+	case intervalMySQLStyle:
+		c.write("INTERVAL ")
+		c.write(strconv.FormatUint(n, 10))
+		c.writeByte(' ')
+		c.write(string(unit))
+	default:
+		c.unsupported(FeatureWindowRangeInterval)
 	}
 }
 
@@ -105,11 +176,65 @@ func (f *frameClause) writeSQL(c *ctx) {
 		c.unsupported(FeatureWindowFrameGroups)
 		return
 	}
+	if f.start.unit != "" || f.end.unit != "" {
+		if f.kind != "RANGE" {
+			c.fail(errors.New("squill: INTERVAL frame bounds require RangeBetween"))
+			return
+		}
+		if !c.d.Supports(FeatureWindowRangeInterval) {
+			c.unsupported(FeatureWindowRangeInterval)
+			return
+		}
+	}
 	c.write(f.kind)
 	c.write(" BETWEEN ")
 	f.start.writeSQL(c)
 	c.write(" AND ")
 	f.end.writeSQL(c)
+}
+
+// frameExclude is the window-frame EXCLUDE mode.
+type frameExclude int
+
+const (
+	excludeNone frameExclude = iota
+	excludeCurrentRow
+	excludeGroup
+	excludeTies
+	excludeNoOthers
+)
+
+// ExcludeCurrentRow adds EXCLUDE CURRENT ROW to the window frame.
+func ExcludeCurrentRow() WindowOption {
+	return windowOptionFunc(func(w *windowSpec) { w.exclude = excludeCurrentRow })
+}
+
+// ExcludeGroup adds EXCLUDE GROUP to the window frame.
+func ExcludeGroup() WindowOption {
+	return windowOptionFunc(func(w *windowSpec) { w.exclude = excludeGroup })
+}
+
+// ExcludeTies adds EXCLUDE TIES to the window frame.
+func ExcludeTies() WindowOption {
+	return windowOptionFunc(func(w *windowSpec) { w.exclude = excludeTies })
+}
+
+// ExcludeNoOthers adds EXCLUDE NO OTHERS (the SQL default) to the window frame.
+func ExcludeNoOthers() WindowOption {
+	return windowOptionFunc(func(w *windowSpec) { w.exclude = excludeNoOthers })
+}
+
+func (e frameExclude) writeSQL(c *ctx) {
+	switch e {
+	case excludeCurrentRow:
+		c.write("EXCLUDE CURRENT ROW")
+	case excludeGroup:
+		c.write("EXCLUDE GROUP")
+	case excludeTies:
+		c.write("EXCLUDE TIES")
+	case excludeNoOthers:
+		c.write("EXCLUDE NO OTHERS")
+	}
 }
 
 // RowsBetween adds a ROWS BETWEEN <start> AND <end> frame clause.
@@ -139,7 +264,23 @@ func (w *windowSpec) writeSQL(c *ctx) {
 		c.unsupported(FeatureWindow)
 		return
 	}
+	if w.ref != "" {
+		if len(w.partitionBy) > 0 || len(w.orderBy) > 0 || w.frame != nil || w.exclude != excludeNone {
+			c.fail(errors.New("squill: a named window reference cannot carry its own definition"))
+			return
+		}
+		c.write(" OVER ")
+		c.ident(w.ref)
+		return
+	}
 	c.write(" OVER (")
+	w.writeBody(c)
+	c.writeByte(')')
+}
+
+// writeBody renders the inside of a window specification, shared by OVER (...)
+// and by WINDOW name AS (...).
+func (w *windowSpec) writeBody(c *ctx) {
 	first := true
 	if len(w.partitionBy) > 0 {
 		c.write("PARTITION BY ")
@@ -159,7 +300,50 @@ func (w *windowSpec) writeSQL(c *ctx) {
 			c.writeByte(' ')
 		}
 		w.frame.writeSQL(c)
+		if c.err != nil {
+			return
+		}
+		if w.exclude != excludeNone {
+			if !c.d.Supports(FeatureWindowFrameExclude) {
+				c.unsupported(FeatureWindowFrameExclude)
+				return
+			}
+			c.writeByte(' ')
+			w.exclude.writeSQL(c)
+		}
+		return
 	}
+	if w.exclude != excludeNone {
+		c.fail(errors.New("squill: EXCLUDE requires a frame clause (RowsBetween/RangeBetween/GroupsBetween)"))
+	}
+}
+
+// WindowDef is a named window specification: WINDOW name AS (...). Build it
+// with Window and attach it to a SELECT with SelectBuilder.Window.
+type WindowDef struct {
+	name string
+	spec *windowSpec
+}
+
+// Window defines a named window for the SELECT WINDOW clause:
+//
+//	w := squill.Window("w", squill.PartitionBy(UsersActive), squill.OrderBy(squill.Desc(UsersID)))
+//	pg.Default.Select(squill.RowNumber().OverNamed("w"), UsersID).From(Users).Window(w)
+//
+// Named windows are native on the built-in dialects that support window
+// functions; others return *UnsupportedError (FeatureNamedWindow).
+func Window(name string, opts ...WindowOption) *WindowDef {
+	return &WindowDef{name: name, spec: applyWindowOptions(nil, opts)}
+}
+
+func (d *WindowDef) writeSQL(c *ctx) {
+	if d == nil || d.name == "" {
+		c.fail(errors.New("squill: Window() requires a non-empty name"))
+		return
+	}
+	c.ident(d.name)
+	c.write(" AS (")
+	d.spec.writeBody(c)
 	c.writeByte(')')
 }
 
@@ -172,8 +356,18 @@ type WinFn[T any] struct {
 	name  string
 	args  []Expr
 	over  *windowSpec
+	nulls nullsTreatment
 	valid bool
 }
+
+// nullsTreatment is the RESPECT/IGNORE NULLS modifier of a window call.
+type nullsTreatment int
+
+const (
+	winNullsDefault nullsTreatment = iota
+	winNullsIgnore
+	winNullsRespect
+)
 
 // WindowFunc builds a generic window function call:
 //
@@ -197,6 +391,28 @@ func (w *WinFn[T]) Over(opts ...WindowOption) *WinFn[T] {
 	return w
 }
 
+// OverNamed references a named window: OVER w, where w was defined with
+// Window(...) and attached with SelectBuilder.Window. Native where named
+// windows are supported (FeatureNamedWindow).
+func (w *WinFn[T]) OverNamed(name string) *WinFn[T] {
+	w.over = &windowSpec{ref: name}
+	return w
+}
+
+// IgnoreNulls renders IGNORE NULLS inside the call, e.g.
+// FIRST_VALUE(name IGNORE NULLS) OVER (...). Oracle only; other dialects return
+// *UnsupportedError (FeatureIgnoreNulls).
+func (w *WinFn[T]) IgnoreNulls() *WinFn[T] {
+	w.nulls = winNullsIgnore
+	return w
+}
+
+// RespectNulls renders RESPECT NULLS inside the call (Oracle only).
+func (w *WinFn[T]) RespectNulls() *WinFn[T] {
+	w.nulls = winNullsRespect
+	return w
+}
+
 func (w *WinFn[T]) writeSQL(c *ctx) {
 	if !w.valid {
 		c.fail(fmt.Errorf("squill: WindowFunc: invalid function name %q", w.name))
@@ -209,8 +425,31 @@ func (w *WinFn[T]) writeSQL(c *ctx) {
 	c.write(w.name)
 	c.writeByte('(')
 	writeExprList(c, w.args)
+	if w.nulls != winNullsDefault {
+		if !c.d.Supports(FeatureIgnoreNulls) {
+			c.unsupported(FeatureIgnoreNulls)
+			return
+		}
+		if w.nulls == winNullsIgnore {
+			c.write(" IGNORE NULLS")
+		} else {
+			c.write(" RESPECT NULLS")
+		}
+	}
 	c.writeByte(')')
 	w.over.writeSQL(c)
+}
+
+// CumeDist renders CUME_DIST() OVER (...).
+func CumeDist() *WinFn[float64] { return WindowFunc[float64]("CUME_DIST") }
+
+// PercentRank renders PERCENT_RANK() OVER (...).
+func PercentRank() *WinFn[float64] { return WindowFunc[float64]("PERCENT_RANK") }
+
+// NthValue renders NTH_VALUE(v, n) OVER (...). n is inlined as a numeric
+// literal (uint64, injection-safe).
+func NthValue[T any](v Value[T], n uint64) *WinFn[T] {
+	return WindowFunc[T]("NTH_VALUE", v, rawExpr{s: strconv.FormatUint(n, 10)})
 }
 
 // RowNumber renders ROW_NUMBER() OVER (...).

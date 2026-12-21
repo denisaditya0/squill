@@ -64,6 +64,25 @@ func ExampleSelectBuilder_Clone() {
 	// SELECT "users"."id" FROM "users" WHERE "users"."id" <= $1 ORDER BY "users"."id" DESC
 }
 
+func ExampleSelectBuilder_Window() {
+	users := squill.T("users")
+	id := squill.NewField[int64](users, "id")
+	active := squill.NewField[bool](users, "active")
+
+	w := squill.Window("w", squill.PartitionBy(active), squill.OrderBy(squill.Desc(id)))
+	sql, _, err := pg.Default.
+		Select(id, squill.RowNumber().OverNamed("w")).
+		From(users).
+		Window(w).
+		ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(sql)
+	// Output:
+	// SELECT "users"."id", ROW_NUMBER() OVER "w" FROM "users" WINDOW "w" AS (PARTITION BY "users"."active" ORDER BY "users"."id" DESC)
+}
+
 func ExampleSelectBuilder_ForUpdateOf() {
 	users := squill.T("users")
 	id := squill.NewField[int64](users, "id")

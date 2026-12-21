@@ -151,6 +151,14 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | WITHIN GROUP (ORDER BY ...) | native | unsupported | unsupported | native | native |
 | window functions (OVER) | native | native | native | native | native |
 | GROUPS window frame | native | unsupported | native | unsupported | unsupported |
+| named WINDOW clause | native | native | native | native | unsupported |
+| window frame EXCLUDE | native | unsupported | native | unsupported | unsupported |
+| IGNORE/RESPECT NULLS (window functions) | unsupported | unsupported | unsupported | native | native |
+| RANGE frame with INTERVAL bounds | native | native | unsupported | native | native |
+| ARRAY_AGG | native | unsupported | unsupported | unsupported | unsupported |
+| JSON aggregation (JSON_AGG / JSON_ARRAYAGG) | native | native | native | native | unsupported |
+| BOOL_AND / BOOL_OR | native | unsupported | unsupported | unsupported | unsupported |
+| GROUPING() | native | native | unsupported | native | native |
 | IDENTITY / AUTO_INCREMENT columns | native | native | emulated | native | unsupported |
 | CREATE TABLE IF NOT EXISTS | native | native | native | unsupported | unsupported |
 | boolean literals | native | native | native | emulated | emulated |
@@ -288,8 +296,8 @@ Next:
   portability checks, schema + row copy between databases using generated row
   structs.
 - Remaining extras: `QUALIFY`, richer `ALTER TABLE` (modify type/default,
-  constraints, rename table), named `WINDOW`/frame `EXCLUDE`/null treatment,
-  more `Type`s (SmallInt, Char, Time, Interval, arrays), views/sequences.
+  constraints, rename table), more `Type`s (Time, Bit, Interval, arrays),
+  views/sequences.
 - Testing layers: real-engine integration suite in CI (SQLite/PostgreSQL/MySQL/
   Oracle containers), fuzz/property tests for placeholder/arg invariants.
 

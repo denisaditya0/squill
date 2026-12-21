@@ -445,6 +445,75 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native: contains("FETCH FIRST 2 ROWS WITH TIES"),
 		},
 		{
+			feature: squill.FeatureNamedWindow,
+			build: func(f *squill.DB) query {
+				w := squill.Window("w", squill.PartitionBy(usersActive))
+				return f.Select(squill.RowNumber().OverNamed("w")).From(users).Window(w)
+			},
+			native: contains("WINDOW "),
+		},
+		{
+			feature: squill.FeatureWindowFrameExclude,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.Sum(ordersTotal).Over(
+					squill.OrderBy(ordersID),
+					squill.RowsBetween(squill.UnboundedPreceding(), squill.CurrentRow()),
+					squill.ExcludeCurrentRow(),
+				)).From(orders)
+			},
+			native: contains("EXCLUDE CURRENT ROW"),
+		},
+		{
+			feature: squill.FeatureIgnoreNulls,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.FirstValue(usersName).
+					IgnoreNulls().
+					Over(squill.OrderBy(usersID))).From(users)
+			},
+			native: contains("IGNORE NULLS"),
+		},
+		{
+			feature: squill.FeatureWindowRangeInterval,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.Sum(ordersTotal).Over(
+					squill.OrderBy(ordersID),
+					squill.RangeBetween(squill.PrecedingInterval(1, squill.IntervalDay), squill.CurrentRow()),
+				)).From(orders)
+			},
+			native: contains("INTERVAL"),
+		},
+		{
+			feature: squill.FeatureArrayAgg,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.ArrayAgg(usersID)).From(users)
+			},
+			native: contains("ARRAY_AGG("),
+		},
+		{
+			feature: squill.FeatureJSONAgg,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.JSONAgg(usersID)).From(users)
+			},
+			native: func(sql string) bool {
+				return strings.Contains(strings.ToUpper(sql), "JSON_") && strings.Contains(sql, "(")
+			},
+		},
+		{
+			feature: squill.FeatureBoolAgg,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.BoolAnd(usersActive)).From(users)
+			},
+			native: contains("BOOL_AND("),
+		},
+		{
+			feature: squill.FeatureGrouping,
+			build: func(f *squill.DB) query {
+				return f.Select(usersActive, squill.Grouping(usersActive)).
+					From(users).GroupBy(usersActive).Rollup(usersActive)
+			},
+			native: contains("GROUPING("),
+		},
+		{
 			feature: squill.FeatureRollup,
 			build: func(f *squill.DB) query {
 				return f.Select(usersActive, squill.CountStar()).From(users).GroupBy(usersActive).Rollup(usersID)
