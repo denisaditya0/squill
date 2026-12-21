@@ -337,7 +337,8 @@ db.CreateTable("users").
 
 Files: `value.go` (`Value[T]`, predicates, arithmetic, `Val`, `RawValue`),
 `funcs.go` (`Func`, `Keyword`, `Cast`, scalar wrappers, aggregates + modifiers),
-`window.go` (window spec, frames, window functions), `case.go` (`Case[T]`),
+`window.go` (window spec, frames, window functions), `join.go` (join kinds and
+builders), `case.go` (`Case[T]`),
 plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 `catalog/constructs.json` tracks implemented vs planned entries.
 

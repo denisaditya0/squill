@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/denisaditya0/squill"
+	"github.com/denisaditya0/squill/mysql"
 	"github.com/denisaditya0/squill/oracle"
 	"github.com/denisaditya0/squill/pg"
 )
@@ -62,6 +63,46 @@ func ExampleSelectBuilder_Clone() {
 	// Output:
 	// SELECT "users"."id" FROM "users" WHERE "users"."id" > $1 LIMIT 10
 	// SELECT "users"."id" FROM "users" WHERE "users"."id" <= $1 ORDER BY "users"."id" DESC
+}
+
+func ExampleSelectBuilder_InnerJoin() {
+	users := squill.T("users")
+	orders := squill.T("orders")
+	id := squill.NewField[int64](users, "id")
+	userID := squill.NewField[int64](orders, "user_id")
+
+	sql, _, err := pg.Default.
+		Select(id, squill.CountStar()).
+		From(users).
+		InnerJoin(orders, userID.EqField(id)).
+		GroupBy(id).
+		ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(sql)
+	// Output:
+	// SELECT "users"."id", COUNT(*) FROM "users" INNER JOIN "orders" ON "orders"."user_id" = "users"."id" GROUP BY "users"."id"
+}
+
+func ExampleSelectBuilder_InnerJoinUsing() {
+	users := squill.T("users")
+	orders := squill.T("orders")
+	id := squill.NewField[int64](users, "id")
+
+	using, _, err := pg.Default.Select(id).From(users).InnerJoinUsing(orders, "user_id").ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	natural, _, err := mysql.Default.Select(id).From(users).NaturalLeftJoin(orders).ToSQL()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(using)
+	fmt.Println(natural)
+	// Output:
+	// SELECT "users"."id" FROM "users" INNER JOIN "orders" USING ("user_id")
+	// SELECT `users`.`id` FROM `users` NATURAL LEFT JOIN `orders`
 }
 
 func ExampleSelectBuilder_Window() {

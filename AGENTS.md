@@ -54,7 +54,8 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `context.go` | `ctx`, `render`, `writePaginated` |
 | `expr.go` | `Table`, `Col`, `Field[T]`, predicates, `Raw`, `And/Or/Not`, `OrderTerm` |
 | `predicates_extra.go` | quantified `ANY`/`ALL`/`SOME`, row-value comparisons |
-| `select.go` | `DB`, `SelectBuilder`, joins |
+| `select.go` | `DB`, `SelectBuilder` (projection/grouping/order/pagination/locking) |
+| `join.go` | join kinds, `joinClause`, `InnerJoin`/`LeftJoin`/`RightJoin`/`FullJoin`/`CrossJoin` (+ `*JoinUsing`, `Natural*Join`), join writer |
 | `dml.go` | `InsertBuilder`, `UpdateBuilder`, `DeleteBuilder`, `writeReturning` |
 | `cte.go` | `CTE`, `writeWith` |
 | `union.go` | `UnionBuilder`, `ValuesBuilder` |

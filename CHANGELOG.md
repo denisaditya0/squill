@@ -9,8 +9,26 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.8` candidate (pending approval) - DDL completion, CTE grep/cycle extras and
-`SELECT ... INTO`.
+`0.2.9` (final `0.2.x` slice) - in progress: joins moved into `join.go` with
+call-order/interchange tests and godoc examples; the full examples expansion
+follows.
+
+### Changed
+
+- **`join.go`**: join types, `joinClause`, all `InnerJoin/LeftJoin/RightJoin/
+  FullJoin/CrossJoin` (+ `*JoinUsing`, `Natural*Join`) builders and the join
+  writer moved out of `select.go` with no API change, so the SELECT writer and
+  the join algebra each have one home.
+- New `join_test.go`: `TestJoinCallOrderIndependence` (joins requested after
+  `Where`/`OrderBy`/`Limit`/`ForUpdate` still render between `FROM` and `WHERE`,
+  including a late `.From(...)`) and `TestJoinVariants` (ON/USING/NATURAL/CROSS,
+  mixed forms, empty-USING error); `ExampleSelectBuilder_InnerJoin` and
+  `ExampleSelectBuilder_InnerJoinUsing` publish to the examples page.
+
+## [0.2.8] - 2026-12-22
+
+DDL completion, CTE `SEARCH`/`CYCLE` extras and `SELECT ... INTO` (candidate
+prepared; tag on approval).
 
 ### Added
 
@@ -633,8 +651,12 @@ missing benchmarks.
   `Interval` types, partial-index upsert predicate. `0.2.7`: DDL depth (ALTER
   actions, views, sequences, CTAS/temporary/generated columns, expression/
   `DESC`/`INCLUDE` indexes, `INSERT IGNORE`/`REPLACE`) and full catalog
-  coverage. Each `0.2.x` candidate is handed off for explicit approval before
-  it is released.
+  coverage. `0.2.8`: named constraints, `AddColumn` options/IF NOT EXISTS,
+  `DROP COLUMN IF EXISTS`, `DROP TABLE CASCADE`, MySQL constraint kinds,
+  `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`,
+  schemas, CTE `SEARCH`/`CYCLE`, `SELECT INTO`. `0.2.9`: joins moved to
+  `join.go`, join/interchange tests, examples expansion (final slice). Each
+  `0.2.x` candidate is handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so
