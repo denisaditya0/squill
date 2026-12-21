@@ -25,16 +25,19 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Coverage report
+      - name: Test with coverage
+        run: go test ./... -count=1 -coverprofile=coverage.out
+      - name: Build site
         run: |
-          go test ./... -count=1 -coverprofile=coverage.out
-          go tool cover -func=coverage.out > docs/coverage.txt
-          go tool cover -html=coverage.out -o docs/coverage.html
+          mkdir -p _site
+          go tool cover -func=coverage.out > _site/coverage.txt
+          go tool cover -html=coverage.out -o _site/coverage.html
+          go run ./cmd/site -out _site -coverage coverage.out
       - uses: actions/configure-pages@v5
         with:
           enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

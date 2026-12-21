@@ -14,16 +14,22 @@ build?" in two layers:
    universe that generic `Func[T]` must cover, plus progress on curated typed
    wrappers (tracked as constructs such as `fn.catalog.scalar`).
 
-The dashboard `docs/catalog.html` is generated from both:
+The dashboard and landing page are generated automatically by `cmd/site` in the
+GitHub Pages workflow on every push to `main` (`index.html`, `catalog.html`,
+`coverage.html`, `coverage.txt` into `_site/` — nothing generated is committed):
 
 ```powershell
-go run ./cmd/catalog          # validate + write docs/catalog.html + summary
-go run ./cmd/catalog -check   # CI: fail if docs/catalog.html is stale
+go run ./cmd/catalog          # validate + print progress summary (CI step)
+go test ./... -cover
+# optional local Pages preview:
+go test ./... -count=1 -coverprofile=coverage.out
+go run ./cmd/site -out _site -coverage coverage.out
 ```
 
 After implementing a construct: change its `status` to `implemented` in
-`catalog/constructs.json`, run `go run ./cmd/catalog`, commit the JSON + the
-regenerated `docs/catalog.html`.
+`catalog/constructs.json` and commit it. Committing a harvested
+`catalog/functions/<dialect>.json` snapshot works the same way — the Pages
+workflow picks both up on push; there is no generated HTML to update by hand.
 
 ## Snapshot format
 
@@ -80,7 +86,7 @@ and date in each file.
 }
 ```
 
-Rules enforced by `go run ./cmd/catalog`:
+Rules enforced by `go run ./cmd/catalog` (and `cmd/site` when building Pages):
 
 - unique `id`; non-empty `area`, `kind`, `node`
 - `status` is `implemented` or `planned`

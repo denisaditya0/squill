@@ -1,0 +1,207 @@
+package catalog
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const sampleCatalog = `{
+  "version": 1,
+  "dialects": [
+    {"id": "postgresql", "name": "postgresql"},
+    {"id": "mysql", "name": "mysql"}
+  ],
+  "constructs": [
+    {"id": "a.one", "area": "select", "kind": "clause", "node": "One", "status": "implemented", "dialects": "all"},
+    {"id": "a.two", "area": "insert", "kind": "clause", "node": "Two", "status": "planned", "dialects": ["postgresql"]},
+    {"id": "a.three", "area": "exec", "kind": "exec", "node": "Three", "status": "implemented", "dialects": "all"}
+  ]
+}`
+
+func TestLoadAndReport(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+	writeTestFile(t, filepath.Join(root, "catalog", "functions", "postgresql.json"),
+		`{"dialect":"postgresql","source":"pg_proc","harvested_at":"2026-12-21","server_version":"17.0","functions":[{"name":"abs"},{"name":"now"}]}`)
+
+	c, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	fns, err := LoadFunctions(root, c)
+	if err != nil {
+		t.Fatalf("LoadFunctions: %v", err)
+	}
+	r := BuildReport(c, fns)
+
+	if r.Total != 3 || r.Implemented != 2 || r.Planned != 1 {
+		t.Errorf("counts = total %d implemented %d planned %d, want 3/2/1", r.Total, r.Implemented, r.Planned)
+	}
+	if got := len(r.Dialects); got != 2 {
+		t.Fatalf("dialect rows = %d, want 2", got)
+	}
+	if d := r.Dialects[0]; d.ID != "postgresql" || d.Total != 3 || d.Implemented != 2 || d.Planned != 1 {
+		t.Errorf("postgresql = %+v", d)
+	}
+	if d := r.Dialects[1]; d.ID != "mysql" || d.Total != 2 || d.Implemented != 2 || d.Planned != 0 {
+		t.Errorf("mysql = %+v", d)
+	}
+	if len(r.PlannedItems) != 1 || r.PlannedItems[0].ID != "a.two" || r.PlannedItems[0].Dialects != "postgresql" {
+		t.Errorf("planned items = %+v", r.PlannedItems)
+	}
+	if len(r.Functions) != 2 {
+		t.Fatalf("function rows = %d, want 2", len(r.Functions))
+	}
+	if f := r.Functions[0]; !f.Harvested || f.Count != 2 || f.Source != "pg_proc" {
+		t.Errorf("postgresql functions = %+v", f)
+	}
+	if f := r.Functions[1]; f.Harvested {
+		t.Errorf("mysql functions should not be harvested: %+v", f)
+	}
+	// Area order: select, insert, ..., exec (exec after insert in areaOrder).
+	if len(r.Areas) != 3 || r.Areas[0].Area != "select" || r.Areas[1].Area != "insert" || r.Areas[2].Area != "exec" {
+		t.Errorf("areas = %+v", r.Areas)
+	}
+}
+
+func TestLoadCatalogValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{
+			name: "duplicate id",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[
+				{"id":"x","area":"select","kind":"clause","node":"X","status":"planned","dialects":"all"},
+				{"id":"x","area":"select","kind":"clause","node":"X2","status":"planned","dialects":"all"}]}`,
+			wantErr: `duplicate construct id "x"`,
+		},
+		{
+			name: "unknown dialect",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[
+				{"id":"x","area":"select","kind":"clause","node":"X","status":"planned","dialects":["nope"]}]}`,
+			wantErr: `unknown dialect "nope"`,
+		},
+		{
+			name: "invalid status",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[
+				{"id":"x","area":"select","kind":"clause","node":"X","status":"done","dialects":"all"}]}`,
+			wantErr: `invalid status "done"`,
+		},
+		{
+			name: "missing dialects",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[
+				{"id":"x","area":"select","kind":"clause","node":"X","status":"planned"}]}`,
+			wantErr: "missing dialects",
+		},
+		{
+			name: "bad dialect string",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[
+				{"id":"x","area":"select","kind":"clause","node":"X","status":"planned","dialects":"some"}]}`,
+			wantErr: `dialects string must be "all"`,
+		},
+		{
+			name: "unknown field",
+			content: `{"version":1,"dialects":[{"id":"pg","name":"pg"}],"constructs":[
+				{"id":"x","area":"select","kind":"clause","node":"X","status":"planned","dialects":"all","extra":1}]}`,
+			wantErr: "unknown field",
+		},
+		{
+			name:    "unsupported version",
+			content: `{"version":2,"dialects":[],"constructs":[]}`,
+			wantErr: "unsupported version 2",
+		},
+		{
+			name:    "no dialects",
+			content: `{"version":1,"dialects":[],"constructs":[]}`,
+			wantErr: "no dialects declared",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), tc.content)
+			_, err := Load(root)
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("error = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoadFunctionsValidation(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+	c, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeTestFile(t, filepath.Join(root, "catalog", "functions", "bad.json"), `{"dialect":"oracle","functions":[]}`)
+	if _, err := LoadFunctions(root, c); err == nil || !strings.Contains(err.Error(), "unknown dialect") {
+		t.Fatalf("error = %v, want unknown dialect", err)
+	}
+
+	writeTestFile(t, filepath.Join(root, "catalog", "functions", "bad.json"), `{not json`)
+	if _, err := LoadFunctions(root, c); err == nil || !strings.Contains(err.Error(), "invalid character") {
+		t.Fatalf("error = %v, want invalid json error", err)
+	}
+
+	// Duplicate snapshots for the same dialect are rejected.
+	writeTestFile(t, filepath.Join(root, "catalog", "functions", "a.json"), `{"dialect":"postgresql","functions":[]}`)
+	writeTestFile(t, filepath.Join(root, "catalog", "functions", "b.json"), `{"dialect":"postgresql","functions":[]}`)
+	if _, err := LoadFunctions(root, c); err == nil || !strings.Contains(err.Error(), "duplicate function snapshot") {
+		t.Fatalf("error = %v, want duplicate snapshot error", err)
+	}
+}
+
+// TestRepoCatalog checks the real catalog parses, validates and produces a
+// consistent report.
+func TestRepoCatalog(t *testing.T) {
+	root := filepath.Join("..", "..")
+	c, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load(repo): %v", err)
+	}
+	fns, err := LoadFunctions(root, c)
+	if err != nil {
+		t.Fatalf("LoadFunctions(repo): %v", err)
+	}
+	r := BuildReport(c, fns)
+	if r.Total != len(c.Constructs) {
+		t.Errorf("report total = %d, want %d", r.Total, len(c.Constructs))
+	}
+	if r.Implemented+r.Planned != r.Total {
+		t.Errorf("implemented %d + planned %d != total %d", r.Implemented, r.Planned, r.Total)
+	}
+	if r.Implemented == 0 || r.Planned == 0 {
+		t.Errorf("expected both implemented and planned constructs, got %d/%d", r.Implemented, r.Planned)
+	}
+	for _, d := range r.Dialects {
+		if d.Total == 0 {
+			t.Errorf("dialect %q has no applicable constructs", d.ID)
+		}
+		if d.Implemented+d.Planned != d.Total {
+			t.Errorf("dialect %q counts inconsistent: %d+%d != %d", d.ID, d.Implemented, d.Planned, d.Total)
+		}
+	}
+	if len(r.Functions) != len(c.Dialects) {
+		t.Errorf("functions rows = %d, want one per dialect (%d)", len(r.Functions), len(c.Dialects))
+	}
+}

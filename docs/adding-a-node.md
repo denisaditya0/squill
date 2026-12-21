@@ -133,7 +133,8 @@ CASE result be compared (`Case(...).When(...).Else(...).Eq(x)`) via
 
 - `docs/reference.md` — add under Statements / Clauses / Expressions with status.
 - `README.md` — "What's inside" or Roadmap if notable.
-- `docs/index.html` — pills/roadmap if user-facing.
+- Pages pills/backlog/matrix are generated automatically on push from
+  `catalog/constructs.json` + `features.go` (no HTML edits).
 - If a feature flag changed: regenerate README matrix
   (`SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`).
 

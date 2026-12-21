@@ -40,6 +40,8 @@
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
   .card h3 { margin: 0 0 6px; font-size: 15px; }
   .card p { margin: 0; font-size: 14px; }
+  .card .big { font-size: 26px; font-weight: 700; color: var(--fg); line-height: 1.2; }
+  .card .sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
   .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
   table { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 720px; background: var(--panel); }
   th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
@@ -47,11 +49,12 @@
   td { color: var(--muted); }
   tr:last-child td { border-bottom: 0; }
   td code { color: var(--fg); font-size: 12.5px; }
-  .yes { color: var(--accent); } .no { color: var(--warn); }
+  .yes { color: var(--accent); } .no { color: var(--warn); } .emul { color: var(--accent2); }
   .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; color: var(--muted); margin: 2px 4px 2px 0; }
-  footer { padding: 32px 0 56px; color: var(--muted); font-size: 14px; }
+  progress { accent-color: var(--accent); width: 110px; height: 12px; vertical-align: middle; }
   .roadmap li { margin-bottom: 8px; color: var(--muted); }
   .roadmap code { color: var(--fg); }
+  footer { padding: 32px 0 56px; color: var(--muted); font-size: 14px; }
 </style>
 </head>
 <body>
@@ -59,13 +62,13 @@
   <div class="wrap">
     <div class="brand"><span class="dot"></span> squill &nbsp;·&nbsp; Go SQL builder</div>
     <h1>Write SQL-shaped Go.<br><span>Bind the dialect.</span></h1>
-    <p class="tag">Dialect-first, AST-based SQL query builder for Go. Not an ORM — typed fields when you want them, plain strings when you don't, and one render pass that gets every dialect right.</p>
+    <p class="tag">Dialect-first, AST-based SQL query builder for Go. Not an ORM — typed values when you want them, plain strings when you don't, and one render pass that gets every dialect right.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/denisaditya0/squill">GitHub</a>
-      <a class="btn" href="#dialects">Dialect differences</a>
+      <a class="btn" href="#dialects">Dialect matrix</a>
       <a class="btn" href="catalog.html">Catalog &amp; progress</a>
       <a class="btn" href="#coverage">Coverage</a>
-      <a class="btn" href="#roadmap">Roadmap</a>
+      <a class="btn" href="#roadmap">Backlog</a>
     </div>
   </div>
 </header>
@@ -95,7 +98,7 @@ sql, args, err := q.ToSQL()
 <span class="tok-c">// SELECT "users"."id", "users"."name" FROM "users"
 // WHERE "users"."email" ILIKE $1 ORDER BY "users"."id" DESC NULLS LAST
 // LIMIT 10 OFFSET 20        args: ["%bob%"]</span></pre>
-    <p>The same query through <code>mysql.Default</code>, <code>sqlite.Default</code>, <code>oracle.Default</code> or <code>oracle.V11</code> renders that database's quoting, placeholders and pagination. Output is a plain <code>(sql, args)</code> pair for <code>database/sql</code> or any driver — no executor required.</p>
+    <p>The same query through <code>mysql.Default</code>, <code>sqlite.Default</code>, <code>oracle.Default</code> or <code>oracle.V11</code> renders that database's quoting, placeholders and pagination. Output is a plain <code>(sql, args)</code> pair for <code>database/sql</code> or any driver — no executor required. Typed values (<code>Field[T]</code> = <code>Value[T]</code>), functions, aggregates and <code>CASE</code> all compose in the same tree.</p>
   </div>
 </section>
 
@@ -105,7 +108,7 @@ sql, args, err := q.ToSQL()
     <div class="grid">
       <div class="card"><h3>Dialect-first, not flavor-last</h3><p>You choose the database when you create the factory. There is no <code>BuildWithFlavor</code> step to forget — and subqueries inherit correctly.</p></div>
       <div class="card"><h3>A real AST</h3><p>Queries compose as nodes, not strings. Placeholder numbering flows through subqueries, CTEs and unions in one render pass.</p></div>
-      <div class="card"><h3>Typed where it pays</h3><p><code>NewField[T]</code> gives <code>Eq/Ne/Gt/In/ILike/EqField/IsNull/InQuery</code> checked against <code>T</code>, plus <code>RETURNING</code> and join predicates.</p></div>
+      <div class="card"><h3>Typed where it pays</h3><p><code>Field[T]</code>/<code>Value[T]</code> give <code>Eq/Gt/In/ILike/Between</code> checked against <code>T</code>; functions, aggregates and <code>CASE</code> share the same predicates.</p></div>
       <div class="card"><h3>Emulate or fail loud</h3><p><code>ILIKE</code> → <code>LOWER() LIKE LOWER()</code>, NULLS ordering → sort key, Oracle 11g → ROWNUM. Anything not safe to emulate returns <code>*UnsupportedError</code>.</p></div>
       <div class="card"><h3>Zero-codegen start</h3><p>Plain strings work out of the box. Add generated typed schema later — the builder API is the same.</p></div>
       <div class="card"><h3>Nil-safe dynamic filters</h3><p><code>And/Or</code> drop <code>nil</code> conditions. If nothing remains, the <code>WHERE</code> disappears instead of turning into <code>WHERE 1=1</code>.</p></div>
@@ -115,25 +118,23 @@ sql, args, err := q.ToSQL()
 
 <section id="dialects">
   <div class="wrap">
-    <h2>Dialect differences handled</h2>
+    <h2>Dialect support matrix</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Concern</th><th>PostgreSQL</th><th>MySQL</th><th>SQLite</th><th>Oracle 12c+</th><th>Oracle 11g</th></tr></thead>
+        <thead><tr><th>Feature</th>{{range .DialectNames}}<th>{{.}}</th>{{end}}</tr></thead>
         <tbody>
-          <tr><td>Placeholders</td><td><code>$1</code></td><td><code>?</code></td><td><code>?</code></td><td><code>:1</code></td><td><code>:1</code></td></tr>
-          <tr><td>Quoting</td><td><code>"x"</code></td><td><code>`x`</code></td><td><code>"x"</code></td><td><code>"x"</code></td><td><code>"x"</code></td></tr>
-          <tr><td>ILIKE</td><td class="yes">native</td><td>LOWER() LIKE LOWER()</td><td>LOWER() LIKE LOWER()</td><td>LOWER() LIKE LOWER()</td><td>LOWER() LIKE LOWER()</td></tr>
-          <tr><td>NULLS FIRST/LAST</td><td class="yes">native</td><td>leading IS NULL sort key</td><td class="yes">native</td><td class="yes">native</td><td class="yes">native</td></tr>
-          <tr><td>LIMIT / OFFSET</td><td><code>LIMIT n OFFSET m</code></td><td><code>LIMIT n OFFSET m</code>; offset-only uses max-u64 limit</td><td><code>LIMIT n OFFSET m</code>; offset-only uses <code>LIMIT -1</code></td><td><code>OFFSET m ROWS FETCH NEXT n ROWS ONLY</code></td><td>nested <code>ROWNUM</code> emulation</td></tr>
-          <tr><td>RETURNING</td><td class="yes">native</td><td class="no">UnsupportedError</td><td class="yes">native (3.35+)</td><td class="no">UnsupportedError</td><td class="no">UnsupportedError</td></tr>
-          <tr><td>Table alias AS</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">omitted</td><td class="no">omitted</td></tr>
-          <tr><td>Recursive CTE</td><td><code>WITH RECURSIVE</code></td><td><code>WITH RECURSIVE</code></td><td><code>WITH RECURSIVE</code></td><td><code>WITH</code> only</td><td><code>WITH</code> only</td></tr>
-          <tr><td>RIGHT / FULL JOIN</td><td class="yes">native</td><td>RIGHT only; FULL → error</td><td class="yes">native (3.39+)</td><td class="yes">native</td><td class="yes">native</td></tr>
+        {{range .Matrix}}
+          <tr><td>{{.Feature}}</td>{{range .Cells}}<td class="{{.Class}}">{{.Label}}</td>{{end}}</tr>
+        {{end}}
         </tbody>
       </table>
     </div>
-    <p style="margin-top:14px">Pagination numbers are inlined as <code>uint64</code> literals (injection-safe), which also avoids Oracle 12.1 bind quirks in <code>row_limiting_clause</code>.</p>
-    <p>The matrix above is generated from one source of truth: <code>featureSupport</code> in <code>features.go</code>, also readable via <code>squill.SupportMatrix()</code> / <code>squill.SupportMatrixMarkdown()</code>. Tests enforce that every dialect declares every feature and that node behaviour (<code>native</code> / <code>emulated</code> / <code>unsupported</code>) matches the matrix — and that the README table stays in sync.</p>
+    <p style="margin-top:14px">Generated from <code>featureSupport</code> in <code>features.go</code> (also available as <code>squill.SupportMatrix()</code>). <strong>native</strong> = emitted as-is, <strong>emulated</strong> = deterministic rewrite, <strong>unsupported</strong> = <code>*UnsupportedError</code>; tests verify every cell's behaviour matches its declared level.</p>
+    <ul class="roadmap">
+      <li>Placeholders: PostgreSQL <code>$1</code>, MySQL/SQLite <code>?</code>, Oracle <code>:1</code>; quoting is dialect-aware (<code>"x"</code> vs backticks).</li>
+      <li>Emulations: ILIKE → <code>LOWER() [NOT] LIKE LOWER()</code>; MySQL NULLS FIRST/LAST → leading <code>IS NULL</code> sort key; Oracle omits <code>AS</code> for table aliases and the <code>RECURSIVE</code> keyword; Oracle 11g pagination wraps with nested <code>ROWNUM</code>.</li>
+      <li>Pagination numbers are inlined <code>uint64</code> literals (injection-safe), which also avoids Oracle 12.1 bind quirks in <code>row_limiting_clause</code>.</li>
+    </ul>
   </div>
 </section>
 
@@ -167,35 +168,62 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
 <section>
   <div class="wrap">
     <h2>What's inside today</h2>
+    <p>Generated from <code>catalog/constructs.json</code>: <strong>{{.Report.Implemented}} / {{.Report.Total}}</strong> tracked constructs implemented ({{printf "%.1f" .Report.Percent}}%), {{.Report.Planned}} planned. Per-area counts (implemented / total):</p>
     <div>
-      <span class="pill">SELECT</span><span class="pill">INSERT</span><span class="pill">UPDATE</span><span class="pill">DELETE</span>
-      <span class="pill">JOINs</span><span class="pill">UNION / UNION ALL</span><span class="pill">WITH / WITH RECURSIVE</span>
-      <span class="pill">subqueries</span><span class="pill">EXISTS</span><span class="pill">IN (subquery)</span><span class="pill">typed fields</span>
-      <span class="pill">Raw escape hatch with ??</span><span class="pill">GROUP BY / HAVING</span><span class="pill">DISTINCT</span>
-      <span class="pill">RETURNING</span><span class="pill">aliases</span><span class="pill">nil-skipping conditions</span>
-      <span class="pill">Value[T] predicates</span><span class="pill">Func / Keyword</span><span class="pill">Cast</span><span class="pill">CASE</span>
-      <span class="pill">arithmetic</span><span class="pill">BETWEEN / NOT LIKE</span><span class="pill">Count / Sum / Avg / Min / Max</span><span class="pill">Coalesce / Round / Substr</span>
-      <span class="pill">RawSQL command</span><span class="pill">exec.WithTx</span><span class="pill">savepoints</span><span class="pill">support matrix</span>
+      {{range .Report.Areas}}{{if .Implemented}}<span class="pill">{{.Area}} {{.Implemented}}/{{.Total}}</span>{{end}}{{end}}
     </div>
+    <p style="font-size:13px;margin-top:12px">Full construct-by-construct list: <a href="catalog.html">catalog &amp; progress</a>.</p>
+  </div>
+</section>
+
+<section id="surface">
+  <div class="wrap">
+    <h2>Surface progress</h2>
+    <div class="grid">
+      <div class="card"><h3>Constructs</h3><div class="big">{{.Report.Implemented}} / {{.Report.Total}}</div><div class="sub">{{printf "%.1f" .Report.Percent}}% implemented</div></div>
+      <div class="card"><h3>Planned</h3><div class="big">{{.Report.Planned}}</div><div class="sub">constructs in the backlog</div></div>
+      <div class="card"><h3>Function snapshots</h3><div class="big">{{.HarvestedCount}} / {{.Report.DialectCount}}</div><div class="sub">dialects with harvested inventories</div></div>
+    </div>
+    <div class="table-wrap" style="margin-top:16px">
+      <table>
+        <thead><tr><th>Area</th><th>Implemented</th><th>Total</th><th>Planned</th><th>Progress</th></tr></thead>
+        <tbody>
+        {{range .Report.Areas}}
+          <tr>
+            <td>{{.Area}}</td>
+            <td>{{.Implemented}}</td>
+            <td>{{.Total}}</td>
+            <td>{{.Planned}}</td>
+            <td><progress value="{{.Implemented}}" max="{{.Total}}"></progress> {{printf "%.1f" .Percent}}%</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:14px">Each construct is counted once overall; the <a href="catalog.html">catalog page</a> also shows per-dialect applicability, harvested function inventories and the full planned backlog.</p>
   </div>
 </section>
 
 <section id="coverage">
   <div class="wrap">
     <h2>Coverage &amp; test map</h2>
-    <p>jOOQ's surface is huge — every expression, enum and dialect quirk. squill tracks its own surface explicitly in <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md</a> (✅ available today / 🧭 planned) rather than pretending to enumerate everything. The <a href="coverage.html">live coverage report</a> is regenerated on every push to <code>main</code> by running the test suite with <code>go test ./... -coverprofile=coverage.out</code>.</p>
+    <p>The <a href="coverage.html">live coverage report</a> and <a href="coverage.txt">function table</a> are regenerated on every push to <code>main</code> by the Pages workflow running <code>go test ./... -coverprofile=coverage.out</code>.</p>
+    {{if .Coverage}}
     <div class="grid">
-      <div class="card"><h3>squill core · 81.7%</h3><p>Statement coverage of the builder, AST and dialect code (snapshot 2026-12-21).</p></div>
-      <div class="card"><h3>squill/exec · 85.7%</h3><p>Transactions, rollback-on-panic, savepoints, raw statements — tested via an in-test fake driver.</p></div>
-      <div class="card"><h3>5 × 7 feature matrix</h3><p>Every dialect × every feature is checked against its declared level: native, emulated, or <code>*UnsupportedError</code>.</p></div>
-      <div class="card"><h3>5 pagination styles</h3><p>Limit-only, offset-only and both across PostgreSQL, MySQL, SQLite, Oracle 12c+ and Oracle 11g ROWNUM.</p></div>
+      {{range .Coverage.Cards}}
+      <div class="card"><h3>{{.Name}}</h3><div class="big">{{printf "%.1f" .Percent}}%</div><div class="sub">{{.Covered}} / {{.Total}} statements</div></div>
+      {{end}}
+      <div class="card"><h3>{{.FeatureCount}} × {{.DialectCount}} feature matrix</h3><p>Every dialect × feature cell is checked against its declared level: native, emulated, or <code>UnsupportedError</code>.</p></div>
     </div>
+    {{else}}
+    <p>Coverage profile not provided for this build. Run <code>go test ./... -coverprofile=coverage.out</code> and rebuild the site to populate coverage cards.</p>
+    {{end}}
     <p style="margin-top:14px">This is <strong>statement coverage of implemented code</strong>, not "all possible queries". Confidence comes from layers on top: cross-dialect golden SQL per node, matrix completeness + behavior tests, README sync test, exec driver-log tests. Planned next layers: golden query corpus per statement × dialect, opt-in integration tests against real engines, and fuzz/property tests for placeholder/arg invariants.</p>
     <div class="table-wrap" style="margin-top:16px">
       <table>
         <thead><tr><th>Test layer</th><th>What it proves</th><th>Where</th></tr></thead>
         <tbody>
-          <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code></td></tr>
+          <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code>, <code>funcs_test.go</code>, <code>case_test.go</code>, <code>value_test.go</code></td></tr>
           <tr><td>Matrix completeness</td><td>Every dialect declares every feature in <code>features.go</code></td><td><code>features_internal_test.go</code></td></tr>
           <tr><td>Matrix behavior</td><td>Rendered SQL matches <code>native</code> / <code>emulated</code> / <code>unsupported</code></td><td><code>features_test.go</code></td></tr>
           <tr><td>Pagination matrix</td><td>Limit / offset / both across 5 dialect behaviors</td><td><code>TestPaginationPerDialect</code></td></tr>
@@ -204,26 +232,24 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
         </tbody>
       </table>
     </div>
-    <p style="margin-top:14px">Construct-level completeness is tracked separately on the <a href="catalog.html">catalog &amp; progress page</a>: every statement, clause, predicate, function group and window concept we intend to support is listed in <code>catalog/constructs.json</code> with <code>implemented</code>/<code>planned</code> status and applicable dialects, plus harvested per-dialect function inventories. That's the number to watch when filling the jOOQ-sized surface; this page's coverage is about tests for what exists.</p>
-    <p style="margin-top:14px">Full generated report: <a href="coverage.html">coverage.html</a> · function table: <a href="coverage.txt">coverage.txt</a> · snapshot notes and known thin spots: <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md §10</a>.</p>
   </div>
 </section>
 
 <section id="roadmap">
   <div class="wrap">
-    <h2>Roadmap</h2>
+    <h2>Backlog</h2>
+    <p>{{.Report.Planned}} planned constructs remain in <code>catalog/constructs.json</code>. Counts by area:</p>
     <ul class="roadmap">
-      <li><code>cmd/squill-gen</code> — jOOQ-style schema codegen from a DSN (<code>-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go</code>); offline DDL mode later.</li>
-      <li>Generated row structs and scan plans.</li>
-      <li><code>Fetch[T]</code> / struct scanning helpers and batch execution in <code>squill/exec</code>.</li>
-      <li>More nodes: window functions, upsert (<code>ON CONFLICT</code> / <code>ON DUPLICATE KEY</code> / <code>MERGE</code>), <code>LATERAL</code>, parenthesised set-operation branches.</li>
+      {{range .Report.Areas}}{{if .Planned}}<li><code>{{.Area}}</code> — {{.Planned}} planned</li>{{end}}{{end}}
     </ul>
+    <p>Per-item backlog (node names + applicable dialects) is on the <a href="catalog.html">catalog &amp; progress page</a>. Codegen (<code>cmd/squill-gen</code>), typed <code>Fetch[T]</code>/scan helpers and batch execution remain future work.</p>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    MIT licensed · <a href="https://github.com/denisaditya0/squill">github.com/denisaditya0/squill</a>
+    Pages auto-generated on every push to <code>main</code> by <code>cmd/site</code> from <code>features.go</code>, <code>catalog/</code> and <code>coverage.out</code> — do not edit HTML by hand.
+    <br>MIT licensed · <a href="https://github.com/denisaditya0/squill">github.com/denisaditya0/squill</a>
   </div>
 </footer>
 </body>

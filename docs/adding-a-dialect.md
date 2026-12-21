@@ -118,7 +118,10 @@ emulated features must still render successfully.
 ### 5. Regenerate docs
 
 - `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
-- `docs/index.html` dialect table: add a column (syntax details)
+- `docs/index.html` / `docs/catalog.html` are no longer committed — the Pages
+  workflow runs `cmd/site` on every push to `main` and deploys `_site/`
+  (`index.html`, `catalog.html`, `coverage.html`, `coverage.txt`), built from
+  `features.go`, `catalog/` and `coverage.out`.
 - `docs/reference.md`: mention dialect-specific notes (if any)
 
 ## Checklist

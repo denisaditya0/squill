@@ -12,7 +12,6 @@
 # local env
 .env
 
-# generated coverage artifacts (CI writes these into docs/ before deploy)
+# generated site / coverage artifacts (CI builds these before deploy)
 coverage.out
-docs/coverage.html
-docs/coverage.txt
+_site/

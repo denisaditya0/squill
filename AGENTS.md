@@ -9,9 +9,10 @@ Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/),
 [`catalog/SOURCES.md`](catalog/SOURCES.md) (construct/function inventory + harvest queries).
 
-Live coverage report: <https://denisaditya0.github.io/squill/coverage.html>
-(regenerated on every push to `main`; `go tool cover -func` text in
-`docs/coverage.txt`).
+The GitHub Pages site (landing page, catalog/progress dashboard, coverage
+reports) is **generated on every push to `main`** by `cmd/site` in the Pages
+workflow (`go test ... -coverprofile=coverage.out` -> `go run ./cmd/site -out
+_site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 
 ## Ground rules (do not break)
 
@@ -61,8 +62,9 @@ Live coverage report: <https://denisaditya0.github.io/squill/coverage.html>
 | `pg/ mysql/ sqlite/ oracle/` | dialect-bound shortcuts (`Default`, `V11` for Oracle) |
 | `catalog/constructs.json` | inventory of constructs + `implemented`/`planned` status per dialect | 
 | `catalog/functions/*.json` | harvested function snapshots per dialect (see `catalog/SOURCES.md`) |
-| `cmd/catalog/` | validates the catalog and generates `docs/catalog.html` |
-| `docs/catalog.html` | generated progress dashboard (never edit by hand) |
+| `internal/catalog/` | shared loader/validator/progress report for `catalog/constructs.json` + function snapshots |
+| `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
+| `cmd/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `.nojekyll`) from `features.go`, catalog data and `coverage.out` |
 
 ## Playbooks
 
@@ -77,19 +79,21 @@ Live coverage report: <https://denisaditya0.github.io/squill/coverage.html>
    expectations; behavior is checked for every dialect.
 5. Regenerate README matrix: `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
    (PowerShell: `$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS`)
-6. Update `docs/reference.md` and, if behavior changed, `docs/index.html`.
+6. Update `docs/reference.md`; the Pages dialect matrix is generated from
+   `features.go` automatically (no HTML edits).
 
 ### Add or complete a construct (progress tracking)
 1. Flip its `"status"` to `"implemented"` in `catalog/constructs.json` only
    after the node + tests exist.
-2. Regenerate the dashboard: `go run ./cmd/catalog` (prints progress and
-   rewrites `docs/catalog.html`).
-3. Harvest function inventories when a DB is available — queries/commands are
-   in `catalog/SOURCES.md`; snapshots go to `catalog/functions/<dialect>.json`,
-   then re-run `go run ./cmd/catalog`.
-4. Commit `catalog/constructs.json`, any `catalog/functions/*.json` snapshot
-   and the regenerated `docs/catalog.html`.
-5. CI runs `go run ./cmd/catalog -check`; a stale dashboard fails the build.
+2. Commit `catalog/constructs.json` (and any harvested
+   `catalog/functions/*.json` snapshot — see `catalog/SOURCES.md`). That is all:
+   the Pages workflow rebuilds the landing page + catalog dashboard automatically
+   on every push to `main`.
+3. CI runs `go run ./cmd/catalog`, which validates the catalog and prints the
+   progress summary. No generated HTML is committed or hand-edited.
+4. Optional local preview: `go test ./... -count=1 -coverprofile=coverage.out`
+   then `go run ./cmd/site -out _site -coverage coverage.out`, open
+   `_site/index.html`.
 
 ### Add a dialect
 Follow [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md). Short version:
@@ -107,7 +111,7 @@ tests across dialects, update `docs/reference.md`.
 - `gofmt -l .` prints nothing
 - `go vet ./...`
 - `go test ./... -count=1`
-- `go run ./cmd/catalog -check` (and regenerated `docs/catalog.html` committed if constructs changed)
+- `go run ./cmd/catalog` (catalog validates; Pages output is built automatically in CI)
 - README matrix sync test passes (regenerated if needed)
 - `docs/reference.md` updated for public API changes
 - No new dependency in core (or `exec`)
@@ -125,7 +129,9 @@ tests across dialects, update `docs/reference.md`.
 ```powershell
 gofmt -l . ; go vet ./... ; go test ./... -count=1
 go test ./... -cover
-go run ./cmd/catalog            # regenerate docs/catalog.html + print progress
-go run ./cmd/catalog -check     # CI staleness check
+go run ./cmd/catalog            # validate catalog + print progress summary
+# local Pages preview (needs a coverage profile):
+go test ./... -count=1 -coverprofile=coverage.out
+go run ./cmd/site -out _site -coverage coverage.out
 $env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS
 ```
