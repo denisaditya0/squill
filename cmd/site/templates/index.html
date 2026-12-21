@@ -223,7 +223,7 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
       <table>
         <thead><tr><th>Test layer</th><th>What it proves</th><th>Where</th></tr></thead>
         <tbody>
-          <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code>, <code>funcs_test.go</code>, <code>case_test.go</code>, <code>value_test.go</code></td></tr>
+          <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code>, <code>funcs_test.go</code>, <code>case_test.go</code>, <code>value_test.go</code>, <code>types_test.go</code>, <code>create_test.go</code>, <code>agg_window_test.go</code></td></tr>
           <tr><td>Matrix completeness</td><td>Every dialect declares every feature in <code>features.go</code></td><td><code>features_internal_test.go</code></td></tr>
           <tr><td>Matrix behavior</td><td>Rendered SQL matches <code>native</code> / <code>emulated</code> / <code>unsupported</code></td><td><code>features_test.go</code></td></tr>
           <tr><td>Pagination matrix</td><td>Limit / offset / both across 5 dialect behaviors</td><td><code>TestPaginationPerDialect</code></td></tr>

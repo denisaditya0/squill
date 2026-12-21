@@ -41,6 +41,10 @@ type Dialect interface {
 	// Limit and offset are always inlined as numeric literals (they are uint64,
 	// so this is injection-safe) which also avoids Oracle 12.1 bind quirks.
 	CompilePagination(stmt string, limit, offset *uint64) (string, error)
+	// RenderType renders a logical column Type as SQL for this dialect.
+	RenderType(t Type) (string, error)
+	// IdentityStyle reports how this dialect renders Identity columns.
+	IdentityStyle() IdentityStyle
 }
 
 type paginateFunc func(stmt string, limit, offset *uint64) (string, error)
@@ -51,7 +55,10 @@ type dialect struct {
 	quote       func(string) string
 	placeholder func(int) string
 	paginate    paginateFunc
+	identity    IdentityStyle
 }
+
+func (d *dialect) IdentityStyle() IdentityStyle { return d.identity }
 
 func (d *dialect) Name() string              { return d.name }
 func (d *dialect) Quote(ident string) string { return d.quote(ident) }
@@ -145,6 +152,7 @@ var (
 		quote:       quoteDouble,
 		placeholder: dollarPlaceholder,
 		paginate:    pagPostgres,
+		identity:    IdentityGenerated,
 	}
 
 	MySQL Dialect = &dialect{
@@ -153,6 +161,7 @@ var (
 		quote:       quoteBacktick,
 		placeholder: questionPlaceholder,
 		paginate:    pagMySQL,
+		identity:    IdentityAutoIncrement,
 	}
 
 	SQLite Dialect = &dialect{
@@ -161,6 +170,7 @@ var (
 		quote:       quoteDouble,
 		placeholder: questionPlaceholder,
 		paginate:    pagSQLite,
+		identity:    IdentitySQLite,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -170,6 +180,7 @@ var (
 		quote:       quoteDouble,
 		placeholder: colonPlaceholder,
 		paginate:    pagOracle12,
+		identity:    IdentityGenerated,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -179,6 +190,7 @@ var (
 		quote:       quoteDouble,
 		placeholder: colonPlaceholder,
 		paginate:    pagOracle11,
+		identity:    IdentityNone,
 	}
 
 	// Oracle is an alias for Oracle12.

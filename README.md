@@ -89,6 +89,9 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | WITHIN GROUP (ORDER BY ...) | native | unsupported | unsupported | native | native |
 | window functions (OVER) | native | native | native | native | native |
 | GROUPS window frame | native | unsupported | native | unsupported | unsupported |
+| IDENTITY / AUTO_INCREMENT columns | native | native | emulated | native | unsupported |
+| CREATE TABLE IF NOT EXISTS | native | native | native | unsupported | unsupported |
+| boolean literals | native | native | native | emulated | emulated |
 <!-- support-matrix:end -->
 
 Notes:

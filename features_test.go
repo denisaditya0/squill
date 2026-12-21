@@ -170,6 +170,32 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native:   contains("GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"),
 			emulated: func(string) bool { return true },
 		},
+		{
+			feature: squill.FeatureIdentity,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("t").Column("id", squill.BigInt).PrimaryKey().Identity()
+			},
+			native: func(sql string) bool {
+				return strings.Contains(sql, "IDENTITY") || strings.Contains(sql, "AUTO_INCREMENT")
+			},
+			emulated: contains("AUTOINCREMENT"),
+		},
+		{
+			feature: squill.FeatureCreateIfNotExists,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("t").IfNotExists().Column("id", squill.BigInt)
+			},
+			native:   contains("IF NOT EXISTS"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureBoolLiteral,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("t").Column("active", squill.Bool).Default(true)
+			},
+			native:   contains("DEFAULT TRUE"),
+			emulated: contains("DEFAULT 1"),
+		},
 	}
 
 	for _, tc := range cases {

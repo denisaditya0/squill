@@ -19,6 +19,10 @@ const (
 	FeatureWithinGroup       Feature = "WITHIN GROUP (ORDER BY ...)"
 	FeatureWindow            Feature = "window functions (OVER)"
 	FeatureWindowFrameGroups Feature = "GROUPS window frame"
+
+	FeatureIdentity          Feature = "IDENTITY / AUTO_INCREMENT columns"
+	FeatureCreateIfNotExists Feature = "CREATE TABLE IF NOT EXISTS"
+	FeatureBoolLiteral       Feature = "boolean literals"
 )
 
 // AllFeatures lists every Feature in stable order for docs and matrices.
@@ -35,6 +39,9 @@ var AllFeatures = []Feature{
 	FeatureWithinGroup,
 	FeatureWindow,
 	FeatureWindowFrameGroups,
+	FeatureIdentity,
+	FeatureCreateIfNotExists,
+	FeatureBoolLiteral,
 }
 
 // SupportLevel says how a dialect handles a Feature.
@@ -91,6 +98,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWithinGroup:       SupportNative,
 		FeatureWindow:            SupportNative,
 		FeatureWindowFrameGroups: SupportNative,
+		FeatureIdentity:          SupportNative,
+		FeatureCreateIfNotExists: SupportNative,
+		FeatureBoolLiteral:       SupportNative,
 	},
 	idMySQL: {
 		FeatureILike:             SupportEmulated,
@@ -105,6 +115,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWithinGroup:       SupportNone,
 		FeatureWindow:            SupportNative,
 		FeatureWindowFrameGroups: SupportNone,
+		FeatureIdentity:          SupportNative,
+		FeatureCreateIfNotExists: SupportNative,
+		FeatureBoolLiteral:       SupportNative,
 	},
 	idSQLite: {
 		FeatureILike:             SupportEmulated,
@@ -119,6 +132,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWithinGroup:       SupportNone,
 		FeatureWindow:            SupportNative,
 		FeatureWindowFrameGroups: SupportNative,
+		FeatureIdentity:          SupportEmulated,
+		FeatureCreateIfNotExists: SupportNative,
+		FeatureBoolLiteral:       SupportNative,
 	},
 	idOracle12: {
 		FeatureILike:             SupportEmulated,
@@ -133,6 +149,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWithinGroup:       SupportNative,
 		FeatureWindow:            SupportNative,
 		FeatureWindowFrameGroups: SupportNone,
+		FeatureIdentity:          SupportNative,
+		FeatureCreateIfNotExists: SupportNone,
+		FeatureBoolLiteral:       SupportEmulated,
 	},
 	idOracle11: {
 		FeatureILike:             SupportEmulated,
@@ -147,6 +166,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWithinGroup:       SupportNative,
 		FeatureWindow:            SupportNative,
 		FeatureWindowFrameGroups: SupportNone,
+		FeatureIdentity:          SupportNone,
+		FeatureCreateIfNotExists: SupportNone,
+		FeatureBoolLiteral:       SupportEmulated,
 	},
 }
 

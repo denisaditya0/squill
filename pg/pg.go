@@ -18,3 +18,6 @@ func WithRecursive(name string, q any) *squill.CTE         { return Default.With
 func RawSQL(query string, args ...any) squill.Statement {
 	return Default.RawSQL(query, args...)
 }
+func CreateTable(table string) *squill.CreateTableBuilder {
+	return Default.CreateTable(table)
+}

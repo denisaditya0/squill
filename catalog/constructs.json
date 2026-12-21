@@ -157,9 +157,13 @@
     { "id": "raw.statement", "area": "raw", "kind": "raw", "node": "DB.RawSQL / pg.RawSQL", "status": "implemented", "dialects": "all" },
     { "id": "raw.placeholder_escape", "area": "raw", "kind": "raw", "node": "?? literal question mark", "status": "implemented", "dialects": "all" },
 
-    { "id": "ddl.create_table", "area": "ddl", "kind": "ddl", "node": "CreateTable", "status": "planned", "dialects": "all" },
-    { "id": "ddl.column_constraints", "area": "ddl", "kind": "ddl", "node": "NotNull / PrimaryKey / Unique / Default", "status": "planned", "dialects": "all" },
-    { "id": "ddl.identity_columns", "area": "ddl", "kind": "ddl", "node": "Identity / AutoIncrement abstraction", "status": "planned", "dialects": "all" },
+    { "id": "types.logical", "area": "types", "kind": "type", "node": "Bool / Int32 / BigInt / Float64 / Decimal / Text / VarChar / Bytes / Date / Timestamp / TimestampTZ / UUID / JSON", "status": "implemented", "dialects": "all" },
+    { "id": "types.native_escape", "area": "types", "kind": "type", "node": "NativeType(sql)", "status": "implemented", "dialects": "all" },
+    { "id": "types.cast", "area": "types", "kind": "expression", "node": "CastType[T](x, Type)", "status": "implemented", "dialects": "all" },
+
+    { "id": "ddl.create_table", "area": "ddl", "kind": "ddl", "node": "CreateTable", "status": "implemented", "dialects": "all" },
+    { "id": "ddl.column_constraints", "area": "ddl", "kind": "ddl", "node": "NotNull / PrimaryKey / Unique / Default", "status": "implemented", "dialects": "all" },
+    { "id": "ddl.identity_columns", "area": "ddl", "kind": "ddl", "node": "Identity / AutoIncrement abstraction", "status": "implemented", "dialects": ["postgresql", "mysql", "sqlite", "oracle12"] },
     { "id": "ddl.create_index", "area": "ddl", "kind": "ddl", "node": "CreateIndex", "status": "planned", "dialects": "all" },
     { "id": "ddl.alter_table", "area": "ddl", "kind": "ddl", "node": "AlterTable", "status": "planned", "dialects": "all" },
     { "id": "ddl.drop_table", "area": "ddl", "kind": "ddl", "node": "DropTable", "status": "planned", "dialects": "all" },

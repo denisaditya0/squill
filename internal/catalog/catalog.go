@@ -24,7 +24,7 @@ const (
 // alphabetically after these.
 var areaOrder = []string{
 	"select", "insert", "update", "delete", "set-ops", "cte", "predicates",
-	"expressions", "functions", "aggregates", "window", "raw", "ddl", "exec",
+	"expressions", "functions", "aggregates", "window", "raw", "types", "ddl", "exec",
 }
 
 type Dialect struct {
