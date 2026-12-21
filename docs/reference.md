@@ -222,7 +222,7 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 | New doc/template | `AGENTS.md` links if appropriate |
 | Security-relevant API | `docs/security.md` + tests (quoting, placeholder mismatch, whitelist guidance) |
 | Coverage/test layers | `docs/reference.md` §10; Pages coverage cards are generated from `coverage.out` on every deploy |
-| Pages layout/content | `cmd/site/templates/*.html` + `cmd/site` data builders (never commit generated `_site` HTML) |
+| Pages layout/content | `internal/site/templates/*.html` + `internal/site` data builders (`cmd/site` is only a thin CLI wrapper; never commit generated `_site` HTML) |
 
 ## 9. Security
 

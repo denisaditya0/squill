@@ -55,7 +55,7 @@ sql, args, err := pg.Select("id", "name").From("users").
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
 - Landing page: <https://denisaditya0.github.io/squill/> · catalog & progress: <https://denisaditya0.github.io/squill/catalog.html> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
 - [`catalog/SOURCES.md`](catalog/SOURCES.md) — construct inventory + harvest queries (PostgreSQL `pg_proc`, SQLite `PRAGMA function_list`, Oracle `V$SQLFN_METADATA`, MySQL help topics)
-- **Pages are auto-generated** by `cmd/site` in the Pages workflow (`index.html`, `catalog.html`, `coverage.html`/`coverage.txt` built into `_site/` from `features.go`, `catalog/` and `coverage.out`). No generated HTML is committed; edit `cmd/site/templates/` only for layout changes.
+- **Pages are auto-generated** by `cmd/site` in the Pages workflow (`index.html`, `catalog.html`, `coverage.html`/`coverage.txt` built into `_site/` from `features.go`, `catalog/` and `coverage.out`). No generated HTML is committed; edit `internal/site/templates/` only for layout changes.
 
 ## Layout
 

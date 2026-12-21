@@ -1,4 +1,4 @@
-package main
+package site
 
 import (
 	"bytes"
@@ -108,7 +108,7 @@ func TestRunBuildsSiteFromSources(t *testing.T) {
 	root := testRoot(t, true)
 	out := filepath.Join(t.TempDir(), "site")
 	var log bytes.Buffer
-	if err := run(root, out, "coverage.out", &log); err != nil {
+	if err := Run(root, out, "coverage.out", &log); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
@@ -151,7 +151,7 @@ func TestRunWithoutCoverage(t *testing.T) {
 	root := testRoot(t, false)
 	out := filepath.Join(t.TempDir(), "site")
 	var log bytes.Buffer
-	if err := run(root, out, "coverage.out", &log); err != nil {
+	if err := Run(root, out, "coverage.out", &log); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	index := readFile(t, filepath.Join(out, "index.html"))
@@ -166,7 +166,7 @@ func TestRunWithoutCoverage(t *testing.T) {
 func TestRunMalformedCoverage(t *testing.T) {
 	root := testRoot(t, false)
 	writeTestFile(t, filepath.Join(root, "coverage.out"), "mode: set\nbroken\n")
-	if err := run(root, filepath.Join(t.TempDir(), "site"), "coverage.out", &bytes.Buffer{}); err == nil {
+	if err := Run(root, filepath.Join(t.TempDir(), "site"), "coverage.out", &bytes.Buffer{}); err == nil {
 		t.Fatal("expected error for malformed coverage profile")
 	}
 }
@@ -174,8 +174,8 @@ func TestRunMalformedCoverage(t *testing.T) {
 func TestRunRepo(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "site")
 	var log bytes.Buffer
-	if err := run(filepath.Join("..", ".."), out, "", &log); err != nil {
-		t.Fatalf("run(repo): %v", err)
+	if err := Run(filepath.Join("..", ".."), out, "", &log); err != nil {
+		t.Fatalf("Run(repo): %v", err)
 	}
 	index := readFile(t, filepath.Join(out, "index.html"))
 	for _, want := range []string{"Dialect support matrix", "Surface progress", "What's inside today", "Backlog", "Coverage profile not provided"} {
