@@ -60,6 +60,28 @@ and date in each file.
 | Oracle | `catalog/harvest/oracle.sql` | `V$SQLFN_METADATA` | `sqlplus -s user/pass@db @catalog/harvest/oracle.sql > catalog/functions/oracle12.json` |
 | MySQL | `catalog/harvest/mysql.sql` | `mysql.help_topic` heuristic (cross-check official docs index) | `mysql -N -B -e "source catalog/harvest/mysql.sql" > catalog/functions/mysql.json` |
 
+### Docker recipe (how the committed snapshots were harvested)
+
+Disposable containers work fine (for example from WSL Alpine with Docker):
+
+```sh
+# PostgreSQL (snapshot: 16.16, 3287 functions/aggregates/windows from pg_proc)
+docker run -d --name squill-pg -e POSTGRES_USER=root -e POSTGRES_PASSWORD=root -e POSTGRES_DB=postgres postgres:16
+docker exec -i squill-pg psql -U root -d postgres -At < catalog/harvest/postgres.sql > catalog/functions/postgresql.json
+
+# MySQL (snapshot: 8.4.13, 456 help topics under the Functions category tree)
+docker run -d --name squill-mysql -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DATABASE=test mysql:8.4
+# wait until mysqladmin ping succeeds, then:
+docker exec -i squill-mysql mysql -uroot -N -B < catalog/harvest/mysql.sql > catalog/functions/mysql.json
+
+# SQLite (snapshot: 3.54.1, 188 functions from PRAGMA function_list) — e.g. via modernc.org/sqlite
+```
+
+Oracle remains to be harvested from a live Oracle instance (for example a
+`gvenzl/oracle-free` container; the image is large): run
+`catalog/harvest/oracle.sql` and redirect the output to
+`catalog/functions/oracle12.json` (or `oracle11.json` when harvested from 11g).
+
 ### Authoritative reference for constructs (not harvested — curated)
 
 - **PostgreSQL**: docs "SQL Commands" + "Functions and Operators"; grammar

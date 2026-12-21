@@ -1,26 +1,33 @@
--- Best-effort MySQL built-in function listing via the server help tables.
+-- Harvest MySQL built-in functions via the server help tables.
 --
 -- MySQL does not expose built-in functions in information_schema, so this uses
--- the curated help topics (mysql.help_topic) as a heuristic: topics whose name
--- is an uppercase identifier (ABS, CONCAT, JSON_EXTRACT, ...). Load help tables
--- first if `mysql.help_topic` is empty (mysql_upgrade / fill_help_tables.sql).
+-- the curated help topics under the "Functions" category tree (including its
+-- child categories: numeric/string/date/aggregate/window/spatial/... functions).
+-- Help tables must be populated (they are in the official mysql:8.4 image;
+-- otherwise load fill_help_tables.sql).
 --
--- Usage:
+-- Usage (from repo root):
 --   mysql -N -B -e "source catalog/harvest/mysql.sql" > catalog/functions/mysql.json
 --
 -- For a definitive list compare with the official "Functions and Operators"
 -- reference index for your server version.
+WITH RECURSIVE fn_cats (id) AS (
+  SELECT help_category_id FROM mysql.help_category WHERE name = 'Functions'
+  UNION ALL
+  SELECT c.help_category_id FROM mysql.help_category c JOIN fn_cats f ON c.parent_category_id = f.id
+)
 SELECT JSON_OBJECT(
   'dialect', 'mysql',
-  'source', 'mysql.help_topic (function-like topics)',
+  'source', 'mysql.help_topic (Functions category tree)',
   'harvested_at', DATE_FORMAT(CURDATE(), '%Y-%m-%d'),
   'server_version', VERSION(),
-  'functions', JSON_ARRAYAGG(JSON_OBJECT('name', name, 'url', url))
-)
-FROM (
-  SELECT name, url
-  FROM mysql.help_topic
-  WHERE name = UPPER(name)
-    AND name REGEXP '^[A-Z][A-Z0-9_]*$'
-  ORDER BY name
-) AS t;
+  'functions', COALESCE((
+    SELECT JSON_ARRAYAGG(JSON_OBJECT('name', name, 'url', url))
+    FROM (
+      SELECT name, url
+      FROM mysql.help_topic
+      WHERE help_category_id IN (SELECT id FROM fn_cats)
+      ORDER BY name
+    ) AS t
+  ), JSON_ARRAY())
+);
