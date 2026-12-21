@@ -81,12 +81,16 @@ docker run -d --name squill-oracle -e ORACLE_PASSWORD=oracle -p 1521:1521 gvenzl
 # wait until `docker exec squill-oracle healthcheck.sh` succeeds, then:
 docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle_dump.tsv
 # convert the BANNER + FN TSV rows to catalog/functions/oracle12.json (see oracle.sql header)
+# Oracle 11g XE (snapshot: Oracle Database 11g XE 11.2.0.2.0, 921 rows from V$SQLFN_METADATA)
+docker run -d --name squill-oracle11 -e ORACLE_PASSWORD=oracle gvenzl/oracle-xe:11-slim
+# wait for `docker exec squill-oracle11 healthcheck.sh`, then:
+docker exec -i squill-oracle11 sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle11_dump.tsv
+# convert the BANNER + FN TSV rows to catalog/functions/oracle11.json (dialect "oracle11")
 ```
 
-`oracle12.json` was harvested from Oracle Free (23ai/26ai line, a superset of
-12c+ functions — the file records the exact `server_version`). `oracle11`
-remains "not harvested" until run against an actual 11g instance, whose
-function set differs.
+Committed snapshots: `oracle12.json` from Oracle Free (26ai Free 23.26.4.0.0,
+1462 rows) and `oracle11.json` from Oracle 11g XE (11.2.0.2.0, 921 rows). Both
+use the same `V$SQLFN_METADATA` query and record their exact `server_version`.
 
 ### Authoritative reference for constructs (not harvested — curated)
 
