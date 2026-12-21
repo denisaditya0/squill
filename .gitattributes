@@ -1,4 +1,8 @@
-# Generated site HTML is never committed. The only tracked .html files are Go
-# templates under internal/site/templates; exclude them from GitHub language
-# statistics so the repository stays 100% Go.
+# Keep GitHub language statistics at 100% Go:
+# - generated site HTML is never committed; Go templates use .tmpl and are
+#   embedded by internal/site;
+# - catalog/harvest/*.sql are SQL query scripts for catalog snapshots, not
+#   application code.
 *.html linguist-vendored
+*.tmpl linguist-vendored
+*.sql linguist-vendored

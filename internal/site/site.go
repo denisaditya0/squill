@@ -34,12 +34,14 @@ import (
 	"github.com/denisaditya0/squill/internal/catalog"
 )
 
-//go:embed templates/index.html templates/catalog.html
+//go:embed templates/index.tmpl templates/catalog.tmpl
 var templateFS embed.FS
 
+// Templates keep a .tmpl extension so the repository tracks no .html files
+// (only the generated Pages output is HTML; see .gitattributes/.gitignore).
 var (
-	indexTmpl   = template.Must(template.ParseFS(templateFS, "templates/index.html"))
-	catalogTmpl = template.Must(template.ParseFS(templateFS, "templates/catalog.html"))
+	indexTmpl   = template.Must(template.ParseFS(templateFS, "templates/index.tmpl"))
+	catalogTmpl = template.Must(template.ParseFS(templateFS, "templates/catalog.tmpl"))
 )
 
 // ---------- coverage profile parsing ----------
@@ -281,11 +283,11 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 		HarvestedCount: harvested,
 	}
 
-	indexHTML, err := render(indexTmpl, "index.html", data)
+	indexHTML, err := render(indexTmpl, "index.tmpl", data)
 	if err != nil {
 		return fmt.Errorf("render index.html: %w", err)
 	}
-	catalogHTML, err := render(catalogTmpl, "catalog.html", rep)
+	catalogHTML, err := render(catalogTmpl, "catalog.tmpl", rep)
 	if err != nil {
 		return fmt.Errorf("render catalog.html: %w", err)
 	}

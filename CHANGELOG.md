@@ -7,6 +7,21 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [Unreleased]
+
+`0.2.3` candidate (pending approval) - keep GitHub language stats 100% Go.
+
+### Changed
+
+- Site templates renamed `internal/site/templates/{index,catalog}.html` →
+  `.tmpl` and `internal/site/site.go` embed paths updated: the repository now
+  tracks **zero `.html` files** (generated pages are still `index.html` /
+  `catalog.html` in `_site/`, ignored and never committed).
+- `.gitattributes` marks `*.html`, `*.tmpl` and `*.sql` as
+  `linguist-vendored`: generated/template HTML and the `catalog/harvest/*.sql`
+  snapshot scripts (previously detected as PL/SQL) no longer count toward GitHub
+  language statistics.
+
 ## [0.2.2] - 2026-12-21
 
 Dialect expression DSL, helpers and documentation examples.
