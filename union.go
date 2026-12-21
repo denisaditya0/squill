@@ -12,12 +12,13 @@ type unionPart struct {
 // UnionBuilder builds a UNION / UNION ALL of complete queries, with optional
 // WITH prefix, ORDER BY and LIMIT/OFFSET applied to the combined result.
 type UnionBuilder struct {
-	db      *DB
-	with    []*CTE
-	parts   []unionPart
-	orderBy []Expr
-	limit   *uint64
-	offset  *uint64
+	db            *DB
+	with          []*CTE
+	parts         []unionPart
+	orderBy       []Expr
+	limit         *uint64
+	offset        *uint64
+	parenthesized bool
 }
 
 func newUnion(db *DB, first any, rest []any, op string) *UnionBuilder {
@@ -107,6 +108,14 @@ func (u *UnionBuilder) Offset(n uint64) *UnionBuilder {
 	return u
 }
 
+// Parenthesized wraps every branch in parentheses: (q1) UNION (q2).
+// Native on PostgreSQL, MySQL and Oracle; SQLite returns *UnsupportedError
+// (FeatureParenthesizedSetOps).
+func (u *UnionBuilder) Parenthesized() *UnionBuilder {
+	u.parenthesized = true
+	return u
+}
+
 // ToSQL renders the query for the factory's dialect.
 func (u *UnionBuilder) ToSQL() (string, []any, error) {
 	return render(u.db.d, u)
@@ -128,7 +137,17 @@ func (u *UnionBuilder) writeCore(c *ctx) {
 			c.fail(errNilUnionBranch)
 			return
 		}
-		p.q.writeSQL(c)
+		if u.parenthesized {
+			if !c.d.Supports(FeatureParenthesizedSetOps) {
+				c.unsupported(FeatureParenthesizedSetOps)
+				return
+			}
+			c.writeByte('(')
+			p.q.writeSQL(c)
+			c.writeByte(')')
+		} else {
+			p.q.writeSQL(c)
+		}
 	}
 	if len(u.orderBy) > 0 {
 		c.write(" ORDER BY ")
@@ -138,5 +157,61 @@ func (u *UnionBuilder) writeCore(c *ctx) {
 			}
 			o.writeSQL(c)
 		}
+	}
+}
+
+// ValuesBuilder builds a standalone VALUES row constructor query.
+type ValuesBuilder struct {
+	db   *DB
+	rows [][]Expr
+}
+
+// Values creates a VALUES statement from rows of values. Non-Expr values are
+// bound as parameters; Expr values render as expressions. PostgreSQL and SQLite
+// render VALUES (...), (...); MySQL is emulated as VALUES ROW(...), ROW(...);
+// Oracle returns *UnsupportedError (FeatureValuesStatement).
+func (db *DB) Values(rows ...[]any) *ValuesBuilder {
+	v := &ValuesBuilder{db: db, rows: make([][]Expr, len(rows))}
+	for i, row := range rows {
+		v.rows[i] = make([]Expr, len(row))
+		for j, x := range row {
+			v.rows[i][j] = toValueExpr(x)
+		}
+	}
+	return v
+}
+
+// ToSQL renders the statement for the factory's dialect.
+func (v *ValuesBuilder) ToSQL() (string, []any, error) {
+	return render(v.db.d, v)
+}
+
+func (v *ValuesBuilder) writeSQL(c *ctx) {
+	if len(v.rows) == 0 {
+		c.fail(errors.New("squill: VALUES requires at least one row"))
+		return
+	}
+	support := c.d.Support(FeatureValuesStatement)
+	if support == SupportNone {
+		c.unsupported(FeatureValuesStatement)
+		return
+	}
+	c.write("VALUES ")
+	for i, row := range v.rows {
+		if i > 0 {
+			c.write(", ")
+		}
+		if support == SupportEmulated {
+			c.write("ROW(")
+		} else {
+			c.writeByte('(')
+		}
+		for j, e := range row {
+			if j > 0 {
+				c.write(", ")
+			}
+			e.writeSQL(c)
+		}
+		c.writeByte(')')
 	}
 }

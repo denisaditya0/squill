@@ -315,6 +315,104 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native:   contains("FOR SHARE"),
 			emulated: func(string) bool { return true },
 		},
+		{
+			feature: squill.FeatureRollup,
+			build: func(f *squill.DB) query {
+				return f.Select(usersActive, squill.CountStar()).From(users).GroupBy(usersActive).Rollup(usersID)
+			},
+			native:   contains("ROLLUP ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureCube,
+			build: func(f *squill.DB) query {
+				return f.Select(usersActive).From(users).GroupBy(usersActive).Cube(usersID)
+			},
+			native:   contains("CUBE ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureGroupingSets,
+			build: func(f *squill.DB) query {
+				return f.Select(usersActive).From(users).GroupBy(usersActive).GroupingSets([]any{usersActive, usersID}, []any{usersActive}, []any{})
+			},
+			native:   contains("GROUPING SETS ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureLateral,
+			build: func(f *squill.DB) query {
+				sub := f.Select(ordersTotal).From(orders).Where(ordersUserID.EqField(usersID))
+				return f.Select(usersID).From(users).CrossJoin(squill.Lateral(sub, "x"))
+			},
+			native:   contains("LATERAL ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureUpdateJoin,
+			build: func(f *squill.DB) query {
+				return f.Update(users).Join(orders, ordersUserID.EqField(usersID)).Set("name", "x").Where(usersID.Eq(int64(1)))
+			},
+			native:   contains(" JOIN "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureParenthesizedSetOps,
+			build: func(f *squill.DB) query {
+				return f.Union(f.Select(usersID).From(users), f.Select(usersID).From(users)).Parenthesized()
+			},
+			native:   contains("(SELECT"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureValuesStatement,
+			build: func(f *squill.DB) query {
+				return f.Values([]any{int64(1), "a"}, []any{int64(2), "b"})
+			},
+			native:   contains("VALUES ("),
+			emulated: contains("VALUES ROW("),
+		},
+		{
+			feature: squill.FeatureQuantified,
+			build: func(f *squill.DB) query {
+				sub := f.Select(ordersTotal).From(orders)
+				return f.Select(usersID).From(users).Where(squill.Any(ordersTotal, ">", sub))
+			},
+			native:   contains(" ANY ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureAlterAddColumnKeyword,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("t").AddColumn("c", squill.Int32)
+			},
+			native:   contains("ADD COLUMN"),
+			emulated: contains("ADD ("),
+		},
+		{
+			feature: squill.FeatureAlterMultipleActions,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("t").AddColumn("c", squill.Int32).DropColumn("d")
+			},
+			native:   contains(", DROP COLUMN"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureRowValues,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Where(squill.Row(usersID, usersName).Eq(squill.RowVals(int64(1), "a")))
+			},
+			native:   contains(") = ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureAlterRenameCombined,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("t").AddColumn("c", squill.Int32).RenameColumn("a", "b")
+			},
+			native:   contains("RENAME COLUMN"),
+			emulated: func(string) bool { return true },
+		},
 	}
 
 	for _, tc := range cases {

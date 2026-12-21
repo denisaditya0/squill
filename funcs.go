@@ -354,3 +354,99 @@ func PercentileDisc[T any](fraction float64, orderBy Value[T]) *Agg[T] {
 	a.within = append(a.within, orderBy)
 	return a
 }
+
+// ---------- portable string aggregation ----------
+
+// StringAggStyle describes which string-aggregation syntax a dialect uses.
+type StringAggStyle int
+
+const (
+	StringAggNone StringAggStyle = iota
+	// StringAggPostgres: STRING_AGG(expr, sep [ORDER BY ...]).
+	StringAggPostgres
+	// StringAggMySQL: GROUP_CONCAT(expr [ORDER BY ...] SEPARATOR 'sep').
+	StringAggMySQL
+	// StringAggSQLite: GROUP_CONCAT(expr, sep [ORDER BY ...]).
+	StringAggSQLite
+	// StringAggOracle: LISTAGG(expr, 'sep') WITHIN GROUP (ORDER BY ...).
+	StringAggOracle
+)
+
+// StringAggBuilder is a portable string-aggregation aggregate. It embeds
+// Value[string], so predicates work on the result.
+type StringAggBuilder struct {
+	Value[string]
+	expr    Expr
+	sep     string
+	orderBy []Expr
+}
+
+// StringAgg builds a portable string aggregate:
+//
+//	StringAgg(UsersName, ",").OrderBy(UsersID)
+//
+// Rendered as STRING_AGG (PostgreSQL), GROUP_CONCAT(... SEPARATOR ',') (MySQL),
+// GROUP_CONCAT (SQLite), or LISTAGG(...) WITHIN GROUP (ORDER BY NULL) (Oracle,
+// ORDER BY NULL when no OrderBy is given). The separator is bound on PostgreSQL
+// and SQLite, and rendered as a SQL string literal on MySQL and Oracle (MySQL
+// requires a literal SEPARATOR). The separator must be a code-level constant.
+func StringAgg[S ~string](v Value[S], separator string) *StringAggBuilder {
+	s := &StringAggBuilder{expr: v, sep: separator}
+	s.Value = NewValue[string](s)
+	return s
+}
+
+// OrderBy adds ORDER BY terms inside the string aggregate.
+func (s *StringAggBuilder) OrderBy(terms ...any) *StringAggBuilder {
+	s.orderBy = appendExprs(s.orderBy, terms...)
+	return s
+}
+
+func (s *StringAggBuilder) writeSQL(c *ctx) {
+	switch c.d.StringAggStyle() {
+	case StringAggPostgres:
+		c.write("STRING_AGG(")
+		s.expr.writeSQL(c)
+		c.write(", ")
+		c.bind(s.sep)
+		if len(s.orderBy) > 0 {
+			c.write(" ORDER BY ")
+			writeExprList(c, s.orderBy)
+		}
+		c.writeByte(')')
+	case StringAggSQLite:
+		c.write("GROUP_CONCAT(")
+		s.expr.writeSQL(c)
+		c.write(", ")
+		c.bind(s.sep)
+		if len(s.orderBy) > 0 {
+			c.write(" ORDER BY ")
+			writeExprList(c, s.orderBy)
+		}
+		c.writeByte(')')
+	case StringAggMySQL:
+		c.write("GROUP_CONCAT(")
+		s.expr.writeSQL(c)
+		if len(s.orderBy) > 0 {
+			c.write(" ORDER BY ")
+			writeExprList(c, s.orderBy)
+		}
+		c.write(" SEPARATOR ")
+		writeSQLStringLiteral(c, s.sep)
+		c.writeByte(')')
+	case StringAggOracle:
+		c.write("LISTAGG(")
+		s.expr.writeSQL(c)
+		c.write(", ")
+		writeSQLStringLiteral(c, s.sep)
+		c.write(") WITHIN GROUP (ORDER BY ")
+		if len(s.orderBy) > 0 {
+			writeExprList(c, s.orderBy)
+		} else {
+			c.write("NULL")
+		}
+		c.writeByte(')')
+	default:
+		c.fail(errors.New("squill: StringAgg is not supported by this dialect"))
+	}
+}

@@ -108,6 +108,18 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | SELECT ... FOR SHARE | native | native | unsupported | unsupported | unsupported |
 | SKIP LOCKED | native | native | unsupported | native | native |
 | NOWAIT | native | native | unsupported | native | native |
+| GROUP BY ROLLUP | native | native | unsupported | native | native |
+| GROUP BY CUBE | native | unsupported | unsupported | native | native |
+| GROUP BY GROUPING SETS | native | unsupported | unsupported | native | native |
+| LATERAL derived table | native | native | unsupported | unsupported | unsupported |
+| UPDATE ... JOIN | unsupported | native | unsupported | unsupported | unsupported |
+| parenthesized set-op branches | native | native | unsupported | native | native |
+| VALUES statement | native | emulated | native | unsupported | unsupported |
+| ANY / ALL / SOME | native | native | unsupported | native | native |
+| ADD COLUMN keyword | native | native | native | emulated | emulated |
+| multiple ALTER TABLE actions | native | native | unsupported | unsupported | unsupported |
+| row value comparisons | native | native | native | unsupported | unsupported |
+| ALTER TABLE combined RENAME COLUMN | unsupported | native | unsupported | unsupported | unsupported |
 <!-- support-matrix:end -->
 
 Notes:
@@ -169,14 +181,20 @@ tiny in-test fake `database/sql/driver`, so there are no external dependencies.
 
 ## Roadmap
 
+Catalog constructs: **100% implemented** (156/156) across PostgreSQL, MySQL,
+SQLite and Oracle 12c+/11g — see the live catalog page.
+
+Next (after this release):
+
 - `cmd/squill-gen`: jOOQ-style schema codegen from a DSN
   (`-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go`), plus offline
-  DDL mode later; generated row structs and scan plans.
-- `Fetch[T]` / struct scanning helpers and batch execution in `squill/exec`.
-- Remaining SQL nodes: conditional upsert (`DO UPDATE ... WHERE`), `ON CONSTRAINT`
-  targets, `LATERAL`, grouping sets/rollup/cube, MySQL multi-table `UPDATE ... JOIN`,
-  parenthesized set-op branches, `VALUES` statement, `StringAgg`, `ALTER TABLE`.
-- Remaining predicates/expressions: `ANY/ALL`, row values.
-- Exec helpers: `Fetch[T]` / scan helpers, batch execution.
+  DDL mode; generated row structs and scan plans.
+- Migration tools (after codegen): cross-dialect `Render(dialect)` /
+  portability checks, schema + row copy between databases using generated row
+  structs.
+- Extras: conditional upsert (`DO UPDATE ... WHERE`), `ON CONSTRAINT` targets,
+  `QUALIFY`, richer `ALTER TABLE` (constraints, modify type).
+- Testing layers: real-engine integration suite in CI (SQLite/PostgreSQL/MySQL/
+  Oracle containers), fuzz/property tests for placeholder/arg invariants.
 
 Run `go test ./...` from this directory.

@@ -3,6 +3,7 @@ package squill
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ---------- INSERT ----------
@@ -264,6 +265,7 @@ type UpdateBuilder struct {
 	db        *DB
 	with      []*CTE
 	table     Expr
+	joins     []*joinClause
 	sets      []assignment
 	from      []Expr
 	where     []Expr
@@ -283,6 +285,19 @@ func (db *DB) Update(t any) *UpdateBuilder {
 // for expressions such as credits + 1.
 func (b *UpdateBuilder) Set(col string, val any) *UpdateBuilder {
 	b.sets = append(b.sets, assignment{col: col, val: toValueExpr(val)})
+	return b
+}
+
+// Join adds a multi-table UPDATE ... JOIN (MySQL only): UPDATE users JOIN
+// orders ON ... SET ... . PostgreSQL/SQLite use Update.From; other dialects
+// return *UnsupportedError (FeatureUpdateJoin). Set column names may be
+// table-qualified (e.g. Set("users.name", ...)) and are quoted per part.
+func (b *UpdateBuilder) Join(target any, on ...any) *UpdateBuilder {
+	e := toExpr(target)
+	if e == nil {
+		e = invalidExpr{target}
+	}
+	b.joins = append(b.joins, &joinClause{kind: joinInner, target: e, on: And(on...)})
 	return b
 }
 
@@ -331,6 +346,20 @@ func (b *UpdateBuilder) writeSQL(c *ctx) {
 	writeWith(c, b.with)
 	c.write("UPDATE ")
 	b.table.writeSQL(c)
+	if len(b.joins) > 0 {
+		if !c.d.Supports(FeatureUpdateJoin) {
+			c.unsupported(FeatureUpdateJoin)
+			return
+		}
+		for _, j := range b.joins {
+			c.write(" JOIN ")
+			j.target.writeSQL(c)
+			if j.on != nil {
+				c.write(" ON ")
+				j.on.writeSQL(c)
+			}
+		}
+	}
 	if len(b.sets) == 0 {
 		c.fail(errors.New("squill: UPDATE requires at least one Set"))
 		return
@@ -340,7 +369,7 @@ func (b *UpdateBuilder) writeSQL(c *ctx) {
 		if i > 0 {
 			c.write(", ")
 		}
-		c.ident(s.col)
+		writeColumnIdent(c, s.col)
 		c.write(" = ")
 		s.val.writeSQL(c)
 	}
@@ -458,4 +487,17 @@ func writeReturning(c *ctx, returning []Expr) {
 		e.writeSQL(c)
 	}
 	c.unqualified = false
+}
+
+// writeColumnIdent quotes a column identifier; a single dotted path
+// ("table"."col") is quoted per part so table-qualified columns work in
+// UPDATE ... JOIN statements.
+func writeColumnIdent(c *ctx, name string) {
+	if i := strings.IndexByte(name, '.'); i > 0 && i < len(name)-1 && !strings.Contains(name[i+1:], ".") {
+		c.ident(name[:i])
+		c.writeByte('.')
+		c.ident(name[i+1:])
+		return
+	}
+	c.ident(name)
 }

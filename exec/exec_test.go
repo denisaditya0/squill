@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,8 +28,11 @@ var (
 func init() { sql.Register("squill-fake", fakeDriver{}) }
 
 type recorder struct {
-	mu  sync.Mutex
-	log []string
+	mu     sync.Mutex
+	log    []string
+	cols   []string
+	rows   [][]driver.Value
+	failOn string
 }
 
 func (r *recorder) add(s string) {
@@ -41,6 +45,24 @@ func (r *recorder) snapshot() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.log...)
+}
+
+func (r *recorder) setRows(cols []string, rows [][]driver.Value) {
+	r.mu.Lock()
+	r.cols, r.rows = cols, rows
+	r.mu.Unlock()
+}
+
+func (r *recorder) setFailOn(s string) {
+	r.mu.Lock()
+	r.failOn = s
+	r.mu.Unlock()
+}
+
+func (r *recorder) results() (cols []string, rows [][]driver.Value, failOn string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cols, r.rows, r.failOn
 }
 
 type fakeDriver struct{}
@@ -73,11 +95,19 @@ func (s *fakeStmt) Close() error  { return nil }
 func (s *fakeStmt) NumInput() int { return -1 }
 func (s *fakeStmt) Exec(args []driver.Value) (driver.Result, error) {
 	s.rec.add("EXEC " + s.query + formatArgs(args))
+	_, _, failOn := s.rec.results()
+	if failOn != "" && strings.Contains(s.query, failOn) {
+		return nil, fmt.Errorf("fake exec failure for %q", s.query)
+	}
 	return driver.RowsAffected(1), nil
 }
 func (s *fakeStmt) Query(args []driver.Value) (driver.Rows, error) {
 	s.rec.add("QUERY " + s.query + formatArgs(args))
-	return fakeRows{}, nil
+	cols, rows, failOn := s.rec.results()
+	if failOn != "" && strings.Contains(s.query, failOn) {
+		return nil, fmt.Errorf("fake query failure for %q", s.query)
+	}
+	return &fakeRows{cols: cols, rows: rows}, nil
 }
 
 func formatArgs(args []driver.Value) string {
@@ -92,11 +122,31 @@ type fakeTx struct{ rec *recorder }
 func (t *fakeTx) Commit() error   { t.rec.add("COMMIT"); return nil }
 func (t *fakeTx) Rollback() error { t.rec.add("ROLLBACK"); return nil }
 
-type fakeRows struct{}
+type fakeRows struct {
+	cols []string
+	rows [][]driver.Value
+	pos  int
+}
 
-func (fakeRows) Columns() []string              { return []string{"n"} }
-func (fakeRows) Close() error                   { return nil }
-func (fakeRows) Next(dest []driver.Value) error { return io.EOF }
+func (r *fakeRows) Columns() []string {
+	if len(r.cols) == 0 {
+		return []string{"n"}
+	}
+	return r.cols
+}
+func (r *fakeRows) Close() error { return nil }
+func (r *fakeRows) Next(dest []driver.Value) error {
+	if r.pos >= len(r.rows) {
+		return io.EOF
+	}
+	row := r.rows[r.pos]
+	r.pos++
+	if len(row) != len(dest) {
+		return fmt.Errorf("fake rows: got %d values for %d columns", len(row), len(dest))
+	}
+	copy(dest, row)
+	return nil
+}
 
 func openFake(t *testing.T) (*sql.DB, *recorder) {
 	t.Helper()

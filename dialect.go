@@ -47,6 +47,8 @@ type Dialect interface {
 	IdentityStyle() IdentityStyle
 	// UpsertStyle reports which upsert syntax the dialect uses.
 	UpsertStyle() UpsertStyle
+	// StringAggStyle reports which string-aggregation syntax the dialect uses.
+	StringAggStyle() StringAggStyle
 }
 
 type paginateFunc func(stmt string, limit, offset *uint64) (string, error)
@@ -59,10 +61,12 @@ type dialect struct {
 	paginate    paginateFunc
 	identity    IdentityStyle
 	upsertStyle UpsertStyle
+	stringAgg   StringAggStyle
 }
 
-func (d *dialect) IdentityStyle() IdentityStyle { return d.identity }
-func (d *dialect) UpsertStyle() UpsertStyle     { return d.upsertStyle }
+func (d *dialect) IdentityStyle() IdentityStyle   { return d.identity }
+func (d *dialect) UpsertStyle() UpsertStyle       { return d.upsertStyle }
+func (d *dialect) StringAggStyle() StringAggStyle { return d.stringAgg }
 
 func (d *dialect) Name() string              { return d.name }
 func (d *dialect) Quote(ident string) string { return d.quote(ident) }
@@ -158,6 +162,7 @@ var (
 		paginate:    pagPostgres,
 		identity:    IdentityGenerated,
 		upsertStyle: UpsertStyleOnConflict,
+		stringAgg:   StringAggPostgres,
 	}
 
 	MySQL Dialect = &dialect{
@@ -168,6 +173,7 @@ var (
 		paginate:    pagMySQL,
 		identity:    IdentityAutoIncrement,
 		upsertStyle: UpsertStyleOnDuplicateKey,
+		stringAgg:   StringAggMySQL,
 	}
 
 	SQLite Dialect = &dialect{
@@ -178,6 +184,7 @@ var (
 		paginate:    pagSQLite,
 		identity:    IdentitySQLite,
 		upsertStyle: UpsertStyleOnConflict,
+		stringAgg:   StringAggSQLite,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -189,6 +196,7 @@ var (
 		paginate:    pagOracle12,
 		identity:    IdentityGenerated,
 		upsertStyle: UpsertStyleMerge,
+		stringAgg:   StringAggOracle,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -200,6 +208,7 @@ var (
 		paginate:    pagOracle11,
 		identity:    IdentityNone,
 		upsertStyle: UpsertStyleMerge,
+		stringAgg:   StringAggOracle,
 	}
 
 	// Oracle is an alias for Oracle12.

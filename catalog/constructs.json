@@ -33,10 +33,10 @@
     { "id": "select.locking.for_update", "area": "select", "kind": "clause", "node": "ForUpdate / ForShare", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
     { "id": "select.locking.skip_locked", "area": "select", "kind": "clause", "node": "SkipLocked", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
     { "id": "select.locking.nowait", "area": "select", "kind": "clause", "node": "Nowait", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
-    { "id": "select.grouping_sets", "area": "select", "kind": "clause", "node": "GroupingSets", "status": "planned", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
-    { "id": "select.rollup", "area": "select", "kind": "clause", "node": "Rollup", "status": "planned", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
-    { "id": "select.cube", "area": "select", "kind": "clause", "node": "Cube", "status": "planned", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
-    { "id": "select.lateral", "area": "select", "kind": "clause", "node": "Lateral / CrossJoinLateral", "status": "planned", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
+    { "id": "select.grouping_sets", "area": "select", "kind": "clause", "node": "GroupingSets", "status": "implemented", "dialects": ["postgresql", "oracle12", "oracle11"] },
+    { "id": "select.rollup", "area": "select", "kind": "clause", "node": "Rollup", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
+    { "id": "select.cube", "area": "select", "kind": "clause", "node": "Cube", "status": "implemented", "dialects": ["postgresql", "oracle12", "oracle11"] },
+    { "id": "select.lateral", "area": "select", "kind": "clause", "node": "Lateral / CrossJoinLateral", "status": "implemented", "dialects": ["postgresql", "mysql"] },
 
     { "id": "insert.basic", "area": "insert", "kind": "statement", "node": "DB.InsertInto", "status": "implemented", "dialects": "all" },
     { "id": "insert.columns", "area": "insert", "kind": "clause", "node": "InsertBuilder.Columns", "status": "implemented", "dialects": "all" },
@@ -56,7 +56,7 @@
     { "id": "update.returning", "area": "update", "kind": "clause", "node": "UpdateBuilder.Returning", "status": "implemented", "dialects": ["postgresql", "sqlite"] },
     { "id": "update.with", "area": "update", "kind": "clause", "node": "UpdateBuilder.With", "status": "implemented", "dialects": "all" },
     { "id": "update.from", "area": "update", "kind": "clause", "node": "UpdateBuilder.From", "status": "implemented", "dialects": ["postgresql", "sqlite"] },
-    { "id": "update.join", "area": "update", "kind": "clause", "node": "UpdateBuilder.Join (multi-table)", "status": "planned", "dialects": ["mysql"] },
+    { "id": "update.join", "area": "update", "kind": "clause", "node": "UpdateBuilder.Join (multi-table)", "status": "implemented", "dialects": ["mysql"] },
 
     { "id": "delete.basic", "area": "delete", "kind": "statement", "node": "DB.DeleteFrom", "status": "implemented", "dialects": "all" },
     { "id": "delete.where", "area": "delete", "kind": "clause", "node": "DeleteBuilder.Where", "status": "implemented", "dialects": "all" },
@@ -68,8 +68,8 @@
     { "id": "setops.union_all", "area": "set-ops", "kind": "statement", "node": "DB.UnionAll", "status": "implemented", "dialects": "all" },
     { "id": "setops.intersect", "area": "set-ops", "kind": "statement", "node": "Intersect", "status": "implemented", "dialects": "all" },
     { "id": "setops.except", "area": "set-ops", "kind": "statement", "node": "Except", "status": "implemented", "dialects": "all" },
-    { "id": "setops.parenthesized_branches", "area": "set-ops", "kind": "clause", "node": "ParenthesizedBranches", "status": "planned", "dialects": "all" },
-    { "id": "setops.values_statement", "area": "set-ops", "kind": "statement", "node": "Values statement", "status": "planned", "dialects": ["postgresql", "mysql", "sqlite"] },
+    { "id": "setops.parenthesized_branches", "area": "set-ops", "kind": "clause", "node": "ParenthesizedBranches", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
+    { "id": "setops.values_statement", "area": "set-ops", "kind": "statement", "node": "Values statement", "status": "implemented", "dialects": ["postgresql", "mysql", "sqlite"] },
 
     { "id": "cte.with", "area": "cte", "kind": "clause", "node": "DB.With", "status": "implemented", "dialects": "all" },
     { "id": "cte.with_recursive", "area": "cte", "kind": "clause", "node": "DB.WithRecursive", "status": "implemented", "dialects": "all" },
@@ -106,8 +106,8 @@
     { "id": "pred.is_distinct_from", "area": "predicates", "kind": "predicate", "node": "Field.IsDistinctFrom / IsNotDistinctFrom", "status": "implemented", "dialects": "all" },
     { "id": "pred.is_true", "area": "predicates", "kind": "predicate", "node": "Field.IsTrue", "status": "implemented", "dialects": "all" },
     { "id": "pred.is_false", "area": "predicates", "kind": "predicate", "node": "Field.IsFalse", "status": "implemented", "dialects": "all" },
-    { "id": "pred.quantified", "area": "predicates", "kind": "predicate", "node": "Any / All / Some", "status": "planned", "dialects": "all" },
-    { "id": "pred.row_values", "area": "predicates", "kind": "predicate", "node": "Row / tuple comparisons", "status": "planned", "dialects": "all" },
+    { "id": "pred.quantified", "area": "predicates", "kind": "predicate", "node": "Any / All / Some", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
+    { "id": "pred.row_values", "area": "predicates", "kind": "predicate", "node": "Row / tuple comparisons", "status": "implemented", "dialects": ["postgresql", "mysql", "sqlite"] },
 
     { "id": "expr.field_typed", "area": "expressions", "kind": "expression", "node": "NewField[T]", "status": "implemented", "dialects": "all" },
     { "id": "expr.col_untyped", "area": "expressions", "kind": "expression", "node": "Table.Col / Col", "status": "implemented", "dialects": "all" },
@@ -130,7 +130,7 @@
     { "id": "agg.avg", "area": "aggregates", "kind": "aggregate", "node": "Avg", "status": "implemented", "dialects": "all" },
     { "id": "agg.min", "area": "aggregates", "kind": "aggregate", "node": "Min", "status": "implemented", "dialects": "all" },
     { "id": "agg.max", "area": "aggregates", "kind": "aggregate", "node": "Max", "status": "implemented", "dialects": "all" },
-    { "id": "agg.string_agg", "area": "aggregates", "kind": "aggregate", "node": "StringAgg (portable)", "status": "planned", "dialects": "all" },
+    { "id": "agg.string_agg", "area": "aggregates", "kind": "aggregate", "node": "StringAgg (portable)", "status": "implemented", "dialects": "all" },
     { "id": "agg.modifier.distinct", "area": "aggregates", "kind": "clause", "node": "Aggregate.Distinct", "status": "implemented", "dialects": "all" },
     { "id": "agg.modifier.order_by", "area": "aggregates", "kind": "clause", "node": "Aggregate.OrderBy", "status": "implemented", "dialects": ["postgresql", "sqlite"] },
     { "id": "agg.filter", "area": "aggregates", "kind": "clause", "node": "Aggregate.Filter", "status": "implemented", "dialects": "all" },
@@ -165,7 +165,7 @@
     { "id": "ddl.column_constraints", "area": "ddl", "kind": "ddl", "node": "NotNull / PrimaryKey / Unique / Default", "status": "implemented", "dialects": "all" },
     { "id": "ddl.identity_columns", "area": "ddl", "kind": "ddl", "node": "Identity / AutoIncrement abstraction", "status": "implemented", "dialects": ["postgresql", "mysql", "sqlite", "oracle12"] },
     { "id": "ddl.create_index", "area": "ddl", "kind": "ddl", "node": "CreateIndex", "status": "implemented", "dialects": "all" },
-    { "id": "ddl.alter_table", "area": "ddl", "kind": "ddl", "node": "AlterTable", "status": "planned", "dialects": "all" },
+    { "id": "ddl.alter_table", "area": "ddl", "kind": "ddl", "node": "AlterTable", "status": "implemented", "dialects": "all" },
     { "id": "ddl.drop_table", "area": "ddl", "kind": "ddl", "node": "DropTable", "status": "implemented", "dialects": "all" },
     { "id": "ddl.truncate", "area": "ddl", "kind": "ddl", "node": "Truncate", "status": "implemented", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
 
@@ -177,7 +177,7 @@
     { "id": "exec.tx_methods", "area": "exec", "kind": "exec", "node": "Tx.Exec / Query / QueryRow", "status": "implemented", "dialects": "all" },
     { "id": "exec.savepoint", "area": "exec", "kind": "exec", "node": "Tx.Savepoint", "status": "implemented", "dialects": "all" },
     { "id": "exec.rollback_to", "area": "exec", "kind": "exec", "node": "Tx.RollbackTo", "status": "implemented", "dialects": "all" },
-    { "id": "exec.fetch", "area": "exec", "kind": "exec", "node": "Fetch[T] / scan helpers", "status": "planned", "dialects": "all" },
-    { "id": "exec.batch", "area": "exec", "kind": "exec", "node": "batch execution", "status": "planned", "dialects": "all" }
+    { "id": "exec.fetch", "area": "exec", "kind": "exec", "node": "Fetch[T] / scan helpers", "status": "implemented", "dialects": "all" },
+    { "id": "exec.batch", "area": "exec", "kind": "exec", "node": "batch execution", "status": "implemented", "dialects": "all" }
   ]
 }

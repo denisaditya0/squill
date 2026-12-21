@@ -16,6 +16,8 @@ var (
 	_ Statement = (*DropTableBuilder)(nil)
 	_ Statement = (*TruncateBuilder)(nil)
 	_ Statement = (*CreateIndexBuilder)(nil)
+	_ Statement = (*AlterTableBuilder)(nil)
+	_ Statement = (*ValuesBuilder)(nil)
 	_ Statement = (*rawStatement)(nil)
 )
 

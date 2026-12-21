@@ -190,8 +190,8 @@ func TestRepoCatalog(t *testing.T) {
 	if r.Implemented+r.Planned != r.Total {
 		t.Errorf("implemented %d + planned %d != total %d", r.Implemented, r.Planned, r.Total)
 	}
-	if r.Implemented == 0 || r.Planned == 0 {
-		t.Errorf("expected both implemented and planned constructs, got %d/%d", r.Implemented, r.Planned)
+	if r.Implemented == 0 {
+		t.Errorf("expected implemented constructs, got %d/%d", r.Implemented, r.Total)
 	}
 	for _, d := range r.Dialects {
 		if d.Total == 0 {

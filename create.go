@@ -230,6 +230,15 @@ func (b *CreateTableBuilder) writeColumn(c *ctx, col *columnDef) {
 	}
 }
 
+// writeSQLStringLiteral writes a single-quoted SQL string literal (single
+// quotes are doubled). Used for DDL defaults and dialect-required literal
+// separators, never for user input.
+func writeSQLStringLiteral(c *ctx, s string) {
+	c.writeByte('\'')
+	c.write(strings.ReplaceAll(s, "'", "''"))
+	c.writeByte('\'')
+}
+
 // writeDefaultValue renders a typed DDL default value as an inline SQL literal.
 func writeDefaultValue(c *ctx, v any) {
 	switch x := v.(type) {
@@ -246,9 +255,7 @@ func writeDefaultValue(c *ctx, v any) {
 			c.writeByte('0')
 		}
 	case string:
-		c.writeByte('\'')
-		c.write(strings.ReplaceAll(x, "'", "''"))
-		c.writeByte('\'')
+		writeSQLStringLiteral(c, x)
 	case int:
 		c.write(strconv.FormatInt(int64(x), 10))
 	case int8:
