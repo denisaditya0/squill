@@ -9,11 +9,34 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-Pending approval (not tagged/released): missing-SQL-feature pass for the core
-builder plus `exec` additions. No intended breaking API changes (Oracle `EXCEPT`
-now correctly renders `MINUS`).
+Post-0.2.0 work on `main` (pending approval for the next release):
 
-### Added — core
+### Added
+
+- **Nested queries**: `Scalar[T](q)` wraps a subquery as a typed `Value[T]` for
+  projections, predicates/arithmetic, `UPDATE SET`, `INSERT VALUES` and
+  `RETURNING` (correlated references use qualified outer fields); `Subquery(q,
+  alias)` remains for `FROM`/`JOIN`.
+
+### Fixed
+
+- Subqueries inside `RETURNING` re-enable table qualification for their own
+  columns and correlations (the outer `RETURNING` projection stays unqualified).
+- `Exists`/`NotExists`/`InQuery`/`NotInQuery` reject nil subqueries with
+  clear errors at `ToSQL` instead of panicking.
+
+### Tests & docs
+
+- `nested_test.go`: correlated scalar subqueries, 3-level paginated placeholder
+  continuity (PG + Oracle 11g), CTE + subquery binds, set-op in `IN`,
+  derived-table JOIN with typed alias, `EXISTS` in `CASE`, subquery in
+  `RETURNING`, nil-subquery errors; `docs/reference.md` "Nested queries".
+## [0.2.0] - 2026-12-21
+
+Missing-SQL-feature pass for the core builder plus `exec` additions. No
+intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
+
+### Added ÔÇö core
 
 - **Schema-qualified identifiers**: `TIn(schema, name)`, `Table.InSchema`,
   `Table.Schema()`; columns qualify as `"schema"."table"."col"` (or the alias).
@@ -23,7 +46,7 @@ now correctly renders `MINUS`).
 - **Tuple `IN`**: `Row(...).In(rows...)`, `NotIn`, `InQuery`, `NotInQuery` with
   row-width validation; empty lists render `1 = 0` / `1 = 1`; follows
   `FeatureRowValues` (PG/MySQL/SQLite; Oracle unsupported).
-- **Nested queries**: `Scalar[T](q)` wraps a subquery as a typed `Value[T]` for projections, predicates/arithmetic, `UPDATE SET`, `INSERT VALUES` and `RETURNING` (correlated references use qualified outer fields). Subqueries inside `RETURNING` now re-enable table qualification for their own columns; `Exists`/`NotExists`/`InQuery` reject nil subqueries with clear errors. Comprehensive nested-query tests in `nested_test.go` (3-level paginated placeholder continuity, CTE + subquery binds, set-op in `IN`, derived-table JOIN, correlated scalar/EXISTS).- **Pattern escapes**: `LikeEscape`, `NotLikeEscape`, `ILikeEscape`,
+- **Pattern escapes**: `LikeEscape`, `NotLikeEscape`, `ILikeEscape`,
   `NotILikeEscape` emit a dialect-safe `ESCAPE '\'` (`'\\'` on MySQL) and
   `EscapeLike(input)` escapes `\`, `%`, `_`.
 - **`IS UNKNOWN`**: `IsUnknown(Value[bool])`, `IsNotUnknown(Value[bool])`
@@ -56,7 +79,7 @@ now correctly renders `MINUS`).
   `DropIndex(name).IfExists().On(table)` (`FeatureDropIndexIfExists`
   PG/SQLite; MySQL requires `.On(table)`).
 
-### Added — `exec`
+### Added ÔÇö `exec`
 
 - **Prepared statements**: `exec.Prepare(ctx, p, stmt)` renders and prepares once
   and returns `*exec.Stmt` (`SQL()`, `Exec`, `Query`, `QueryRow`, `Close`), with
@@ -76,7 +99,7 @@ now correctly renders `MINUS`).
 
 ### Tests & docs
 
-- New `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `exec/prepare_scan_test.go`;
+- New `schema_test.go`, `enhancements_test.go`, `exec/prepare_scan_test.go`;
   `features_test.go` covers all 11 new feature cells (README matrix regenerated).
 - `docs/reference.md` and `docs/security.md` updated for new APIs, raw-string
   sinks, referential-action whitelist and DDL restrictions.
@@ -204,15 +227,14 @@ missing benchmarks.
 
 ### Versioning
 
-- `0.1.0` — catalog-complete core + `exec` as released here.
-- `0.1.x` — security and performance hardening, no intended API breakage
-  (current published release: `v0.1.1`).
-- Unreleased (pending approval) — missing-SQL-feature pass (schema
-  qualification, tuple `IN`, `LIKE ... ESCAPE`, `IS UNKNOWN`, conditional
-  upsert, set-op `ALL`, join `USING`/`NATURAL`, table constraints, index DDL),
-  nested-query hardening (`Scalar[T]`, RETURNING subquery context, nil guards)
-  and `exec` prepared statements / struct scanning; release number to be chosen
-  when approved, then patch releases for follow-up fixes.
-- Later (planned) — codegen (`cmd/squill-gen`) and migration helpers.
+- `0.1.0` - catalog-complete core + `exec` as released.
+- `0.1.x` - security and performance hardening (latest: `v0.1.1`).
+- `0.2.0` - missing-SQL-feature pass + `exec` prepared statements and struct
+  scanning (official).
+- `0.2.x` - all post-0.2.0 core/SQL/`exec` changes, fixes and hardening
+  accumulate here until core is complete; nested-query fixes currently under
+  Unreleased are the first batch. No release without explicit approval.
+- `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
+- `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so
   the module tag versions both.

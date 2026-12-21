@@ -53,7 +53,7 @@ sql, args, err := pg.Select("id", "name").From("users").
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.1.1
+go get github.com/denisaditya0/squill@v0.2.0
 ```
 
 Core has zero third-party dependencies; `squill/exec` uses only the standard
