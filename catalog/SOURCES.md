@@ -124,6 +124,16 @@ Committed snapshots: `oracle12.json` from Oracle Free (26ai Free 23.26.4.0.0,
 1462 rows) and `oracle11.json` from Oracle 11g XE (11.2.0.2.0, 921 rows). Both
 use the same `V$SQLFN_METADATA` query and record their exact `server_version`.
 
+### Statement / DDL syntax is curated, not harvested
+
+Engines do not expose their SQL grammar (DDL clauses, `ALTER` forms, view
+/ sequence syntax) through metadata, so statement and DDL constructs are
+**curated by hand** in `catalog/constructs.json` from the authoritative
+references below. Only **function** inventories (`pg_proc`,
+`mysql.help_topic`, `PRAGMA function_list`, `V$SQLFN_METADATA`) and **type**
+catalogs (`pg_type`, `DBA_TAB_COLUMNS`, `INFORMATION_SCHEMA.COLUMNS`) are
+harvested snapshots. During implementation we probe real engines to confirm
+each rendering, but those probes are validation, not committed harvests.
 ### Authoritative reference for constructs (not harvested — curated)
 
 - **PostgreSQL**: docs "SQL Commands" + "Functions and Operators"; grammar

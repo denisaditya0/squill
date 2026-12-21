@@ -310,7 +310,7 @@ Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 
 ## Roadmap
 
-Catalog constructs: **100% implemented** (156/156) across PostgreSQL, MySQL,
+Catalog constructs: **100% implemented** (209/209) across PostgreSQL, MySQL,
 SQLite and Oracle 12c+/11g — see the live catalog page.
 
 Next:

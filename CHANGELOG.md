@@ -51,6 +51,12 @@ MySQL insert modifiers.
 
 ### Changed
 
+- **Catalog**: added 53 curated constructs covering the `0.2.3`–`0.2.7`
+  surface (`exec` prepare/scan/stmt-cache, pagination/locking extras,
+  window/aggregate extras, expression operators and types, insert modifiers,
+  DDL depth incl. `DROP INDEX`), now **209/209 implemented**. Statement/DDL
+  syntax stays curated; only function and type inventories are harvested from
+  server metadata (`catalog/SOURCES.md` documents the distinction).
 - `InsertBuilder` head rendering goes through one prefix helper, so
   `Values`, `FromSelect` and `DefaultValues` paths all honour the modifiers.
 - New dialect data: `alterStyle` (PG/MySQL/Oracle spellings), temporary-table
