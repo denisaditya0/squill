@@ -9,7 +9,12 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.5` candidate (pending approval) - window and aggregate extras.
+No unreleased changes yet - the next slice (`0.2.6`) is planned in
+`docs/roadmap.md`.
+
+## [0.2.5] - 2026-12-21
+
+Window and aggregate extras, plus a generated examples page.
 
 ### Added
 
@@ -438,7 +443,9 @@ missing benchmarks.
   slice + type inventories for all five dialects. `0.2.2`: dialect expression
   DSL, helpers and examples. `0.2.3`: builder `Clone()`, `exec.StmtCache` and
   100% Go language stats. `0.2.4`: pagination/locking extras (`WITH TIES`,
-  `FOR UPDATE OF`, PG lock modes, Oracle `WAIT n`). Each `0.2.x` candidate is
+  `FOR UPDATE OF`, PG lock modes, Oracle `WAIT n`). `0.2.5`: named
+  `WINDOW`/`EXCLUDE`/`IGNORE NULLS`/`RANGE` intervals, curated rank and
+  aggregate functions, Pages examples page. Each `0.2.x` candidate is
   handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
