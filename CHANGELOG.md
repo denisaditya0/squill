@@ -32,8 +32,7 @@ follows.
 
 ## [0.2.8] - 2026-12-22
 
-DDL completion, CTE `SEARCH`/`CYCLE` extras and `SELECT ... INTO` (candidate
-prepared; tag on approval).
+DDL completion, CTE `SEARCH`/`CYCLE` extras and `SELECT ... INTO`.
 
 ### Added
 
@@ -659,7 +658,7 @@ missing benchmarks.
   coverage. `0.2.8`: named constraints, `AddColumn` options/IF NOT EXISTS,
   `DROP COLUMN IF EXISTS`, `DROP TABLE CASCADE`, MySQL constraint kinds,
   `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`,
-  schemas, CTE `SEARCH`/`CYCLE`, `SELECT INTO`. `0.2.9`: joins moved to
+  schemas, CTE `SEARCH`/`CYCLE`, `SELECT INTO`; catalog 221/221. `0.2.9`: joins moved to
   `join.go`, join/interchange tests, examples expansion (final slice). Each
   `0.2.x` candidate is handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
