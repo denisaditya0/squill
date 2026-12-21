@@ -9,8 +9,63 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-No unreleased changes yet - the next slice (`0.2.7`) is planned in
-`docs/roadmap.md`.
+`0.2.7` candidate (pending approval) - DDL depth: ALTER actions, views,
+sequences, CTAS/temp/generated columns, index expressions/DESC/INCLUDE and
+MySQL insert modifiers.
+
+### Added
+
+- **`ALTER TABLE` actions**: `AlterColumn(name, type)`, `ColumnDefault`,
+  `ColumnDefaultExpr`, `DropColumnDefault`, `SetNotNull`, `DropNotNull`,
+  `AddUnique`, `AddCheck`, `AddForeignKey`, `DropConstraint`, `RenameTable`.
+  PostgreSQL uses `ALTER COLUMN`/`ADD CONSTRAINT`/`DROP CONSTRAINT`, MySQL
+  `MODIFY COLUMN` plus `ALTER COLUMN ... SET/DROP DEFAULT`, and Oracle
+  `MODIFY (...)`; per-feature cells gate the dialects that lack a form
+  (`FeatureAlterColumnType/Default/NotNull/AddConstraint/DropConstraint/
+  RenameTable`). DDL expressions reject bound parameters.
+- **Views**: `CreateView(name, query)` with `.OrReplace()`, `.IfNotExists()`,
+  `.Columns(...)`, and `DropView(name).IfExists()`. `OR REPLACE` is native on
+  PostgreSQL/MySQL/Oracle, `IF NOT EXISTS` on SQLite, `DROP VIEW IF EXISTS` on
+  PostgreSQL/MySQL/SQLite (Oracle fails closed; 23ai added it but 12c–19c did
+  not).
+- **Sequences**: `CreateSequence(name).Start/IncrementBy/MinValue/MaxValue/
+  Cache/Cycle()` and `DropSequence(name).IfExists()` (PostgreSQL, Oracle).
+  Oracle requires an explicit `MaxValue()` when cycling (verified ORA-04015),
+  so squill returns a clear error instead of emitting rejected SQL.
+- **`CREATE TABLE AS SELECT`**: `CreateTableAs(table, query).Temporary()
+  .Columns(...)`, sharing the outer statement's bind numbering.
+- **Temporary tables**: `CreateTable(...).Temporary()` renders
+  `CREATE TEMPORARY TABLE` on PostgreSQL/MySQL/SQLite and
+  `CREATE GLOBAL TEMPORARY TABLE` on Oracle (dialect data).
+- **Generated columns**: `Column(...).GeneratedAs(expr)` renders
+  `GENERATED ALWAYS AS (...) STORED` on PostgreSQL/MySQL/SQLite and `VIRTUAL`
+  on Oracle; cannot combine with `Default`/`Identity`, and the DDL bind check
+  rejects parameters.
+- **Index depth**: `.Expressions(...)` (functional indexes; MySQL emits its
+  double-parenthesised form), `.Descend(cols...)` (`DESC` key parts) and
+  `.Include(cols...)` (PostgreSQL only).
+- **MySQL/SQLite insert modifiers**: `.Ignore()` (`INSERT IGNORE`,
+  `INSERT OR IGNORE`) and `db.ReplaceInto(t)` (`REPLACE INTO`,
+  `INSERT OR REPLACE`); PostgreSQL/Oracle fail closed
+  (`FeatureInsertIgnore`, `FeatureReplaceInto`).
+
+### Changed
+
+- `InsertBuilder` head rendering goes through one prefix helper, so
+  `Values`, `FromSelect` and `DefaultValues` paths all honour the modifiers.
+- New dialect data: `alterStyle` (PG/MySQL/Oracle spellings), temporary-table
+  keyword, generated-column storage form, MySQL index-expression parentheses,
+  and insert-modifier prefixes — no dialect-name checks in nodes.
+
+### Tests
+
+- `ddl_extra_test.go`: every ALTER action per dialect (including Oracle
+  `MODIFY (...)` and MySQL `MODIFY COLUMN`), views/sequences (including the
+  Oracle `Cycle()`+`MaxValue` error), CTAS/temporary/generated columns,
+  expression/`DESC`/`INCLUDE` indexes, insert modifiers, and misuse errors.
+- `features_test.go`: behavior cases for the 21 new features across all five
+  dialects; cells verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40,
+  Oracle 23ai and Oracle 11g.
 
 ## [0.2.6] - 2026-12-22
 

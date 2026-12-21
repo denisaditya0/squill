@@ -36,6 +36,27 @@ const (
 	FeatureBitwiseXor        Feature = "bitwise XOR"
 	FeatureUpsertTargetWhere Feature = "ON CONFLICT ... WHERE (partial index predicate)"
 
+	FeatureAlterColumnType       Feature = "ALTER COLUMN type"
+	FeatureAlterColumnDefault    Feature = "ALTER COLUMN SET/DROP DEFAULT"
+	FeatureAlterColumnNotNull    Feature = "ALTER COLUMN SET/DROP NOT NULL"
+	FeatureAlterAddConstraint    Feature = "ALTER TABLE ADD CONSTRAINT"
+	FeatureAlterDropConstraint   Feature = "ALTER TABLE DROP CONSTRAINT"
+	FeatureAlterRenameTable      Feature = "ALTER TABLE RENAME TO"
+	FeatureCreateViewOrReplace   Feature = "CREATE OR REPLACE VIEW"
+	FeatureCreateViewIfNotExists Feature = "CREATE VIEW IF NOT EXISTS"
+	FeatureDropViewIfExists      Feature = "DROP VIEW IF EXISTS"
+	FeatureCreateSequence        Feature = "CREATE SEQUENCE"
+	FeatureDropSequence          Feature = "DROP SEQUENCE"
+	FeatureDropSequenceIfExists  Feature = "DROP SEQUENCE IF EXISTS"
+	FeatureCreateTableAsSelect   Feature = "CREATE TABLE AS SELECT"
+	FeatureCreateTemporaryTable  Feature = "CREATE TEMPORARY TABLE"
+	FeatureGeneratedColumn       Feature = "generated columns"
+	FeatureIndexExpression       Feature = "expression indexes"
+	FeatureIndexDesc             Feature = "DESC index columns"
+	FeatureIndexInclude          Feature = "index INCLUDE columns"
+	FeatureInsertIgnore          Feature = "INSERT IGNORE"
+	FeatureReplaceInto           Feature = "REPLACE INTO"
+
 	FeatureIdentity          Feature = "IDENTITY / AUTO_INCREMENT columns"
 	FeatureCreateIfNotExists Feature = "CREATE TABLE IF NOT EXISTS"
 	FeatureBoolLiteral       Feature = "boolean literals"
@@ -119,6 +140,26 @@ var AllFeatures = []Feature{
 	FeatureBitwise,
 	FeatureBitwiseXor,
 	FeatureUpsertTargetWhere,
+	FeatureAlterColumnType,
+	FeatureAlterColumnDefault,
+	FeatureAlterColumnNotNull,
+	FeatureAlterAddConstraint,
+	FeatureAlterDropConstraint,
+	FeatureAlterRenameTable,
+	FeatureCreateViewOrReplace,
+	FeatureCreateViewIfNotExists,
+	FeatureDropViewIfExists,
+	FeatureCreateSequence,
+	FeatureDropSequence,
+	FeatureDropSequenceIfExists,
+	FeatureCreateTableAsSelect,
+	FeatureCreateTemporaryTable,
+	FeatureGeneratedColumn,
+	FeatureIndexExpression,
+	FeatureIndexDesc,
+	FeatureIndexInclude,
+	FeatureInsertIgnore,
+	FeatureReplaceInto,
 	FeatureIdentity,
 	FeatureCreateIfNotExists,
 	FeatureBoolLiteral,
@@ -211,6 +252,26 @@ const (
 // generated matrix is checked against it too.
 var featureSupport = map[dialectID]map[Feature]SupportLevel{
 	idPostgres: {
+		FeatureAlterColumnType:          SupportNative,
+		FeatureAlterColumnDefault:       SupportNative,
+		FeatureAlterColumnNotNull:       SupportNative,
+		FeatureAlterAddConstraint:       SupportNative,
+		FeatureAlterDropConstraint:      SupportNative,
+		FeatureAlterRenameTable:         SupportNative,
+		FeatureCreateViewOrReplace:      SupportNative,
+		FeatureCreateViewIfNotExists:    SupportNone,
+		FeatureDropViewIfExists:         SupportNative,
+		FeatureCreateSequence:           SupportNative,
+		FeatureDropSequence:             SupportNative,
+		FeatureDropSequenceIfExists:     SupportNative,
+		FeatureCreateTableAsSelect:      SupportNative,
+		FeatureCreateTemporaryTable:     SupportNative,
+		FeatureGeneratedColumn:          SupportNative,
+		FeatureIndexExpression:          SupportNative,
+		FeatureIndexDesc:                SupportNative,
+		FeatureIndexInclude:             SupportNative,
+		FeatureInsertIgnore:             SupportNone,
+		FeatureReplaceInto:              SupportNone,
 		FeatureILike:                    SupportNative,
 		FeatureCollate:                  SupportNative,
 		FeatureAtTimeZone:               SupportNative,
@@ -288,6 +349,26 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterRenameCombined:      SupportNone,
 	},
 	idMySQL: {
+		FeatureAlterColumnType:          SupportNative,
+		FeatureAlterColumnDefault:       SupportNative,
+		FeatureAlterColumnNotNull:       SupportNone,
+		FeatureAlterAddConstraint:       SupportNative,
+		FeatureAlterDropConstraint:      SupportNone,
+		FeatureAlterRenameTable:         SupportNative,
+		FeatureCreateViewOrReplace:      SupportNative,
+		FeatureCreateViewIfNotExists:    SupportNone,
+		FeatureDropViewIfExists:         SupportNative,
+		FeatureCreateSequence:           SupportNone,
+		FeatureDropSequence:             SupportNone,
+		FeatureDropSequenceIfExists:     SupportNone,
+		FeatureCreateTableAsSelect:      SupportNative,
+		FeatureCreateTemporaryTable:     SupportNative,
+		FeatureGeneratedColumn:          SupportNative,
+		FeatureIndexExpression:          SupportNative,
+		FeatureIndexDesc:                SupportNative,
+		FeatureIndexInclude:             SupportNone,
+		FeatureInsertIgnore:             SupportNative,
+		FeatureReplaceInto:              SupportNative,
 		FeatureILike:                    SupportEmulated,
 		FeatureReturning:                SupportNone,
 		FeatureCollate:                  SupportNative,
@@ -365,6 +446,26 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterRenameCombined:      SupportNative,
 	},
 	idSQLite: {
+		FeatureAlterColumnType:          SupportNone,
+		FeatureAlterColumnDefault:       SupportNone,
+		FeatureAlterColumnNotNull:       SupportNone,
+		FeatureAlterAddConstraint:       SupportNone,
+		FeatureAlterDropConstraint:      SupportNone,
+		FeatureAlterRenameTable:         SupportNative,
+		FeatureCreateViewOrReplace:      SupportNone,
+		FeatureCreateViewIfNotExists:    SupportNative,
+		FeatureDropViewIfExists:         SupportNative,
+		FeatureCreateSequence:           SupportNone,
+		FeatureDropSequence:             SupportNone,
+		FeatureDropSequenceIfExists:     SupportNone,
+		FeatureCreateTableAsSelect:      SupportNative,
+		FeatureCreateTemporaryTable:     SupportNative,
+		FeatureGeneratedColumn:          SupportNative,
+		FeatureIndexExpression:          SupportNative,
+		FeatureIndexDesc:                SupportNative,
+		FeatureIndexInclude:             SupportNone,
+		FeatureInsertIgnore:             SupportNative,
+		FeatureReplaceInto:              SupportNative,
 		FeatureILike:                    SupportEmulated,
 		FeatureCollate:                  SupportNative,
 		FeatureAtTimeZone:               SupportNone,
@@ -442,6 +543,26 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterRenameCombined:      SupportNone,
 	},
 	idOracle12: {
+		FeatureAlterColumnType:          SupportNative,
+		FeatureAlterColumnDefault:       SupportNative,
+		FeatureAlterColumnNotNull:       SupportNative,
+		FeatureAlterAddConstraint:       SupportNative,
+		FeatureAlterDropConstraint:      SupportNative,
+		FeatureAlterRenameTable:         SupportNative,
+		FeatureCreateViewOrReplace:      SupportNative,
+		FeatureCreateViewIfNotExists:    SupportNone,
+		FeatureDropViewIfExists:         SupportNone,
+		FeatureCreateSequence:           SupportNative,
+		FeatureDropSequence:             SupportNative,
+		FeatureDropSequenceIfExists:     SupportNone,
+		FeatureCreateTableAsSelect:      SupportNative,
+		FeatureCreateTemporaryTable:     SupportNative,
+		FeatureGeneratedColumn:          SupportNative,
+		FeatureIndexExpression:          SupportNative,
+		FeatureIndexDesc:                SupportNative,
+		FeatureIndexInclude:             SupportNone,
+		FeatureInsertIgnore:             SupportNone,
+		FeatureReplaceInto:              SupportNone,
 		FeatureILike:                    SupportEmulated,
 		FeatureReturning:                SupportNone,
 		FeatureNullsOrdering:            SupportNative,
@@ -519,6 +640,26 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterRenameCombined:      SupportNone,
 	},
 	idOracle11: {
+		FeatureAlterColumnType:          SupportNative,
+		FeatureAlterColumnDefault:       SupportNative,
+		FeatureAlterColumnNotNull:       SupportNative,
+		FeatureAlterAddConstraint:       SupportNative,
+		FeatureAlterDropConstraint:      SupportNative,
+		FeatureAlterRenameTable:         SupportNative,
+		FeatureCreateViewOrReplace:      SupportNative,
+		FeatureCreateViewIfNotExists:    SupportNone,
+		FeatureDropViewIfExists:         SupportNone,
+		FeatureCreateSequence:           SupportNative,
+		FeatureDropSequence:             SupportNative,
+		FeatureDropSequenceIfExists:     SupportNone,
+		FeatureCreateTableAsSelect:      SupportNative,
+		FeatureCreateTemporaryTable:     SupportNative,
+		FeatureGeneratedColumn:          SupportNative,
+		FeatureIndexExpression:          SupportNative,
+		FeatureIndexDesc:                SupportNative,
+		FeatureIndexInclude:             SupportNone,
+		FeatureInsertIgnore:             SupportNone,
+		FeatureReplaceInto:              SupportNone,
 		FeatureILike:                    SupportEmulated,
 		FeatureReturning:                SupportNone,
 		FeatureNullsOrdering:            SupportNative,

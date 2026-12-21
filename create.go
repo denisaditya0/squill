@@ -19,6 +19,8 @@ type columnDef struct {
 	defaultVal    any
 	defaultIsExpr bool
 	defaultExpr   Expr
+	hasGenerated  bool
+	generatedExpr Expr
 }
 
 // ColumnBuilder configures one column of a CREATE TABLE statement. Methods
@@ -93,6 +95,17 @@ func (c *ColumnBuilder) DefaultExpr(e any) *ColumnBuilder {
 	c.col.hasDefault = true
 	c.col.defaultIsExpr = true
 	c.col.defaultExpr = exprOrInvalid(e)
+	return c
+}
+
+// GeneratedAs declares a generated column: GENERATED ALWAYS AS (expr) STORED
+// (PostgreSQL, MySQL, SQLite) or VIRTUAL (Oracle, which has no stored form).
+// The expression must be constant (DDL cannot bind) and cannot be combined with
+// Default/DefaultExpr. Oracle 11g and other dialects without generated columns
+// return *UnsupportedError (FeatureGeneratedColumn).
+func (c *ColumnBuilder) GeneratedAs(e any) *ColumnBuilder {
+	c.col.hasGenerated = true
+	c.col.generatedExpr = exprOrInvalid(e)
 	return c
 }
 
@@ -173,6 +186,7 @@ type CreateTableBuilder struct {
 	db          *DB
 	table       string
 	ifNotExists bool
+	temporary   bool
 	columns     []*columnDef
 	constraints []*tableConstraint
 }
@@ -186,6 +200,14 @@ func (db *DB) CreateTable(table string) *CreateTableBuilder {
 // *UnsupportedError at ToSQL time.
 func (b *CreateTableBuilder) IfNotExists() *CreateTableBuilder {
 	b.ifNotExists = true
+	return b
+}
+
+// Temporary creates a temporary table: CREATE TEMPORARY TABLE on PostgreSQL,
+// MySQL and SQLite, CREATE GLOBAL TEMPORARY TABLE on Oracle
+// (FeatureCreateTemporaryTable).
+func (b *CreateTableBuilder) Temporary() *CreateTableBuilder {
+	b.temporary = true
 	return b
 }
 
@@ -260,7 +282,24 @@ func (b *CreateTableBuilder) writeSQL(c *ctx) {
 		c.fail(errors.New("squill: CREATE TABLE requires at least one Column"))
 		return
 	}
-	c.write("CREATE TABLE ")
+	c.write("CREATE ")
+	if b.temporary {
+		if !c.d.Supports(FeatureCreateTemporaryTable) {
+			c.unsupported(FeatureCreateTemporaryTable)
+			return
+		}
+		keyword := "TEMPORARY"
+		if t, ok := c.d.(tempTabler); ok {
+			keyword = t.tempTableKeyword()
+		}
+		if keyword == "" {
+			c.unsupported(FeatureCreateTemporaryTable)
+			return
+		}
+		c.write(keyword)
+		c.writeByte(' ')
+	}
+	c.write("TABLE ")
 	if b.ifNotExists {
 		if !c.d.Supports(FeatureCreateIfNotExists) {
 			c.unsupported(FeatureCreateIfNotExists)
@@ -457,6 +496,35 @@ func (b *CreateTableBuilder) writeColumn(c *ctx, col *columnDef) {
 			writeDDLExpr(c, col.defaultExpr)
 		} else {
 			writeDefaultValue(c, col.defaultVal)
+		}
+	}
+	if col.hasGenerated {
+		if col.hasDefault {
+			c.fail(errors.New("squill: GeneratedAs cannot be combined with Default/DefaultExpr"))
+			return
+		}
+		if col.identity {
+			c.fail(errors.New("squill: GeneratedAs cannot be combined with Identity"))
+			return
+		}
+		if !c.d.Supports(FeatureGeneratedColumn) {
+			c.unsupported(FeatureGeneratedColumn)
+			return
+		}
+		c.write(" GENERATED ALWAYS AS (")
+		writeDDLExpr(c, col.generatedExpr)
+		if c.err != nil {
+			return
+		}
+		c.writeByte(')')
+		stored := true
+		if g, ok := c.d.(generatedColumnStyler); ok {
+			stored = g.generatedStoredColumns()
+		}
+		if stored {
+			c.write(" STORED")
+		} else {
+			c.write(" VIRTUAL")
 		}
 	}
 	if col.notNull {

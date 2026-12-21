@@ -568,6 +568,150 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native: contains(") WHERE "),
 		},
 		{
+			feature: squill.FeatureAlterColumnType,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").AlterColumn("name", squill.Text)
+			},
+			native: func(sql string) bool {
+				return strings.Contains(sql, "ALTER COLUMN") || strings.Contains(sql, "MODIFY")
+			},
+		},
+		{
+			feature: squill.FeatureAlterColumnDefault,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").ColumnDefault("active", true)
+			},
+			native: contains("DEFAULT "),
+		},
+		{
+			feature: squill.FeatureAlterColumnNotNull,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").SetNotNull("name")
+			},
+			native: contains("NOT NULL"),
+		},
+		{
+			feature: squill.FeatureAlterAddConstraint,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").AddUnique("users_name_uq", "name")
+			},
+			native: contains("ADD CONSTRAINT"),
+		},
+		{
+			feature: squill.FeatureAlterDropConstraint,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").DropConstraint("users_name_uq")
+			},
+			native: contains("DROP CONSTRAINT"),
+		},
+		{
+			feature: squill.FeatureAlterRenameTable,
+			build: func(f *squill.DB) query {
+				return f.AlterTable("users").RenameTable("people")
+			},
+			native: contains("RENAME TO"),
+		},
+		{
+			feature: squill.FeatureCreateViewOrReplace,
+			build: func(f *squill.DB) query {
+				return f.CreateView("v", f.Select(usersID).From(users)).OrReplace()
+			},
+			native: contains("OR REPLACE VIEW"),
+		},
+		{
+			feature: squill.FeatureCreateViewIfNotExists,
+			build: func(f *squill.DB) query {
+				return f.CreateView("v", f.Select(usersID).From(users)).IfNotExists()
+			},
+			native: contains("VIEW IF NOT EXISTS"),
+		},
+		{
+			feature: squill.FeatureDropViewIfExists,
+			build: func(f *squill.DB) query {
+				return f.DropView("v").IfExists()
+			},
+			native: contains("DROP VIEW IF EXISTS"),
+		},
+		{
+			feature: squill.FeatureCreateSequence,
+			build: func(f *squill.DB) query {
+				return f.CreateSequence("users_seq").Start(1).IncrementBy(1)
+			},
+			native: contains("CREATE SEQUENCE"),
+		},
+		{
+			feature: squill.FeatureDropSequence,
+			build: func(f *squill.DB) query {
+				return f.DropSequence("users_seq")
+			},
+			native: contains("DROP SEQUENCE"),
+		},
+		{
+			feature: squill.FeatureDropSequenceIfExists,
+			build: func(f *squill.DB) query {
+				return f.DropSequence("users_seq").IfExists()
+			},
+			native: contains("DROP SEQUENCE IF EXISTS"),
+		},
+		{
+			feature: squill.FeatureCreateTableAsSelect,
+			build: func(f *squill.DB) query {
+				return f.CreateTableAs("active_users", f.Select(usersID).From(users).Where(usersActive.Eq(true)))
+			},
+			native: contains("CREATE TABLE"),
+		},
+		{
+			feature: squill.FeatureCreateTemporaryTable,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("tmp").Temporary().Column("id", squill.Int32)
+			},
+			native: contains("TEMPORARY TABLE"),
+		},
+		{
+			feature: squill.FeatureGeneratedColumn,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("gen").
+					Column("a", squill.Int32).
+					Column("b", squill.Int32).GeneratedAs(squill.Raw("a + 1"))
+			},
+			native: contains("GENERATED ALWAYS AS ("),
+		},
+		{
+			feature: squill.FeatureIndexExpression,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("users_lower_name").On("users").Expressions(squill.Raw("lower(name)"))
+			},
+			native: contains("lower(name)"),
+		},
+		{
+			feature: squill.FeatureIndexDesc,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("users_id_desc").On("users").Columns("id").Descend("id")
+			},
+			native: contains(" DESC"),
+		},
+		{
+			feature: squill.FeatureIndexInclude,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("users_id_inc").On("users").Columns("id").Include("name")
+			},
+			native: contains(" INCLUDE ("),
+		},
+		{
+			feature: squill.FeatureInsertIgnore,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("email").Values("a@x").Ignore()
+			},
+			native: contains("IGNORE"),
+		},
+		{
+			feature: squill.FeatureReplaceInto,
+			build: func(f *squill.DB) query {
+				return f.ReplaceInto(users).Columns("email").Values("a@x")
+			},
+			native: contains("REPLACE"),
+		},
+		{
 			feature: squill.FeatureRollup,
 			build: func(f *squill.DB) query {
 				return f.Select(usersActive, squill.CountStar()).From(users).GroupBy(usersActive).Rollup(usersID)

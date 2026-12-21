@@ -102,6 +102,44 @@ type bitXorNamer interface {
 	bitXorOperator() string
 }
 
+// alterStyle describes the ALTER TABLE column-action spellings.
+type alterStyle int
+
+const (
+	alterStyleNone     alterStyle = iota
+	alterStylePostgres            // ALTER COLUMN c TYPE t / SET DEFAULT / SET NOT NULL
+	alterStyleMySQL               // MODIFY COLUMN c t / ALTER COLUMN c SET DEFAULT
+	alterStyleOracle              // MODIFY (c t [DEFAULT v] [NOT NULL|NULL])
+)
+
+type alterStyler interface {
+	alterColumnStyle() alterStyle
+}
+
+// sequenceStyler reports whether CYCLE requires an explicit MAXVALUE.
+type sequenceStyler interface {
+	sequenceCycleNeedsMax() bool
+}
+
+// insertModifier reports a dialect's INSERT modifiers ("" = unsupported):
+// "INSERT IGNORE INTO" / "INSERT OR IGNORE INTO" and "REPLACE INTO" /
+// "INSERT OR REPLACE INTO".
+type insertModifier interface {
+	insertModifierPrefixes() (ignore, replace string)
+}
+
+// tempTabler reports the keyword used before TABLE for temporary tables
+// ("TEMPORARY", "GLOBAL TEMPORARY"); empty means unsupported.
+type tempTabler interface {
+	tempTableKeyword() string
+}
+
+// generatedColumnStyler reports whether generated columns are STORED
+// (PostgreSQL/MySQL/SQLite) or VIRTUAL only (Oracle).
+type generatedColumnStyler interface {
+	generatedStoredColumns() bool
+}
+
 type placeholderStyle int
 
 const (
@@ -164,6 +202,13 @@ type dialect struct {
 	interval         intervalStyle
 	jsonAgg          string
 	bitXor           string
+	alter            alterStyle
+	tempKeyword      string
+	generatedStored  bool // STORED generated columns (false = VIRTUAL only)
+	indexExprParens  bool // expression indexes need extra parentheses (MySQL)
+	seqCycleNeedsMax bool // CYCLE requires an explicit MAXVALUE (Oracle)
+	ignorePrefix     string
+	replacePrefix    string
 }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
@@ -265,6 +310,20 @@ func (d *dialect) jsonAggFunc() string { return d.jsonAgg }
 
 func (d *dialect) bitXorOperator() string { return d.bitXor }
 
+func (d *dialect) alterColumnStyle() alterStyle { return d.alter }
+
+func (d *dialect) insertModifierPrefixes() (ignore, replace string) {
+	return d.ignorePrefix, d.replacePrefix
+}
+
+func (d *dialect) tempTableKeyword() string { return d.tempKeyword }
+
+func (d *dialect) generatedStoredColumns() bool { return d.generatedStored }
+
+func (d *dialect) sequenceCycleNeedsMax() bool { return d.seqCycleNeedsMax }
+
+func (d *dialect) indexExpressionParens() bool { return d.indexExprParens }
+
 func quoteDouble(s string) string    { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 func quoteBacktick(s string) string  { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
 func dollarPlaceholder(n int) string { return "$" + strconv.Itoa(n) }
@@ -360,22 +419,25 @@ func pagOracle11(stmt string, limit, offset *uint64) (string, error) {
 // Built-in dialects.
 var (
 	Postgres Dialect = &dialect{
-		id:           idPostgres,
-		name:         "postgresql",
-		quote:        quoteDouble,
-		placeholder:  dollarPlaceholder,
-		paginate:     pagPostgres,
-		paginateTies: pagFetchWithTies,
-		identity:     IdentityGenerated,
-		upsertStyle:  UpsertStyleOnConflict,
-		stringAgg:    StringAggPostgres,
-		quoteChar:    '"',
-		ph:           placeholderDollar,
-		rxStyle:      regexTilde,
-		lockOf:       lockOfTables,
-		interval:     intervalStandard,
-		jsonAgg:      "JSON_AGG",
-		bitXor:       "#",
+		id:              idPostgres,
+		name:            "postgresql",
+		quote:           quoteDouble,
+		placeholder:     dollarPlaceholder,
+		paginate:        pagPostgres,
+		paginateTies:    pagFetchWithTies,
+		identity:        IdentityGenerated,
+		upsertStyle:     UpsertStyleOnConflict,
+		stringAgg:       StringAggPostgres,
+		quoteChar:       '"',
+		ph:              placeholderDollar,
+		rxStyle:         regexTilde,
+		lockOf:          lockOfTables,
+		interval:        intervalStandard,
+		jsonAgg:         "JSON_AGG",
+		bitXor:          "#",
+		alter:           alterStylePostgres,
+		tempKeyword:     "TEMPORARY",
+		generatedStored: true,
 	}
 
 	MySQL Dialect = &dialect{
@@ -397,56 +459,74 @@ var (
 		interval:         intervalMySQLStyle,
 		jsonAgg:          "JSON_ARRAYAGG",
 		bitXor:           "^",
+		alter:            alterStyleMySQL,
+		tempKeyword:      "TEMPORARY",
+		generatedStored:  true,
+		indexExprParens:  true,
+		ignorePrefix:     "INSERT IGNORE INTO",
+		replacePrefix:    "REPLACE INTO",
 	}
 
 	SQLite Dialect = &dialect{
-		id:          idSQLite,
-		name:        "sqlite",
-		quote:       quoteDouble,
-		placeholder: questionPlaceholder,
-		paginate:    pagSQLite,
-		identity:    IdentitySQLite,
-		upsertStyle: UpsertStyleOnConflict,
-		stringAgg:   StringAggSQLite,
-		quoteChar:   '"',
-		ph:          placeholderQuestion,
-		jsonAgg:     "json_group_array",
+		id:              idSQLite,
+		name:            "sqlite",
+		quote:           quoteDouble,
+		placeholder:     questionPlaceholder,
+		paginate:        pagSQLite,
+		identity:        IdentitySQLite,
+		upsertStyle:     UpsertStyleOnConflict,
+		stringAgg:       StringAggSQLite,
+		quoteChar:       '"',
+		ph:              placeholderQuestion,
+		jsonAgg:         "json_group_array",
+		tempKeyword:     "TEMPORARY",
+		generatedStored: true,
+		ignorePrefix:    "INSERT OR IGNORE INTO",
+		replacePrefix:   "INSERT OR REPLACE INTO",
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
 	Oracle12 Dialect = &dialect{
-		id:           idOracle12,
-		name:         "oracle (12c+)",
-		quote:        quoteDouble,
-		placeholder:  colonPlaceholder,
-		paginate:     pagOracle12,
-		paginateTies: pagFetchWithTies,
-		identity:     IdentityGenerated,
-		upsertStyle:  UpsertStyleMerge,
-		stringAgg:    StringAggOracle,
-		quoteChar:    '"',
-		ph:           placeholderColon,
-		rxStyle:      regexFunc,
-		lockOf:       lockOfColumns,
-		interval:     intervalStandard,
-		jsonAgg:      "JSON_ARRAYAGG",
+		id:               idOracle12,
+		name:             "oracle (12c+)",
+		quote:            quoteDouble,
+		placeholder:      colonPlaceholder,
+		paginate:         pagOracle12,
+		paginateTies:     pagFetchWithTies,
+		identity:         IdentityGenerated,
+		upsertStyle:      UpsertStyleMerge,
+		alter:            alterStyleOracle,
+		tempKeyword:      "GLOBAL TEMPORARY",
+		generatedStored:  false,
+		seqCycleNeedsMax: true,
+		stringAgg:        StringAggOracle,
+		quoteChar:        '"',
+		ph:               placeholderColon,
+		rxStyle:          regexFunc,
+		lockOf:           lockOfColumns,
+		interval:         intervalStandard,
+		jsonAgg:          "JSON_ARRAYAGG",
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
 	Oracle11 Dialect = &dialect{
-		id:          idOracle11,
-		name:        "oracle (11g)",
-		quote:       quoteDouble,
-		placeholder: colonPlaceholder,
-		paginate:    pagOracle11,
-		identity:    IdentityNone,
-		upsertStyle: UpsertStyleMerge,
-		stringAgg:   StringAggOracle,
-		quoteChar:   '"',
-		ph:          placeholderColon,
-		rxStyle:     regexFunc,
-		lockOf:      lockOfColumns,
-		interval:    intervalStandard,
+		id:               idOracle11,
+		name:             "oracle (11g)",
+		quote:            quoteDouble,
+		placeholder:      colonPlaceholder,
+		paginate:         pagOracle11,
+		identity:         IdentityNone,
+		upsertStyle:      UpsertStyleMerge,
+		alter:            alterStyleOracle,
+		tempKeyword:      "GLOBAL TEMPORARY",
+		generatedStored:  false,
+		seqCycleNeedsMax: true,
+		stringAgg:        StringAggOracle,
+		quoteChar:        '"',
+		ph:               placeholderColon,
+		rxStyle:          regexFunc,
+		lockOf:           lockOfColumns,
+		interval:         intervalStandard,
 	}
 
 	// Oracle is an alias for Oracle12.

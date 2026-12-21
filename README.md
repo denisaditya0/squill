@@ -166,6 +166,26 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | bitwise operators (& | ~ << >>) | native | native | native | unsupported | unsupported |
 | bitwise XOR | native | native | unsupported | unsupported | unsupported |
 | ON CONFLICT ... WHERE (partial index predicate) | native | unsupported | native | unsupported | unsupported |
+| ALTER COLUMN type | native | native | unsupported | native | native |
+| ALTER COLUMN SET/DROP DEFAULT | native | native | unsupported | native | native |
+| ALTER COLUMN SET/DROP NOT NULL | native | unsupported | unsupported | native | native |
+| ALTER TABLE ADD CONSTRAINT | native | native | unsupported | native | native |
+| ALTER TABLE DROP CONSTRAINT | native | unsupported | unsupported | native | native |
+| ALTER TABLE RENAME TO | native | native | native | native | native |
+| CREATE OR REPLACE VIEW | native | native | unsupported | native | native |
+| CREATE VIEW IF NOT EXISTS | unsupported | unsupported | native | unsupported | unsupported |
+| DROP VIEW IF EXISTS | native | native | native | unsupported | unsupported |
+| CREATE SEQUENCE | native | unsupported | unsupported | native | native |
+| DROP SEQUENCE | native | unsupported | unsupported | native | native |
+| DROP SEQUENCE IF EXISTS | native | unsupported | unsupported | unsupported | unsupported |
+| CREATE TABLE AS SELECT | native | native | native | native | native |
+| CREATE TEMPORARY TABLE | native | native | native | native | native |
+| generated columns | native | native | native | native | native |
+| expression indexes | native | native | native | native | native |
+| DESC index columns | native | native | native | native | native |
+| index INCLUDE columns | native | unsupported | unsupported | unsupported | unsupported |
+| INSERT IGNORE | unsupported | native | native | unsupported | unsupported |
+| REPLACE INTO | unsupported | native | native | unsupported | unsupported |
 | IDENTITY / AUTO_INCREMENT columns | native | native | emulated | native | unsupported |
 | CREATE TABLE IF NOT EXISTS | native | native | native | unsupported | unsupported |
 | boolean literals | native | native | native | emulated | emulated |

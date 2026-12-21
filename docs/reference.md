@@ -36,18 +36,21 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | Statement | Factory | Status | Notes |
 |---|---|---|---|
 | `SELECT` | `db.Select(cols...)` / `db.SelectFrom(t)` | ✅ | `cols` = typed fields, `Raw`, `As(...)`, `Subquery`, or raw string; empty = `SELECT *` |
-| `INSERT` | `db.InsertInto(t)` | ✅ | `.Columns(...)`, `.Values(...)` (repeatable), `.OnConflict(...)` upsert (+ `.Where(...)` conditional update), `.Returning(...)`, `.With(...)` |
+| `INSERT` | `db.InsertInto(t)`, `db.ReplaceInto(t)` | ✅ | `.Columns(...)`, `.Values(...)` (repeatable), `.Ignore()` (MySQL `INSERT IGNORE`, SQLite `INSERT OR IGNORE`), `.OnConflict(...)` upsert (+ `.Where(...)` conditional update), `.Returning(...)`, `.With(...)`; `ReplaceInto` is MySQL `REPLACE INTO` / SQLite `INSERT OR REPLACE` (`FeatureReplaceInto`) |
 | `UPDATE` | `db.Update(t)` | ✅ | `.Set(col, val)`, `.Where(...)`, `.Returning(...)`, `.With(...)` |
 | `DELETE` | `db.DeleteFrom(t)` | ✅ | `.Where(...)`, `.Returning(...)`, `.With(...)` |
 | `UNION` / `UNION ALL` / `INTERSECT` / `EXCEPT` (+ `ALL` variants) | `db.Union`, `db.UnionAll`, `db.Intersect`, `db.Except`, `db.IntersectAll`, `db.ExceptAll` (+ chaining) | ✅ | `.OrderBy`, `.Limit`, `.Offset`, `.With`, `.Parenthesized()` (PG/MySQL/Oracle; SQLite unsupported); MySQL 8.0.31+/SQLite 3.39+ for `INTERSECT`/`EXCEPT`; `INTERSECT ALL`/`EXCEPT ALL` PG/MySQL only (`FeatureSetOpAll`); Oracle renders `EXCEPT` as `MINUS` (`FeatureExcept` emulated) |
 | `VALUES` statement | `db.Values(rows...)` | ✅ | PG/SQLite `VALUES (...), (...)`; MySQL emulated `VALUES ROW(...), ROW(...)`; Oracle unsupported |
 | Raw SQL command | `db.RawSQL(sql, args...)` / `pg.RawSQL(...)` | ✅ | `?` placeholders rewritten per dialect; `??` literal `?` |
 | `WITH` / `WITH RECURSIVE` | `db.With(name, q)` / `db.WithRecursive(name, q)` + `.With(ctes...)` on any statement | ✅ | `.Columns(...)`, `.Ref()` for FROM; `.Materialized()`/`.NotMaterialized()` on PG/SQLite; Oracle omits `RECURSIVE` |
-| `CREATE TABLE` | `db.CreateTable(t)` | ✅ | columns with logical `Type`, inline `NotNull/PrimaryKey/Unique/Default/DefaultExpr/Identity`, `IfNotExists`; table-level `PrimaryKey(cols...)`, `Unique(cols...)`, `ForeignKey(cols, refTable[, refCols...]).OnDelete/OnUpdate(action)`, `Check(cond)` (after columns use `.Table()` or keep the builder). Referential actions are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`, `SET DEFAULT`, `NO ACTION`). Still out of scope: generated columns, temp tables, `CREATE TABLE AS SELECT`. |
-| `CREATE INDEX` | `db.CreateIndex(name).On(table).Columns(cols...).Unique().IfNotExists().Where(cond...)` | ✅ | `IF NOT EXISTS` and partial `WHERE` native PG/SQLite only (MySQL/Oracle `*UnsupportedError`); no expression/`INCLUDE`/ordered index columns yet |
+| `CREATE TABLE` | `db.CreateTable(t)` | ✅ | columns with logical `Type`, inline `NotNull/PrimaryKey/Unique/Default/DefaultExpr/Identity/GeneratedAs(expr)`, `IfNotExists`, `Temporary()` (`CREATE TEMPORARY TABLE`, Oracle `CREATE GLOBAL TEMPORARY TABLE`); table-level `PrimaryKey(cols...)`, `Unique(cols...)`, `ForeignKey(cols, refTable[, refCols...]).OnDelete/OnUpdate(action)`, `Check(cond)` (after columns use `.Table()` or keep the builder). Generated columns render `STORED` (PG/MySQL/SQLite) or `VIRTUAL` (Oracle). Referential actions are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`, `SET DEFAULT`, `NO ACTION`). |
+| `CREATE TABLE AS` | `db.CreateTableAs(t, query).Temporary().Columns(cols...)` | ✅ | `CREATE TABLE t [(cols)] AS SELECT ...`; query placeholders/args are shared with the outer statement |
+| `CREATE INDEX` | `db.CreateIndex(name).On(table).Columns(cols...).Expressions(exprs...).Descend(cols...).Include(cols...).Unique().IfNotExists().Where(cond...)` | ✅ | expression indexes on all built-in dialects (MySQL double-parens its key parts); `DESC` key parts all dialects; `INCLUDE` PostgreSQL only (`FeatureIndexInclude`); `IF NOT EXISTS` and partial `WHERE` native PG/SQLite only |
 | `DROP INDEX` | `db.DropIndex(name).IfExists().On(table)` | ✅ | `IF EXISTS` PG/SQLite only; MySQL requires `.On(table)` (`DROP INDEX name ON table`); names accept a `schema.index` path except MySQL |
 | `DROP TABLE` / `TRUNCATE` | `db.DropTable(t).IfExists()`, `db.Truncate(t)` | ✅ | `DROP TABLE IF EXISTS` PG/MySQL/SQLite (Oracle unsupported); `TRUNCATE` PG/MySQL/Oracle (SQLite unsupported) |
-| `ALTER TABLE` (basic) | `db.AlterTable(t).AddColumn/DropColumn/RenameColumn` | ✅ | single action on any dialect; multi-action PG/MySQL only (PG cannot combine `RENAME COLUMN` with other actions); Oracle renders `ADD ("col" TYPE)` |
+| `ALTER TABLE` | `db.AlterTable(t).AddColumn/DropColumn/RenameColumn/AlterColumn(name, type)/ColumnDefault/ColumnDefaultExpr/DropColumnDefault/SetNotNull/DropNotNull/AddUnique/AddCheck/AddForeignKey/DropConstraint/RenameTable` | ✅ | single action on any dialect; multi-action PG/MySQL only (PG cannot combine a rename with other actions); type/default/not-null Oracle renders `MODIFY (...)`, MySQL `MODIFY COLUMN` (MySQL replaces the whole column definition, so re-specify nullability/defaults); `DropConstraint` PG/Oracle (MySQL needs a constraint kind); full support matrix per `FeatureAlter*` |
+| Views | `db.CreateView(name, query).OrReplace().IfNotExists().Columns(cols...)`, `db.DropView(name).IfExists()` | ✅ | `OR REPLACE` PG/MySQL/Oracle; `CREATE VIEW IF NOT EXISTS`/`DROP VIEW IF EXISTS` SQLite (+ PG/MySQL for `DROP VIEW IF EXISTS`); Oracle lacks `IF EXISTS` (`*UnsupportedError`) |
+| Sequences | `db.CreateSequence(name).Start(n).IncrementBy(n).MinValue(n).MaxValue(n).Cache(n).Cycle()`, `db.DropSequence(name).IfExists()` | ✅ PG/Oracle | MySQL/SQLite `*UnsupportedError`; Oracle requires `MaxValue()` when `Cycle()` (renders an error instead of SQL that fails); `DROP SEQUENCE IF EXISTS` PG only |
 | Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()`; `.OnConflict().OnConstraint(name)`; `.Where(conds...)` after DoUpdate | ✅ | PG/SQLite `ON CONFLICT`; MySQL `ON DUPLICATE KEY UPDATE`; Oracle rewritten to `MERGE`; conditional `WHERE` and `ON CONSTRAINT` per matrix (`FeatureUpsertUpdateWhere`, `FeatureUpsertOnConstraint`) |
 | Transaction control (`BEGIN`, `COMMIT`, ...) | not AST — `squill/exec` | ✅ | `exec.WithTx`; savepoints via `Tx.Savepoint/RollbackTo` |
 
@@ -295,8 +298,13 @@ db.CreateTable("users").
   MySQL requires explicit referenced columns (`FeatureForeignKeyImplicitTarget`),
   Oracle has no `ON UPDATE` (`FeatureForeignKeyOnUpdate`) and only
   `ON DELETE CASCADE` / `SET NULL` (`FeatureForeignKeyDeleteExtended`).
-- Still out of scope in `CREATE TABLE`: generated columns, temp tables,
-  `CREATE TABLE AS SELECT`, named constraints.
+- Generated columns accept any constant expression (the DDL bind check
+  rejects parameters); `STORED` on PG/MySQL/SQLite, `VIRTUAL` on Oracle, and
+  `GeneratedAs` cannot combine with `Default`/`Identity`. `CreateTableAs` and
+  `Temporary` cover CTAS/temp tables.
+- Named constraints inside `CREATE TABLE` remain out of scope; use
+  `AlterTable(...).AddUnique/AddCheck/AddForeignKey` after the fact or the
+  `Table()` constraint helpers.
 - DDL table arguments accept a single dotted `schema.table` path and quote each
   part (`CREATE TABLE "public"."users"`, `DROP TABLE`, `TRUNCATE`, `ALTER TABLE`,
   `CREATE INDEX ... ON schema.table`). `DROP INDEX` names accept `schema.index`
@@ -419,7 +427,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go`, `locking_test.go`, `operators_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go`, `locking_test.go`, `operators_test.go`, `ddl_extra_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |

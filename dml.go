@@ -20,6 +20,8 @@ type InsertBuilder struct {
 	updateWhere   []Expr
 	fromSelect    Expr
 	defaultValues bool
+	ignore        bool
+	replace       bool
 }
 
 // InsertInto starts an INSERT INTO t.
@@ -29,6 +31,24 @@ func (db *DB) InsertInto(t any) *InsertBuilder {
 		e = invalidExpr{t}
 	}
 	return &InsertBuilder{db: db, into: e}
+}
+
+// ReplaceInto starts a MySQL REPLACE INTO t / SQLite INSERT OR REPLACE INTO t
+// statement (delete-then-insert semantics). PostgreSQL and Oracle return
+// *UnsupportedError (FeatureReplaceInto); use OnConflict/DoUpdate there.
+func (db *DB) ReplaceInto(t any) *InsertBuilder {
+	b := db.InsertInto(t)
+	b.replace = true
+	return b
+}
+
+// Ignore makes the insert ignore conflicting rows: INSERT IGNORE INTO (MySQL)
+// or INSERT OR IGNORE INTO (SQLite). PostgreSQL/PostgreSQL have no such
+// modifier (use OnConflict/DoNothing) and return *UnsupportedError
+// (FeatureInsertIgnore). Cannot be combined with ReplaceInto/OnConflict.
+func (b *InsertBuilder) Ignore() *InsertBuilder {
+	b.ignore = true
+	return b
 }
 
 // Columns sets the target column list.
@@ -113,6 +133,10 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 		c.fail(errors.New("squill: Where on INSERT requires OnConflict(...).DoUpdate/DoUpdateSet"))
 		return
 	}
+	if (b.ignore || b.replace) && b.upsert != nil {
+		c.fail(errors.New("squill: Ignore()/ReplaceInto cannot be combined with OnConflict"))
+		return
+	}
 	if b.defaultValues {
 		if len(b.rows) > 0 || len(b.cols) > 0 || b.fromSelect != nil || b.upsert != nil {
 			c.fail(errors.New("squill: DefaultValues cannot be combined with Columns, Values, FromSelect or OnConflict"))
@@ -123,8 +147,9 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 			return
 		}
 		writeWith(c, b.with)
-		c.write("INSERT INTO ")
-		b.into.writeSQL(c)
+		if !b.writeInsertPrefix(c) {
+			return
+		}
 		if c.d.Support(FeatureDefaultValues) == SupportEmulated {
 			c.write(" () VALUES ()")
 		} else {
@@ -147,8 +172,9 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 			return
 		}
 		writeWith(c, b.with)
-		c.write("INSERT INTO ")
-		b.into.writeSQL(c)
+		if !b.writeInsertPrefix(c) {
+			return
+		}
 		if len(b.cols) > 0 {
 			c.write(" (")
 			writeIdentList(c, b.cols)
@@ -277,9 +303,39 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 }
 
 // writeInsertHead renders INSERT INTO table [(cols)] VALUES (...), (...).
-func (b *InsertBuilder) writeInsertHead(c *ctx) {
-	c.write("INSERT INTO ")
+func (b *InsertBuilder) writeInsertPrefix(c *ctx) bool {
+	ignore, replace := "", ""
+	if m, ok := c.d.(insertModifier); ok {
+		ignore, replace = m.insertModifierPrefixes()
+	}
+	switch {
+	case b.ignore && b.replace:
+		c.fail(errors.New("squill: Ignore() cannot be combined with ReplaceInto"))
+		return false
+	case b.ignore:
+		if !c.d.Supports(FeatureInsertIgnore) || ignore == "" {
+			c.unsupported(FeatureInsertIgnore)
+			return false
+		}
+		c.write(ignore)
+	case b.replace:
+		if !c.d.Supports(FeatureReplaceInto) || replace == "" {
+			c.unsupported(FeatureReplaceInto)
+			return false
+		}
+		c.write(replace)
+	default:
+		c.write("INSERT INTO")
+	}
+	c.writeByte(' ')
 	b.into.writeSQL(c)
+	return c.err == nil
+}
+
+func (b *InsertBuilder) writeInsertHead(c *ctx) {
+	if !b.writeInsertPrefix(c) {
+		return
+	}
 	if len(b.cols) > 0 {
 		c.write(" (")
 		writeIdentList(c, b.cols)
