@@ -2,6 +2,9 @@
 
 [![CI](https://github.com/denisaditya0/squill/actions/workflows/ci.yml/badge.svg)](https://github.com/denisaditya0/squill/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-denisaditya0.github.io%2Fsquill-blue)](https://denisaditya0.github.io/squill/)
+[![pkg.go.dev](https://pkg.go.dev/badge/github.com/denisaditya0/squill.svg)](https://pkg.go.dev/github.com/denisaditya0/squill)
+[![Go Report Card](https://goreportcard.com/badge/github.com/denisaditya0/squill)](https://goreportcard.com/report/github.com/denisaditya0/squill)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Dialect-first SQL query builder for Go. Not an ORM.**
 
@@ -47,9 +50,19 @@ sql, args, err := pg.Select("id", "name").From("users").
 	ToSQL()
 ```
 
+## Install
+
+```sh
+go get github.com/denisaditya0/squill@v0.1.0
+```
+
+Core has zero third-party dependencies; `squill/exec` uses only the standard
+library. Release history: [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Docs
 
-- [`AGENTS.md`](AGENTS.md) — contributor/agent ground rules and playbooks
+- [`CHANGELOG.md`](CHANGELOG.md) - releases, `0.1.x` hardening plan, versioning
+- [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
 - [`docs/reference.md`](docs/reference.md) — public surface map (statements → clauses → expressions → functions) and coverage map
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
