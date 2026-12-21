@@ -98,6 +98,7 @@ Upsert notes (`upsert.go`):
 - Oracle: rewritten to `MERGE INTO t sqlb_t USING (SELECT ? AS "c", ... FROM dual [UNION ALL ...]) sqlb_s ON (...)`; requires `Columns`, target columns must be in `Columns`, updating a conflict-target column fails early (ORA-38104), `DoNothing`/`RETURNING` unsupported.
 - Conditional update: `.Where(conds...)` on the insert (after `DoUpdate`/`DoUpdateSet`) renders `ON CONFLICT ... DO UPDATE SET ... WHERE ...` on PostgreSQL/SQLite and `WHEN MATCHED THEN UPDATE SET ... WHERE ...` in Oracle `MERGE`. Refer to the existing row with `Existing[T](col)`: it is qualified by the insert target (`"users"."col"`) on PostgreSQL/SQLite (PostgreSQL rejects an unqualified target column as ambiguous with `EXCLUDED`), and renders `sqlb_t."col"` on Oracle. MySQL returns `*UnsupportedError` (`FeatureUpsertUpdateWhere`); combining with `DoNothing` or using `Where` without an upsert fails.
 - `OnConflict().OnConstraint("users_email_key")` targets a named constraint on PostgreSQL (`ON CONFLICT ON CONSTRAINT "users_email_key"`; `FeatureUpsertOnConstraint`, other dialects `*UnsupportedError`). Cannot be combined with target columns; works with `DoNothing` too.
+- `OnConflict("email").TargetWhere(pred)` adds the partial-index predicate: `ON CONFLICT ("email") WHERE pred DO ...` (PostgreSQL, SQLite; `FeatureUpsertTargetWhere`). Conditions are ANDed and bound; cannot be combined with `OnConstraint`; MySQL/Oracle return `*UnsupportedError`.
 - `FeatureUpsert`: native PG/MySQL/SQLite, emulated Oracle; `FeatureUpsertDoNothing`: PG/SQLite native only.
 - INSERT rows must match the `Columns` count (`row N has X values but Y columns` error).
 
@@ -132,6 +133,11 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Bound value | `Val[T](v)` | ✅ | bound parameter, usable anywhere an `Expr`/`Value[T]` is accepted |
 | Raw expression | `Raw(sql, args...)`, `RawValue[T](sql, args...)` | ✅ | `?` placeholders, `??` escape, arg mismatch = error |
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Mod` (generic over `Number`) | ✅ | renders parenthesised `(a + b)`; pass `Val(...)` for constants |
+| Unary / bitwise | `Neg`, `BitNot`, `BitAnd`, `BitOr`, `BitXor`, `ShiftLeft`, `ShiftRight` | ✅ | `Neg` all dialects; bitwise PG/MySQL/SQLite (`FeatureBitwise`), `BitXor` PG (`#`)/MySQL (`^`) only (`FeatureBitwiseXor`); Oracle `*UnsupportedError` |
+| `COLLATE` | `Collate(v, "name")` | ✅ PG/MySQL/SQLite | renders `(expr COLLATE "name")` with the collation identifier-quoted; Oracle 12c–21c `*UnsupportedError` (Oracle 23ai added the operator, so the profile stays fail-closed) |
+| `AT TIME ZONE` | `AtTimeZone(v, "zone")` | ✅ PG/Oracle | renders `(expr AT TIME ZONE 'zone')`; zone is an escaped code-constant literal (Oracle requires a literal); MySQL/SQLite `*UnsupportedError` |
+| `EXTRACT` | `Extract(field, expr)` with `ExtractYear` … `ExtractTimeZoneMn` | ✅ PG/MySQL/Oracle | field is an allowlisted token rendered as `EXTRACT(YEAR FROM expr)`; SQLite `*UnsupportedError` |
+| `INTERVAL` literal | `IntervalValue(n, unit)` | ✅ PG/Oracle | `INTERVAL '1' DAY` / `INTERVAL '2' HOUR`; count inlined (`uint64`), unit from the `Interval*` allowlist; MySQL (no interval value expression) and SQLite `*UnsupportedError` |
 | `CASE` | `NewCase[T](operand any)` → `.When(cond, result)`, `.Else(v)` | ✅ | nil operand = searched CASE; embeds `Value[T]` (pass `.Value` to helpers like `Sum`) |
 | `CAST` | `Cast[T](expr, "numeric(10,2)")`, `CastType[T](expr, squill.Decimal(10, 2))` | ✅ | raw type text validated against a strict type-name pattern; `CastType` renders a logical `Type` per dialect |
 | NULL-safe compare | `IsDistinctFrom(v)`, `IsNotDistinctFrom(v)`, `IsDistinctFromField(o)`, `IsNotDistinctFromField(o)` | ✅ | native PG/SQLite (SQLite 3.39+); emulated with NULL checks MySQL/Oracle (bound args repeat in SQL) |
@@ -243,6 +249,10 @@ SQLite 6 (static STRICT types), Oracle 12c+ 26, Oracle 11g 24 (see
 | `TimestampTZ` | `TIMESTAMPTZ` | `TIMESTAMP` | `TEXT` | `TIMESTAMP WITH TIME ZONE` | `TIMESTAMP WITH TIME ZONE` |
 | `UUID` | `UUID` | `CHAR(36)` | `TEXT` | `RAW(16)` | `RAW(16)` |
 | `JSON` | `JSONB` | `JSON` | `TEXT` | `CLOB` | `CLOB` |
+| `Time` | `TIME` | `TIME` | `TEXT` | ❌ | ❌ |
+| `TimeTZ` | `TIMETZ` | ❌ | `TEXT` | ❌ | ❌ |
+| `Bit(n)` | `BIT(n)` | `BIT(n)` | ❌ | ❌ | ❌ |
+| `IntervalType` | `INTERVAL` | ❌ | ❌ | `INTERVAL DAY TO SECOND` | `INTERVAL DAY TO SECOND` |
 
 - Invalid params (`VarChar(0)`, `Decimal(5,6)`, unset `Type{}`, bad `NativeType`) fail at `ToSQL`.
 - `Column[T]`/`Field[T]` still carries only the Go/scan type; SQL types live here, in `CastType`,
@@ -409,7 +419,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go`, `locking_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go`, `locking_test.go`, `operators_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |

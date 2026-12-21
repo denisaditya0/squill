@@ -159,6 +159,13 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | JSON aggregation (JSON_AGG / JSON_ARRAYAGG) | native | native | native | native | unsupported |
 | BOOL_AND / BOOL_OR | native | unsupported | unsupported | unsupported | unsupported |
 | GROUPING() | native | native | unsupported | native | native |
+| COLLATE | native | native | native | unsupported | unsupported |
+| AT TIME ZONE | native | unsupported | unsupported | native | native |
+| EXTRACT(field FROM ...) | native | native | unsupported | native | native |
+| INTERVAL value literals | native | unsupported | unsupported | native | native |
+| bitwise operators (& | ~ << >>) | native | native | native | unsupported | unsupported |
+| bitwise XOR | native | native | unsupported | unsupported | unsupported |
+| ON CONFLICT ... WHERE (partial index predicate) | native | unsupported | native | unsupported | unsupported |
 | IDENTITY / AUTO_INCREMENT columns | native | native | emulated | native | unsupported |
 | CREATE TABLE IF NOT EXISTS | native | native | native | unsupported | unsupported |
 | boolean literals | native | native | native | emulated | emulated |

@@ -96,6 +96,12 @@ type jsonAggNamer interface {
 	jsonAggFunc() string
 }
 
+// bitXorNamer reports the dialect's bitwise XOR operator (PostgreSQL "#",
+// MySQL "^"); empty means the dialect has no bitwise XOR.
+type bitXorNamer interface {
+	bitXorOperator() string
+}
+
 type placeholderStyle int
 
 const (
@@ -157,6 +163,7 @@ type dialect struct {
 	lockOf           lockOfStyle
 	interval         intervalStyle
 	jsonAgg          string
+	bitXor           string
 }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
@@ -255,6 +262,8 @@ func (d *dialect) lockOfTargetStyle() lockOfStyle { return d.lockOf }
 func (d *dialect) intervalLiteralStyle() intervalStyle { return d.interval }
 
 func (d *dialect) jsonAggFunc() string { return d.jsonAgg }
+
+func (d *dialect) bitXorOperator() string { return d.bitXor }
 
 func quoteDouble(s string) string    { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 func quoteBacktick(s string) string  { return "`" + strings.ReplaceAll(s, "`", "``") + "`" }
@@ -366,6 +375,7 @@ var (
 		lockOf:       lockOfTables,
 		interval:     intervalStandard,
 		jsonAgg:      "JSON_AGG",
+		bitXor:       "#",
 	}
 
 	MySQL Dialect = &dialect{
@@ -386,6 +396,7 @@ var (
 		lockOf:           lockOfTables,
 		interval:         intervalMySQLStyle,
 		jsonAgg:          "JSON_ARRAYAGG",
+		bitXor:           "^",
 	}
 
 	SQLite Dialect = &dialect{

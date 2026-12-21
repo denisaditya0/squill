@@ -210,6 +210,16 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 			c.unsupported(FeatureUpsertDoNothing)
 			return
 		}
+		if len(u.targetWhere) > 0 {
+			if u.constraintSet {
+				c.fail(errors.New("squill: TargetWhere cannot be combined with OnConstraint"))
+				return
+			}
+			if c.d.Support(FeatureUpsertTargetWhere) == SupportNone {
+				c.unsupported(FeatureUpsertTargetWhere)
+				return
+			}
+		}
 		if !u.doNothing && len(u.assignments) == 0 {
 			c.fail(errors.New("squill: upsert DoUpdate requires at least one column or assignment"))
 			return

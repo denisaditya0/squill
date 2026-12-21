@@ -25,6 +25,10 @@ const (
 	typeTimestampTZ
 	typeUUID
 	typeJSON
+	typeTime
+	typeTimeTZ
+	typeBit
+	typeInterval
 	typeNative
 )
 
@@ -68,7 +72,16 @@ var (
 	TimestampTZ Type = Type{kind: typeTimestampTZ}
 	UUID        Type = Type{kind: typeUUID}
 	JSON        Type = Type{kind: typeJSON}
+	// Time is a time-of-day without a zone.
+	Time Type = Type{kind: typeTime}
+	// TimeTZ is a time-of-day with a zone.
+	TimeTZ Type = Type{kind: typeTimeTZ}
+	// IntervalType is a SQL interval column type (PostgreSQL, Oracle).
+	IntervalType Type = Type{kind: typeInterval}
 )
+
+// Bit returns a fixed-length bit-string type, BIT(n) (PostgreSQL, MySQL).
+func Bit(n int) Type { return Type{kind: typeBit, n: n} }
 
 // Char returns a fixed-length character type (CHAR(n) / CHAR(n); TEXT on
 // SQLite, which treats length as an affinity hint).
@@ -106,6 +119,10 @@ func (t Type) validate() error {
 		if t.n <= 0 {
 			return fmt.Errorf("squill: Char length must be > 0, got %d", t.n)
 		}
+	case typeBit:
+		if t.n <= 0 {
+			return fmt.Errorf("squill: Bit length must be > 0, got %d", t.n)
+		}
 	case typeDecimal:
 		if t.n <= 0 || t.scale < 0 || t.scale > t.n {
 			return fmt.Errorf("squill: Decimal(%d,%d) requires precision > 0 and 0 <= scale <= precision", t.n, t.scale)
@@ -138,6 +155,10 @@ var typeNames = map[dialectID]map[typeKind]string{
 		typeTimestampTZ: "TIMESTAMPTZ",
 		typeUUID:        "UUID",
 		typeJSON:        "JSONB",
+		typeTime:        "TIME",
+		typeTimeTZ:      "TIMETZ",
+		typeBit:         "BIT(%d)",
+		typeInterval:    "INTERVAL",
 	},
 	idMySQL: {
 		typeBool:        "BOOLEAN",
@@ -155,6 +176,8 @@ var typeNames = map[dialectID]map[typeKind]string{
 		typeTimestampTZ: "TIMESTAMP",
 		typeUUID:        "CHAR(36)",
 		typeJSON:        "JSON",
+		typeTime:        "TIME",
+		typeBit:         "BIT(%d)",
 	},
 	idSQLite: {
 		typeBool:        "INTEGER",
@@ -172,6 +195,8 @@ var typeNames = map[dialectID]map[typeKind]string{
 		typeTimestampTZ: "TEXT",
 		typeUUID:        "TEXT",
 		typeJSON:        "TEXT",
+		typeTime:        "TEXT",
+		typeTimeTZ:      "TEXT",
 	},
 	idOracle12: {
 		typeBool:        "NUMBER(1)",
@@ -189,6 +214,7 @@ var typeNames = map[dialectID]map[typeKind]string{
 		typeTimestampTZ: "TIMESTAMP WITH TIME ZONE",
 		typeUUID:        "RAW(16)",
 		typeJSON:        "CLOB",
+		typeInterval:    "INTERVAL DAY TO SECOND",
 	},
 	idOracle11: {
 		typeBool:        "NUMBER(1)",
@@ -206,6 +232,7 @@ var typeNames = map[dialectID]map[typeKind]string{
 		typeTimestampTZ: "TIMESTAMP WITH TIME ZONE",
 		typeUUID:        "RAW(16)",
 		typeJSON:        "CLOB",
+		typeInterval:    "INTERVAL DAY TO SECOND",
 	},
 }
 
@@ -225,7 +252,7 @@ func (d *dialect) RenderType(t Type) (string, error) {
 		return "", &UnsupportedError{Dialect: d.name, Feature: Feature("column type")}
 	}
 	switch t.kind {
-	case typeVarChar, typeChar:
+	case typeVarChar, typeChar, typeBit:
 		if strings.Contains(name, "%d") {
 			return fmt.Sprintf(name, t.n), nil
 		}

@@ -85,3 +85,21 @@ func TextSearchMatch(doc, query any) squill.Value[bool] {
 	}
 	return squill.NewValue[bool](squill.Op(doc, "@@", rhs))
 }
+
+// ---------- array operators ----------
+
+// ArrayContains renders (a @> b): the left array contains the right one.
+// Both sides are PostgreSQL array expressions (columns or Raw).
+func ArrayContains(a, b any) squill.Value[bool] {
+	return squill.NewValue[bool](squill.Op(a, "@>", b))
+}
+
+// ArrayContainedBy renders (a <@ b): the left array is contained by the right.
+func ArrayContainedBy(a, b any) squill.Value[bool] {
+	return squill.NewValue[bool](squill.Op(a, "<@", b))
+}
+
+// ArrayOverlaps renders (a && b): the arrays share at least one element.
+func ArrayOverlaps(a, b any) squill.Value[bool] {
+	return squill.NewValue[bool](squill.Op(a, "&&", b))
+}

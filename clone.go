@@ -48,6 +48,7 @@ func (b *InsertBuilder) Clone() *InsertBuilder {
 	if b.upsert != nil {
 		u := *b.upsert
 		u.target = append([]string(nil), b.upsert.target...)
+		u.targetWhere = append([]Expr(nil), b.upsert.targetWhere...)
 		u.assignments = append([]Assignment(nil), b.upsert.assignments...)
 		c.upsert = &u
 	}

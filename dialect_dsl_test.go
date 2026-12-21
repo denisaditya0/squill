@@ -113,3 +113,22 @@ func TestMySQLSQLiteOracleExpressionHelpers(t *testing.T) {
 	check(t, "oracle json path quote escaping", oracle.Default.Select(oracle.JSONValue(meta, "$.a'b")).From(users),
 		`SELECT JSON_VALUE("users"."meta", '$.a''b') FROM "users"`, nil)
 }
+
+func TestPGArrayOperators(t *testing.T) {
+	check(t, "array contains", pg.Default.Select(usersID).From(users).
+		Where(pg.ArrayContains(usersName, squill.Raw(`ARRAY['a']`))),
+		`SELECT "users"."id" FROM "users" WHERE ("users"."name" @> ARRAY['a'])`, nil)
+
+	check(t, "array contained by", pg.Default.Select(usersID).From(users).
+		Where(pg.ArrayContainedBy(usersName, squill.Raw(`ARRAY['a','b']`))),
+		`SELECT "users"."id" FROM "users" WHERE ("users"."name" <@ ARRAY['a','b'])`, nil)
+
+	check(t, "array overlaps", pg.Default.Select(usersID).From(users).
+		Where(pg.ArrayOverlaps(usersName, squill.Raw(`ARRAY['a','b']`))),
+		`SELECT "users"."id" FROM "users" WHERE ("users"."name" && ARRAY['a','b'])`, nil)
+
+	// ANY(array) composes through squill.Any with a raw array expression.
+	check(t, "any array", pg.Default.Select(usersID).From(users).
+		Where(squill.Any(usersID, "=", squill.Raw("ARRAY[1,2,3]"))),
+		`SELECT "users"."id" FROM "users" WHERE "users"."id" = ANY (ARRAY[1,2,3])`, nil)
+}

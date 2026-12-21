@@ -32,6 +32,7 @@ type upsertClause struct {
 	constraint    string
 	constraintSet bool
 	doNothing     bool
+	targetWhere   []Expr
 	assignments   []Assignment
 }
 
@@ -64,6 +65,21 @@ func (b *InsertBuilder) OnConflict(target ...string) *UpsertBuilder {
 func (u *UpsertBuilder) OnConstraint(name string) *UpsertBuilder {
 	u.clause.constraint = name
 	u.clause.constraintSet = true
+	return u
+}
+
+// TargetWhere adds a partial-index predicate to the conflict target:
+// ON CONFLICT (cols) WHERE predicate DO ... (PostgreSQL, SQLite). Conditions are
+// ANDed and nil entries skipped; values are bound. Cannot be combined with
+// OnConstraint (PostgreSQL rejects that form) and is unsupported on MySQL/Oracle
+// (*UnsupportedError, FeatureUpsertTargetWhere).
+//
+//	InsertInto(users).Columns("id", "email", "active").
+//	    Values(1, "a@x", true).
+//	    OnConflict("email").TargetWhere(Existing[bool]("active").Eq(true)).
+//	    DoUpdate("email")
+func (u *UpsertBuilder) TargetWhere(conds ...any) *UpsertBuilder {
+	u.clause.targetWhere = appendConds(u.clause.targetWhere, conds...)
 	return u
 }
 
@@ -197,31 +213,26 @@ func writeAssignments(c *ctx, assignments []Assignment) {
 // (after VALUES ...).
 func (b *InsertBuilder) writeUpsertTailOnConflict(c *ctx) {
 	u := b.upsert
-	if u.doNothing {
-		c.write(" ON CONFLICT")
-		if u.constraint != "" {
-			c.write(" ON CONSTRAINT ")
-			c.ident(u.constraint)
-		} else if len(u.target) > 0 {
-			c.write(" (")
-			writeIdentList(c, u.target)
-			c.writeByte(')')
-		}
-		c.write(" DO NOTHING")
-		return
-	}
-	if u.constraint == "" && len(u.target) == 0 {
+	if !u.doNothing && u.constraint == "" && len(u.target) == 0 {
 		c.fail(errors.New("squill: OnConflict(...).DoUpdate requires conflict target columns or OnConstraint"))
 		return
 	}
-	c.write(" ON CONFLICT ")
+	c.write(" ON CONFLICT")
 	if u.constraint != "" {
-		c.write("ON CONSTRAINT ")
+		c.write(" ON CONSTRAINT ")
 		c.ident(u.constraint)
-	} else {
-		c.writeByte('(')
+	} else if len(u.target) > 0 {
+		c.write(" (")
 		writeIdentList(c, u.target)
 		c.writeByte(')')
+	}
+	if len(u.targetWhere) > 0 {
+		c.write(" WHERE ")
+		writeCondList(c, u.targetWhere)
+	}
+	if u.doNothing {
+		c.write(" DO NOTHING")
+		return
 	}
 	c.write(" DO UPDATE SET ")
 	writeAssignments(c, u.assignments)

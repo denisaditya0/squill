@@ -28,6 +28,14 @@ const (
 	FeatureBoolAgg             Feature = "BOOL_AND / BOOL_OR"
 	FeatureGrouping            Feature = "GROUPING()"
 
+	FeatureCollate           Feature = "COLLATE"
+	FeatureAtTimeZone        Feature = "AT TIME ZONE"
+	FeatureExtract           Feature = "EXTRACT(field FROM ...)"
+	FeatureIntervalLiteral   Feature = "INTERVAL value literals"
+	FeatureBitwise           Feature = "bitwise operators (& | ~ << >>)"
+	FeatureBitwiseXor        Feature = "bitwise XOR"
+	FeatureUpsertTargetWhere Feature = "ON CONFLICT ... WHERE (partial index predicate)"
+
 	FeatureIdentity          Feature = "IDENTITY / AUTO_INCREMENT columns"
 	FeatureCreateIfNotExists Feature = "CREATE TABLE IF NOT EXISTS"
 	FeatureBoolLiteral       Feature = "boolean literals"
@@ -104,6 +112,13 @@ var AllFeatures = []Feature{
 	FeatureJSONAgg,
 	FeatureBoolAgg,
 	FeatureGrouping,
+	FeatureCollate,
+	FeatureAtTimeZone,
+	FeatureExtract,
+	FeatureIntervalLiteral,
+	FeatureBitwise,
+	FeatureBitwiseXor,
+	FeatureUpsertTargetWhere,
 	FeatureIdentity,
 	FeatureCreateIfNotExists,
 	FeatureBoolLiteral,
@@ -197,6 +212,13 @@ const (
 var featureSupport = map[dialectID]map[Feature]SupportLevel{
 	idPostgres: {
 		FeatureILike:                    SupportNative,
+		FeatureCollate:                  SupportNative,
+		FeatureAtTimeZone:               SupportNative,
+		FeatureExtract:                  SupportNative,
+		FeatureIntervalLiteral:          SupportNative,
+		FeatureBitwise:                  SupportNative,
+		FeatureBitwiseXor:               SupportNative,
+		FeatureUpsertTargetWhere:        SupportNative,
 		FeatureReturning:                SupportNative,
 		FeatureNullsOrdering:            SupportNative,
 		FeatureRightJoin:                SupportNative,
@@ -268,6 +290,13 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 	idMySQL: {
 		FeatureILike:                    SupportEmulated,
 		FeatureReturning:                SupportNone,
+		FeatureCollate:                  SupportNative,
+		FeatureAtTimeZone:               SupportNone,
+		FeatureExtract:                  SupportNative,
+		FeatureIntervalLiteral:          SupportNone,
+		FeatureBitwise:                  SupportNative,
+		FeatureBitwiseXor:               SupportNative,
+		FeatureUpsertTargetWhere:        SupportNone,
 		FeatureNullsOrdering:            SupportEmulated,
 		FeatureRightJoin:                SupportNative,
 		FeatureFullJoin:                 SupportNone,
@@ -337,6 +366,13 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 	},
 	idSQLite: {
 		FeatureILike:                    SupportEmulated,
+		FeatureCollate:                  SupportNative,
+		FeatureAtTimeZone:               SupportNone,
+		FeatureExtract:                  SupportNone,
+		FeatureIntervalLiteral:          SupportNone,
+		FeatureBitwise:                  SupportNative,
+		FeatureBitwiseXor:               SupportNone,
+		FeatureUpsertTargetWhere:        SupportNative,
 		FeatureReturning:                SupportNative,
 		FeatureNullsOrdering:            SupportNative,
 		FeatureRightJoin:                SupportNative,
@@ -419,6 +455,13 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWindow:                   SupportNative,
 		FeatureWindowFrameGroups:        SupportNone,
 		FeatureIdentity:                 SupportNative,
+		FeatureCollate:                  SupportNone,
+		FeatureAtTimeZone:               SupportNative,
+		FeatureExtract:                  SupportNative,
+		FeatureIntervalLiteral:          SupportNative,
+		FeatureBitwise:                  SupportNone,
+		FeatureBitwiseXor:               SupportNone,
+		FeatureUpsertTargetWhere:        SupportNone,
 		FeatureCreateIfNotExists:        SupportNone,
 		FeatureBoolLiteral:              SupportEmulated,
 		FeatureNamedWindow:              SupportNative,
@@ -489,6 +532,13 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureWindow:                   SupportNative,
 		FeatureWindowFrameGroups:        SupportNone,
 		FeatureIdentity:                 SupportNone,
+		FeatureCollate:                  SupportNone,
+		FeatureAtTimeZone:               SupportNative,
+		FeatureExtract:                  SupportNative,
+		FeatureIntervalLiteral:          SupportNative,
+		FeatureBitwise:                  SupportNone,
+		FeatureBitwiseXor:               SupportNone,
+		FeatureUpsertTargetWhere:        SupportNone,
 		FeatureNamedWindow:              SupportNone,
 		FeatureWindowFrameExclude:       SupportNone,
 		FeatureIgnoreNulls:              SupportNative,

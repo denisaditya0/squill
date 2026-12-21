@@ -514,6 +514,60 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native: contains("GROUPING("),
 		},
 		{
+			feature: squill.FeatureCollate,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.Collate(usersName, "C")).From(users)
+			},
+			native: contains("COLLATE "),
+		},
+		{
+			feature: squill.FeatureAtTimeZone,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.AtTimeZone(usersID, "UTC")).From(users)
+			},
+			native: contains("AT TIME ZONE 'UTC'"),
+		},
+		{
+			feature: squill.FeatureExtract,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.Extract(squill.ExtractYear, usersID)).From(users)
+			},
+			native: contains("EXTRACT(YEAR FROM "),
+		},
+		{
+			feature: squill.FeatureIntervalLiteral,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.IntervalValue(1, squill.IntervalDay)).From(users)
+			},
+			native: contains("INTERVAL"),
+		},
+		{
+			feature: squill.FeatureBitwise,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.BitAnd(usersID, usersID)).From(users)
+			},
+			native: contains(" & "),
+		},
+		{
+			feature: squill.FeatureBitwiseXor,
+			build: func(f *squill.DB) query {
+				return f.Select(squill.BitXor(usersID, usersID)).From(users)
+			},
+			native: func(sql string) bool {
+				return strings.Contains(sql, " # ") || strings.Contains(sql, " ^ ")
+			},
+		},
+		{
+			feature: squill.FeatureUpsertTargetWhere,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("email", "active").Values("a@x", true).
+					OnConflict("email").
+					TargetWhere(squill.Existing[bool]("active").Eq(true)).
+					DoUpdate("active")
+			},
+			native: contains(") WHERE "),
+		},
+		{
 			feature: squill.FeatureRollup,
 			build: func(f *squill.DB) query {
 				return f.Select(usersActive, squill.CountStar()).From(users).GroupBy(usersActive).Rollup(usersID)
