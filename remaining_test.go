@@ -112,7 +112,7 @@ func TestParenthesizedSetOps(t *testing.T) {
 
 	check(t, "parenthesized except oracle", oracle.Default.
 		Except(oracle.Default.Select(squill.Raw("1 FROM dual")), oracle.Default.Select(squill.Raw("2 FROM dual"))).Parenthesized(),
-		`(SELECT 1 FROM dual) EXCEPT (SELECT 2 FROM dual)`, nil)
+		`(SELECT 1 FROM dual) MINUS (SELECT 2 FROM dual)`, nil)
 
 	checkErr(t, "parenthesized set ops sqlite", sqlite.Default.
 		Union(sqlite.Default.Select(squill.Raw("1")), sqlite.Default.Select(squill.Raw("2"))).Parenthesized(),

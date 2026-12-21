@@ -217,6 +217,28 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			emulated: func(string) bool { return true },
 		},
 		{
+			feature: squill.FeatureUpsertUpdateWhere,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("email", "name").Values("a@x", "A").
+					OnConflict("email").DoUpdate("name").
+					Where(squill.Existing[bool]("active").Eq(true))
+			},
+			native: func(sql string) bool {
+				return strings.Contains(sql, " WHERE ") &&
+					(strings.Contains(sql, "DO UPDATE SET") || strings.Contains(sql, "WHEN MATCHED THEN UPDATE"))
+			},
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureUpsertOnConstraint,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("email", "name").Values("a@x", "A").
+					OnConflict().OnConstraint("users_email_key").DoUpdate("name")
+			},
+			native:   contains("ON CONFLICT ON CONSTRAINT"),
+			emulated: func(string) bool { return true },
+		},
+		{
 			feature: squill.FeatureMultiRowInsert,
 			build: func(f *squill.DB) query {
 				return f.InsertInto(users).Columns("name").Values("a").Values("b")
@@ -244,6 +266,16 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			emulated: contains(" = 1"),
 		},
 		{
+			feature: squill.FeatureIsUnknown,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Where(squill.IsUnknown(usersActive))
+			},
+			native: contains(" IS UNKNOWN"),
+			emulated: func(sql string) bool {
+				return strings.Contains(sql, " IS NULL") && !strings.Contains(sql, "IS UNKNOWN")
+			},
+		},
+		{
 			feature: squill.FeatureDropIfExists,
 			build: func(f *squill.DB) query {
 				return f.DropTable("t").IfExists()
@@ -257,6 +289,30 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 				return f.Truncate("t")
 			},
 			native:   contains("TRUNCATE TABLE"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureCreateIndexIfNotExists,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("idx").On("users").Columns("email").IfNotExists()
+			},
+			native:   contains("CREATE INDEX IF NOT EXISTS"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeaturePartialIndex,
+			build: func(f *squill.DB) query {
+				return f.CreateIndex("idx").On("users").Columns("email").Where(squill.Raw("active = TRUE"))
+			},
+			native:   contains(" WHERE active = TRUE"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureDropIndexIfExists,
+			build: func(f *squill.DB) query {
+				return f.DropIndex("idx").IfExists()
+			},
+			native:   contains("DROP INDEX IF EXISTS"),
 			emulated: func(string) bool { return true },
 		},
 		{
@@ -363,6 +419,22 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 				return f.Union(f.Select(usersID).From(users), f.Select(usersID).From(users)).Parenthesized()
 			},
 			native:   contains("(SELECT"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureExcept,
+			build: func(f *squill.DB) query {
+				return f.Except(f.Select(usersID).From(users), f.Select(ordersUserID).From(orders))
+			},
+			native:   contains(" EXCEPT "),
+			emulated: func(sql string) bool { return strings.Contains(sql, " MINUS ") && !strings.Contains(sql, "EXCEPT") },
+		},
+		{
+			feature: squill.FeatureSetOpAll,
+			build: func(f *squill.DB) query {
+				return f.IntersectAll(f.Select(usersID).From(users), f.Select(ordersUserID).From(orders))
+			},
+			native:   contains("INTERSECT ALL"),
 			emulated: func(string) bool { return true },
 		},
 		{

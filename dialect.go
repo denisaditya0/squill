@@ -80,6 +80,10 @@ type nullSafeEqualer interface {
 	nullSafeEqual() bool
 }
 
+type dropIndexTabler interface {
+	dropIndexNeedsTable() bool
+}
+
 type dialect struct {
 	id               dialectID
 	name             string
@@ -93,7 +97,10 @@ type dialect struct {
 	ph               placeholderStyle
 	backslashEscapes bool // MySQL-style backslash escaping in string literals
 	nullSafeEq       bool // MySQL <=> null-safe equality operator
+	dropIndexOn      bool // DROP INDEX name ON table (MySQL)
 }
+
+func (d *dialect) dropIndexNeedsTable() bool { return d.dropIndexOn }
 
 func (d *dialect) appendQuoted(dst []byte, s string) []byte {
 	q := d.quoteChar
@@ -280,6 +287,7 @@ var (
 		ph:               placeholderQuestion,
 		backslashEscapes: true,
 		nullSafeEq:       true,
+		dropIndexOn:      true,
 	}
 
 	SQLite Dialect = &dialect{

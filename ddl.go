@@ -39,7 +39,7 @@ func (b *DropTableBuilder) writeSQL(c *ctx) {
 		}
 		c.write("IF EXISTS ")
 	}
-	c.ident(b.table)
+	writeQualifiedIdent(c, b.table)
 }
 
 // TruncateBuilder builds TRUNCATE TABLE t.
@@ -70,16 +70,19 @@ func (b *TruncateBuilder) writeSQL(c *ctx) {
 		return
 	}
 	c.write("TRUNCATE TABLE ")
-	c.ident(b.table)
+	writeQualifiedIdent(c, b.table)
 }
 
-// CreateIndexBuilder builds CREATE [UNIQUE] INDEX name ON table (cols...).
+// CreateIndexBuilder builds CREATE [UNIQUE] INDEX name ON table (cols...) with
+// optional IF NOT EXISTS and a partial-index WHERE predicate.
 type CreateIndexBuilder struct {
-	db     *DB
-	name   string
-	table  string
-	cols   []string
-	unique bool
+	db          *DB
+	name        string
+	table       string
+	cols        []string
+	unique      bool
+	ifNotExists bool
+	where       []Expr
 }
 
 // CreateIndex starts a CREATE INDEX name statement.
@@ -87,7 +90,7 @@ func (db *DB) CreateIndex(name string) *CreateIndexBuilder {
 	return &CreateIndexBuilder{db: db, name: name}
 }
 
-// On sets the indexed table.
+// On sets the indexed table (schema.table paths are quoted per part).
 func (b *CreateIndexBuilder) On(table string) *CreateIndexBuilder {
 	b.table = table
 	return b
@@ -102,6 +105,22 @@ func (b *CreateIndexBuilder) Columns(cols ...string) *CreateIndexBuilder {
 // Unique makes the index UNIQUE.
 func (b *CreateIndexBuilder) Unique() *CreateIndexBuilder {
 	b.unique = true
+	return b
+}
+
+// IfNotExists adds IF NOT EXISTS. Native on PostgreSQL and SQLite; MySQL and
+// Oracle return *UnsupportedError (FeatureCreateIndexIfNotExists).
+func (b *CreateIndexBuilder) IfNotExists() *CreateIndexBuilder {
+	b.ifNotExists = true
+	return b
+}
+
+// Where adds a partial-index predicate: CREATE INDEX ... WHERE cond. Native on
+// PostgreSQL and SQLite; MySQL and Oracle return *UnsupportedError
+// (FeaturePartialIndex). Use constant conditions (Raw) because DDL cannot bind
+// parameters.
+func (b *CreateIndexBuilder) Where(conds ...any) *CreateIndexBuilder {
+	b.where = appendConds(b.where, conds...)
 	return b
 }
 
@@ -123,17 +142,94 @@ func (b *CreateIndexBuilder) writeSQL(c *ctx) {
 		c.fail(errors.New("squill: CREATE INDEX requires at least one column"))
 		return
 	}
+	if b.ifNotExists && !c.d.Supports(FeatureCreateIndexIfNotExists) {
+		c.unsupported(FeatureCreateIndexIfNotExists)
+		return
+	}
+	if len(b.where) > 0 && !c.d.Supports(FeaturePartialIndex) {
+		c.unsupported(FeaturePartialIndex)
+		return
+	}
 	c.write("CREATE ")
 	if b.unique {
 		c.write("UNIQUE ")
 	}
 	c.write("INDEX ")
+	if b.ifNotExists {
+		c.write("IF NOT EXISTS ")
+	}
 	c.ident(b.name)
 	c.write(" ON ")
-	c.ident(b.table)
+	writeQualifiedIdent(c, b.table)
 	c.write(" (")
 	writeIdentList(c, b.cols)
 	c.writeByte(')')
+	if len(b.where) > 0 {
+		c.write(" WHERE ")
+		writeCondList(c, b.where)
+	}
+}
+
+// DropIndexBuilder builds DROP INDEX [IF EXISTS] name. MySQL requires
+// On(table): DROP INDEX name ON table.
+type DropIndexBuilder struct {
+	db       *DB
+	name     string
+	table    string
+	ifExists bool
+}
+
+// DropIndex starts a DROP INDEX name statement.
+func (db *DB) DropIndex(name string) *DropIndexBuilder {
+	return &DropIndexBuilder{db: db, name: name}
+}
+
+// IfExists adds IF EXISTS. Native on PostgreSQL and SQLite; MySQL/Oracle return
+// *UnsupportedError (FeatureDropIndexIfExists).
+func (b *DropIndexBuilder) IfExists() *DropIndexBuilder {
+	b.ifExists = true
+	return b
+}
+
+// On sets the table for dialects that require DROP INDEX name ON table (MySQL).
+func (b *DropIndexBuilder) On(table string) *DropIndexBuilder {
+	b.table = table
+	return b
+}
+
+// ToSQL renders the statement for the factory's dialect.
+func (b *DropIndexBuilder) ToSQL() (string, []any, error) {
+	return render(b.db.d, b)
+}
+
+func (b *DropIndexBuilder) writeSQL(c *ctx) {
+	if b.name == "" {
+		c.fail(errors.New("squill: DROP INDEX requires an index name"))
+		return
+	}
+	if b.ifExists && !c.d.Supports(FeatureDropIndexIfExists) {
+		c.unsupported(FeatureDropIndexIfExists)
+		return
+	}
+	needsTable := false
+	if d, ok := c.d.(dropIndexTabler); ok {
+		needsTable = d.dropIndexNeedsTable()
+	}
+	c.write("DROP INDEX ")
+	if b.ifExists {
+		c.write("IF EXISTS ")
+	}
+	if needsTable {
+		if b.table == "" {
+			c.fail(errors.New("squill: DROP INDEX requires On(table) for this dialect"))
+			return
+		}
+		c.ident(b.name)
+		c.write(" ON ")
+		writeQualifiedIdent(c, b.table)
+		return
+	}
+	writeQualifiedIdent(c, b.name)
 }
 
 // ---------- ALTER TABLE ----------
@@ -219,7 +315,7 @@ func (b *AlterTableBuilder) writeSQL(c *ctx) {
 		}
 	}
 	c.write("ALTER TABLE ")
-	c.ident(b.table)
+	writeQualifiedIdent(c, b.table)
 	c.writeByte(' ')
 	for i, a := range b.actions {
 		if i > 0 {

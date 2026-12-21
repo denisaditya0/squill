@@ -39,6 +39,16 @@ func (c *ColumnBuilder) ToSQL() (string, []any, error) {
 	return c.owner.ToSQL()
 }
 
+// Table returns the owning CREATE TABLE builder so table-level constraints
+// (PrimaryKey, Unique, ForeignKey, Check) can be chained after a column:
+//
+//	CreateTable("orders").
+//	    Column("id", squill.BigInt).Column("user_id", squill.BigInt).
+//	    Table().PrimaryKey("id", "user_id")
+func (c *ColumnBuilder) Table() *CreateTableBuilder {
+	return c.owner
+}
+
 // NotNull adds NOT NULL.
 func (c *ColumnBuilder) NotNull() *ColumnBuilder {
 	c.col.notNull = true
@@ -86,13 +96,85 @@ func (c *ColumnBuilder) DefaultExpr(e any) *ColumnBuilder {
 	return c
 }
 
+type constraintKind int
+
+const (
+	constraintPrimaryKey constraintKind = iota
+	constraintUnique
+	constraintForeignKey
+	constraintCheck
+)
+
+type tableConstraint struct {
+	kind     constraintKind
+	cols     []string
+	refTable Expr
+	refCols  []string
+	onDelete string
+	onUpdate string
+	check    Expr
+}
+
+// ForeignKeyBuilder configures a table-level FOREIGN KEY constraint started by
+// CreateTableBuilder.ForeignKey. Action, Column, constraint and ToSQL methods
+// chain.
+type ForeignKeyBuilder struct {
+	owner *CreateTableBuilder
+	fk    *tableConstraint
+}
+
+// OnDelete sets the ON DELETE referential action: CASCADE, RESTRICT,
+// SET NULL, SET DEFAULT or NO ACTION (case-insensitive; invalid values fail at
+// ToSQL time).
+func (f *ForeignKeyBuilder) OnDelete(action string) *ForeignKeyBuilder {
+	f.fk.onDelete = action
+	return f
+}
+
+// OnUpdate sets the ON UPDATE referential action (same values as OnDelete).
+func (f *ForeignKeyBuilder) OnUpdate(action string) *ForeignKeyBuilder {
+	f.fk.onUpdate = action
+	return f
+}
+
+// Column appends the next column to the owning CREATE TABLE statement.
+func (f *ForeignKeyBuilder) Column(name string, t Type) *ColumnBuilder {
+	return f.owner.Column(name, t)
+}
+
+// IfNotExists forwards to the owning CREATE TABLE statement.
+func (f *ForeignKeyBuilder) IfNotExists() *CreateTableBuilder { return f.owner.IfNotExists() }
+
+// PrimaryKey adds a table-level PRIMARY KEY constraint to the owning statement.
+func (f *ForeignKeyBuilder) PrimaryKey(cols ...string) *CreateTableBuilder {
+	return f.owner.PrimaryKey(cols...)
+}
+
+// Unique adds a table-level UNIQUE constraint to the owning statement.
+func (f *ForeignKeyBuilder) Unique(cols ...string) *CreateTableBuilder {
+	return f.owner.Unique(cols...)
+}
+
+// Check adds a table-level CHECK constraint to the owning statement.
+func (f *ForeignKeyBuilder) Check(cond any) *CreateTableBuilder { return f.owner.Check(cond) }
+
+// ForeignKey adds another table-level FOREIGN KEY constraint.
+func (f *ForeignKeyBuilder) ForeignKey(cols []string, refTable any, refCols ...string) *ForeignKeyBuilder {
+	return f.owner.ForeignKey(cols, refTable, refCols...)
+}
+
+// ToSQL renders the owning CREATE TABLE statement.
+func (f *ForeignKeyBuilder) ToSQL() (string, []any, error) { return f.owner.ToSQL() }
+
 // CreateTableBuilder builds a basic CREATE TABLE statement: columns with logical
-// Types, inline NOT NULL / PRIMARY KEY / UNIQUE, DEFAULT, and identity columns.
+// Types, inline NOT NULL / PRIMARY KEY / UNIQUE, DEFAULT, identity columns, and
+// table-level PRIMARY KEY / UNIQUE / FOREIGN KEY / CHECK constraints.
 type CreateTableBuilder struct {
 	db          *DB
 	table       string
 	ifNotExists bool
 	columns     []*columnDef
+	constraints []*tableConstraint
 }
 
 // CreateTable starts a CREATE TABLE table statement.
@@ -112,6 +194,56 @@ func (b *CreateTableBuilder) Column(name string, t Type) *ColumnBuilder {
 	col := &columnDef{name: name, typ: t}
 	b.columns = append(b.columns, col)
 	return &ColumnBuilder{owner: b, col: col}
+}
+
+// PrimaryKey adds a table-level PRIMARY KEY (cols...) constraint, e.g. for a
+// composite key. Constraints render after all columns; empty column lists fail
+// at ToSQL time.
+func (b *CreateTableBuilder) PrimaryKey(cols ...string) *CreateTableBuilder {
+	b.constraints = append(b.constraints, &tableConstraint{
+		kind: constraintPrimaryKey,
+		cols: append([]string(nil), cols...),
+	})
+	return b
+}
+
+// Unique adds a table-level UNIQUE (cols...) constraint (single or composite).
+func (b *CreateTableBuilder) Unique(cols ...string) *CreateTableBuilder {
+	b.constraints = append(b.constraints, &tableConstraint{
+		kind: constraintUnique,
+		cols: append([]string(nil), cols...),
+	})
+	return b
+}
+
+// ForeignKey adds a table-level FOREIGN KEY (cols...) REFERENCES refTable
+// [(refCols...)] constraint. refTable is a *Table (or raw SQL string); refCols
+// may be omitted to reference the target's primary key. Refine it with
+// OnDelete/OnUpdate:
+//
+//	CreateTable("orders").
+//	    Column("id", squill.BigInt).PrimaryKey().
+//	    Column("user_id", squill.BigInt).NotNull().
+//	    ForeignKey([]string{"user_id"}, users, "id").OnDelete("CASCADE")
+func (b *CreateTableBuilder) ForeignKey(cols []string, refTable any, refCols ...string) *ForeignKeyBuilder {
+	fk := &tableConstraint{
+		kind:     constraintForeignKey,
+		cols:     append([]string(nil), cols...),
+		refTable: exprOrInvalid(refTable),
+		refCols:  append([]string(nil), refCols...),
+	}
+	b.constraints = append(b.constraints, fk)
+	return &ForeignKeyBuilder{owner: b, fk: fk}
+}
+
+// Check adds a table-level CHECK (cond) constraint. cond is an Expr, Raw, or
+// raw SQL string (constant SQL text, like Where).
+func (b *CreateTableBuilder) Check(cond any) *CreateTableBuilder {
+	b.constraints = append(b.constraints, &tableConstraint{
+		kind:  constraintCheck,
+		check: exprOrInvalid(cond),
+	})
+	return b
 }
 
 // ToSQL renders the statement for the factory's dialect.
@@ -136,7 +268,7 @@ func (b *CreateTableBuilder) writeSQL(c *ctx) {
 		}
 		c.write("IF NOT EXISTS ")
 	}
-	c.ident(b.table)
+	writeQualifiedIdent(c, b.table)
 	c.write(" (")
 	for i, col := range b.columns {
 		if i > 0 {
@@ -147,7 +279,101 @@ func (b *CreateTableBuilder) writeSQL(c *ctx) {
 			return
 		}
 	}
+	for _, con := range b.constraints {
+		c.write(", ")
+		writeTableConstraint(c, con)
+		if c.err != nil {
+			return
+		}
+	}
 	c.writeByte(')')
+}
+
+var referentialActions = map[string]string{
+	"CASCADE":     "CASCADE",
+	"RESTRICT":    "RESTRICT",
+	"SET NULL":    "SET NULL",
+	"SET DEFAULT": "SET DEFAULT",
+	"NO ACTION":   "NO ACTION",
+}
+
+func writeReferentialAction(c *ctx, clause, action string) {
+	if action == "" {
+		return
+	}
+	norm, ok := referentialActions[strings.ToUpper(strings.TrimSpace(action))]
+	if !ok {
+		c.fail(fmt.Errorf("squill: invalid referential action %q (want CASCADE, RESTRICT, SET NULL, SET DEFAULT or NO ACTION)", action))
+		return
+	}
+	c.write(clause)
+	c.write(norm)
+}
+
+func writeConstraintCols(c *ctx, kind string, cols []string) bool {
+	if len(cols) == 0 {
+		c.fail(fmt.Errorf("squill: table %s constraint requires at least one column", kind))
+		return false
+	}
+	for _, col := range cols {
+		if col == "" {
+			c.fail(fmt.Errorf("squill: table %s constraint has an empty column name", kind))
+			return false
+		}
+	}
+	return true
+}
+
+func writeTableConstraint(c *ctx, con *tableConstraint) {
+	switch con.kind {
+	case constraintPrimaryKey:
+		if !writeConstraintCols(c, "PRIMARY KEY", con.cols) {
+			return
+		}
+		c.write("PRIMARY KEY (")
+		writeIdentList(c, con.cols)
+		c.writeByte(')')
+	case constraintUnique:
+		if !writeConstraintCols(c, "UNIQUE", con.cols) {
+			return
+		}
+		c.write("UNIQUE (")
+		writeIdentList(c, con.cols)
+		c.writeByte(')')
+	case constraintForeignKey:
+		if !writeConstraintCols(c, "FOREIGN KEY", con.cols) {
+			return
+		}
+		if con.refTable == nil {
+			c.fail(errors.New("squill: FOREIGN KEY requires a referenced table"))
+			return
+		}
+		c.write("FOREIGN KEY (")
+		writeIdentList(c, con.cols)
+		c.write(") REFERENCES ")
+		con.refTable.writeSQL(c)
+		if c.err != nil {
+			return
+		}
+		if len(con.refCols) > 0 {
+			if !writeConstraintCols(c, "FOREIGN KEY reference", con.refCols) {
+				return
+			}
+			c.write(" (")
+			writeIdentList(c, con.refCols)
+			c.writeByte(')')
+		}
+		writeReferentialAction(c, " ON DELETE ", con.onDelete)
+		writeReferentialAction(c, " ON UPDATE ", con.onUpdate)
+	case constraintCheck:
+		if con.check == nil {
+			c.fail(errors.New("squill: CHECK constraint requires a condition"))
+			return
+		}
+		c.write("CHECK (")
+		con.check.writeSQL(c)
+		c.writeByte(')')
+	}
 }
 
 func (b *CreateTableBuilder) writeColumn(c *ctx, col *columnDef) {

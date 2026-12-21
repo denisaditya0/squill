@@ -4,8 +4,20 @@ import "errors"
 
 var errNilUnionBranch = errors.New("squill: union branch is nil")
 
+type setOp int
+
+const (
+	setOpNone setOp = iota
+	setOpUnion
+	setOpUnionAll
+	setOpIntersect
+	setOpIntersectAll
+	setOpExcept
+	setOpExceptAll
+)
+
 type unionPart struct {
-	op string // "UNION" or "UNION ALL"; empty for the first branch
+	op setOp // setOpNone for the first branch
 	q  Expr
 }
 
@@ -21,7 +33,7 @@ type UnionBuilder struct {
 	parenthesized bool
 }
 
-func newUnion(db *DB, first any, rest []any, op string) *UnionBuilder {
+func newUnion(db *DB, first any, rest []any, op setOp) *UnionBuilder {
 	u := &UnionBuilder{db: db, parts: []unionPart{{q: exprOrInvalid(first)}}}
 	for _, r := range rest {
 		u.parts = append(u.parts, unionPart{op: op, q: exprOrInvalid(r)})
@@ -31,45 +43,69 @@ func newUnion(db *DB, first any, rest []any, op string) *UnionBuilder {
 
 // Union combines queries with UNION.
 func (db *DB) Union(first any, rest ...any) *UnionBuilder {
-	return newUnion(db, first, rest, "UNION")
+	return newUnion(db, first, rest, setOpUnion)
 }
 
 // UnionAll combines queries with UNION ALL.
 func (db *DB) UnionAll(first any, rest ...any) *UnionBuilder {
-	return newUnion(db, first, rest, "UNION ALL")
+	return newUnion(db, first, rest, setOpUnionAll)
 }
 
 // Intersect combines queries with INTERSECT (MySQL 8.0.31+, SQLite 3.39+).
 func (db *DB) Intersect(first any, rest ...any) *UnionBuilder {
-	return newUnion(db, first, rest, "INTERSECT")
+	return newUnion(db, first, rest, setOpIntersect)
 }
 
 // Except combines queries with EXCEPT (MySQL 8.0.31+, SQLite 3.39+).
 func (db *DB) Except(first any, rest ...any) *UnionBuilder {
-	return newUnion(db, first, rest, "EXCEPT")
+	return newUnion(db, first, rest, setOpExcept)
+}
+
+// IntersectAll combines queries with INTERSECT ALL (PostgreSQL, MySQL
+// 8.0.31+; SQLite/Oracle return *UnsupportedError, FeatureSetOpAll).
+func (db *DB) IntersectAll(first any, rest ...any) *UnionBuilder {
+	return newUnion(db, first, rest, setOpIntersectAll)
+}
+
+// ExceptAll combines queries with EXCEPT ALL (PostgreSQL, MySQL 8.0.31+;
+// SQLite/Oracle return *UnsupportedError, FeatureSetOpAll).
+func (db *DB) ExceptAll(first any, rest ...any) *UnionBuilder {
+	return newUnion(db, first, rest, setOpExceptAll)
+}
+
+// IntersectAll appends another query with INTERSECT ALL.
+func (u *UnionBuilder) IntersectAll(q any) *UnionBuilder {
+	u.parts = append(u.parts, unionPart{op: setOpIntersectAll, q: exprOrInvalid(q)})
+	return u
+}
+
+// ExceptAll appends another query with EXCEPT ALL.
+func (u *UnionBuilder) ExceptAll(q any) *UnionBuilder {
+	u.parts = append(u.parts, unionPart{op: setOpExceptAll, q: exprOrInvalid(q)})
+	return u
 }
 
 // Union appends another query with UNION.
 func (u *UnionBuilder) Union(q any) *UnionBuilder {
-	u.parts = append(u.parts, unionPart{op: "UNION", q: exprOrInvalid(q)})
+	u.parts = append(u.parts, unionPart{op: setOpUnion, q: exprOrInvalid(q)})
 	return u
 }
 
 // UnionAll appends another query with UNION ALL.
 func (u *UnionBuilder) UnionAll(q any) *UnionBuilder {
-	u.parts = append(u.parts, unionPart{op: "UNION ALL", q: exprOrInvalid(q)})
+	u.parts = append(u.parts, unionPart{op: setOpUnionAll, q: exprOrInvalid(q)})
 	return u
 }
 
 // Intersect appends another query with INTERSECT.
 func (u *UnionBuilder) Intersect(q any) *UnionBuilder {
-	u.parts = append(u.parts, unionPart{op: "INTERSECT", q: exprOrInvalid(q)})
+	u.parts = append(u.parts, unionPart{op: setOpIntersect, q: exprOrInvalid(q)})
 	return u
 }
 
 // Except appends another query with EXCEPT.
 func (u *UnionBuilder) Except(q any) *UnionBuilder {
-	u.parts = append(u.parts, unionPart{op: "EXCEPT", q: exprOrInvalid(q)})
+	u.parts = append(u.parts, unionPart{op: setOpExcept, q: exprOrInvalid(q)})
 	return u
 }
 
@@ -129,12 +165,52 @@ func (u *UnionBuilder) writeSQL(c *ctx) {
 	}
 }
 
+// writeSetOp renders a set operator with dialect handling: EXCEPT is rendered
+// as MINUS on Oracle (FeatureExcept emulated); * ALL variants require
+// FeatureSetOpAll.
+func writeSetOp(c *ctx, op setOp) {
+	switch op {
+	case setOpUnion:
+		c.write("UNION")
+	case setOpUnionAll:
+		c.write("UNION ALL")
+	case setOpIntersect:
+		c.write("INTERSECT")
+	case setOpIntersectAll:
+		if !c.d.Supports(FeatureSetOpAll) {
+			c.unsupported(FeatureSetOpAll)
+			return
+		}
+		c.write("INTERSECT ALL")
+	case setOpExcept, setOpExceptAll:
+		if op == setOpExceptAll && !c.d.Supports(FeatureSetOpAll) {
+			c.unsupported(FeatureSetOpAll)
+			return
+		}
+		switch c.d.Support(FeatureExcept) {
+		case SupportNative:
+			c.write("EXCEPT")
+		case SupportEmulated:
+			c.write("MINUS")
+		default:
+			c.unsupported(FeatureExcept)
+			return
+		}
+		if op == setOpExceptAll {
+			c.write(" ALL")
+		}
+	}
+}
+
 func (u *UnionBuilder) writeCore(c *ctx) {
 	writeWith(c, u.with)
 	for i, p := range u.parts {
 		if i > 0 {
 			c.writeByte(' ')
-			c.write(p.op)
+			writeSetOp(c, p.op)
+			if c.err != nil {
+				return
+			}
 			c.writeByte(' ')
 		}
 		if p.q == nil {

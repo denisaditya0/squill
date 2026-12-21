@@ -3,7 +3,6 @@ package squill
 import (
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // ---------- INSERT ----------
@@ -18,6 +17,7 @@ type InsertBuilder struct {
 	rows          [][]Expr
 	returning     []Expr
 	upsert        *upsertClause
+	updateWhere   []Expr
 	fromSelect    Expr
 	defaultValues bool
 }
@@ -69,6 +69,16 @@ func (b *InsertBuilder) DefaultValues() *InsertBuilder {
 	return b
 }
 
+// Where adds a condition to the upsert update: on PostgreSQL/SQLite it
+// renders ON CONFLICT ... DO UPDATE SET ... WHERE ..., and on Oracle the MERGE
+// WHEN MATCHED THEN UPDATE SET ... WHERE ... clause. Only valid together with
+// OnConflict(...).DoUpdate/DoUpdateSet (MySQL returns *UnsupportedError,
+// FeatureUpsertUpdateWhere; plain inserts or DoNothing fail at ToSQL time).
+func (b *InsertBuilder) Where(conds ...any) *InsertBuilder {
+	b.updateWhere = appendConds(b.updateWhere, conds...)
+	return b
+}
+
 // Returning adds a RETURNING clause. Dialects without RETURNING support (MySQL,
 // Oracle) return *UnsupportedError at ToSQL time.
 func (b *InsertBuilder) Returning(exprs ...any) *InsertBuilder {
@@ -99,6 +109,10 @@ func (b *InsertBuilder) ToSQL() (string, []any, error) {
 }
 
 func (b *InsertBuilder) writeSQL(c *ctx) {
+	if len(b.updateWhere) > 0 && b.upsert == nil {
+		c.fail(errors.New("squill: Where on INSERT requires OnConflict(...).DoUpdate/DoUpdateSet"))
+		return
+	}
 	if b.defaultValues {
 		if len(b.rows) > 0 || len(b.cols) > 0 || b.fromSelect != nil || b.upsert != nil {
 			c.fail(errors.New("squill: DefaultValues cannot be combined with Columns, Values, FromSelect or OnConflict"))
@@ -168,6 +182,30 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 			c.unsupported(FeatureUpsert)
 			return
 		}
+		if len(b.updateWhere) > 0 {
+			if u.doNothing {
+				c.fail(errors.New("squill: Where cannot be combined with DoNothing; use DoUpdate/DoUpdateSet"))
+				return
+			}
+			if c.d.Support(FeatureUpsertUpdateWhere) == SupportNone {
+				c.unsupported(FeatureUpsertUpdateWhere)
+				return
+			}
+		}
+		if u.constraintSet {
+			if u.constraint == "" {
+				c.fail(errors.New("squill: OnConstraint requires a constraint name"))
+				return
+			}
+			if len(u.target) > 0 {
+				c.fail(errors.New("squill: OnConstraint cannot be combined with OnConflict target columns"))
+				return
+			}
+			if c.d.Support(FeatureUpsertOnConstraint) == SupportNone {
+				c.unsupported(FeatureUpsertOnConstraint)
+				return
+			}
+		}
 		if u.doNothing && !c.d.Supports(FeatureUpsertDoNothing) {
 			c.unsupported(FeatureUpsertDoNothing)
 			return
@@ -176,6 +214,7 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 			c.fail(errors.New("squill: upsert DoUpdate requires at least one column or assignment"))
 			return
 		}
+		c.upsertTarget = b.into
 		switch c.d.UpsertStyle() {
 		case UpsertStyleOnConflict:
 			writeWith(c, b.with)
@@ -498,11 +537,5 @@ func writeReturning(c *ctx, returning []Expr) {
 // ("table"."col") is quoted per part so table-qualified columns work in
 // UPDATE ... JOIN statements.
 func writeColumnIdent(c *ctx, name string) {
-	if i := strings.IndexByte(name, '.'); i > 0 && i < len(name)-1 && !strings.Contains(name[i+1:], ".") {
-		c.ident(name[:i])
-		c.writeByte('.')
-		c.ident(name[i+1:])
-		return
-	}
-	c.ident(name)
+	writeQualifiedIdent(c, name)
 }

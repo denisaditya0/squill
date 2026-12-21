@@ -1,6 +1,9 @@
 package squill
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // Value[T] is a typed SQL value expression: a column (Field[T] is an alias),
 // function result, aggregate, CASE, cast, or bound literal. All predicate and
@@ -131,6 +134,49 @@ func (v Value[T]) ILike(pattern string) Expr {
 // LOWER(pattern) on dialects without ILIKE.
 func (v Value[T]) NotILike(pattern string) Expr {
 	return ilikeExpr{lhs: v, rhs: bindVal{pattern}, not: true}
+}
+
+// EscapeLike escapes the LIKE metacharacters %, _ and the escape character
+// itself (\) so user input matches literally with LikeEscape / ILikeEscape:
+//
+//	usersName.LikeEscape("%" + squill.EscapeLike(input) + "%")
+func EscapeLike(s string) string {
+	if !strings.ContainsAny(s, `\%_`) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 4)
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\', '%', '_':
+			b.WriteByte('\\')
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// LikeEscape renders value LIKE pattern ESCAPE '\'. Escape user input with
+// EscapeLike before adding wildcards. Pattern is bound; the ESCAPE character
+// is a dialect-escaped literal.
+func (v Value[T]) LikeEscape(pattern string) Expr {
+	return likeExpr{lhs: v, rhs: bindVal{pattern}, op: " LIKE ", escape: true}
+}
+
+// NotLikeEscape renders value NOT LIKE pattern ESCAPE '\'.
+func (v Value[T]) NotLikeEscape(pattern string) Expr {
+	return likeExpr{lhs: v, rhs: bindVal{pattern}, op: " NOT LIKE ", escape: true}
+}
+
+// ILikeEscape renders value ILIKE pattern ESCAPE '\', or the LOWER() emulation
+// with the same ESCAPE clause on dialects without ILIKE.
+func (v Value[T]) ILikeEscape(pattern string) Expr {
+	return ilikeExpr{lhs: v, rhs: bindVal{pattern}, escape: true}
+}
+
+// NotILikeEscape renders value NOT ILIKE pattern ESCAPE '\'.
+func (v Value[T]) NotILikeEscape(pattern string) Expr {
+	return ilikeExpr{lhs: v, rhs: bindVal{pattern}, not: true, escape: true}
 }
 
 // ---------- membership predicates ----------
@@ -268,6 +314,37 @@ func IsTrue(v Value[bool]) Expr { return boolTestExpr{x: v, wantTrue: true} }
 // IsFalse renders v IS FALSE. Native on PostgreSQL, MySQL and SQLite; on Oracle
 // it is emulated as v = 0.
 func IsFalse(v Value[bool]) Expr { return boolTestExpr{x: v, wantTrue: false} }
+
+// IsUnknown renders v IS UNKNOWN: true when the boolean expression is NULL
+// (SQL three-valued logic). Native on PostgreSQL and MySQL; emulated as
+// v IS NULL on SQLite and Oracle (where a boolean value is 1/0/NULL).
+func IsUnknown(v Value[bool]) Expr { return unknownTestExpr{x: v} }
+
+// IsNotUnknown renders v IS NOT UNKNOWN; defined on dialects without native
+// IS UNKNOWN as v IS NOT NULL.
+func IsNotUnknown(v Value[bool]) Expr { return unknownTestExpr{x: v, not: true} }
+
+type unknownTestExpr struct {
+	x   Expr
+	not bool
+}
+
+func (e unknownTestExpr) writeSQL(c *ctx) {
+	e.x.writeSQL(c)
+	if c.d.Supports(FeatureIsUnknown) {
+		if e.not {
+			c.write(" IS NOT UNKNOWN")
+		} else {
+			c.write(" IS UNKNOWN")
+		}
+		return
+	}
+	if e.not {
+		c.write(" IS NOT NULL")
+	} else {
+		c.write(" IS NULL")
+	}
+}
 
 func (e boolTestExpr) writeSQL(c *ctx) {
 	e.x.writeSQL(c)

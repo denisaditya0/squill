@@ -13,6 +13,10 @@ type ctx struct {
 	// unqualified makes column nodes render without their table qualifier
 	// (used inside RETURNING, where several dialects reject "table"."col").
 	unqualified bool
+	// upsertTarget is the INSERT target expression while rendering an upsert
+	// tail, so Existing(...) can qualify target columns out of ON CONFLICT
+	// (required by PostgreSQL to disambiguate from EXCLUDED).
+	upsertTarget Expr
 }
 
 func (c *ctx) write(s string)   { c.buf = append(c.buf, s...) }

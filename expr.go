@@ -12,23 +12,37 @@ type Expr interface {
 
 // ---------- tables & columns ----------
 
-// Table is a table reference. Use T("users") or NewTable("users").
+// Table is a table reference. Use T("users"), TIn("public", "users") or
+// NewTable("users").
 type Table struct {
-	name  string
-	alias string
+	schema string
+	name   string
+	alias  string
 }
 
 // T creates a table reference.
 func T(name string) *Table { return &Table{name: name} }
 
+// TIn creates a schema-qualified table reference rendered as
+// "schema"."table" (or the dialect's quoting).
+func TIn(schema, name string) *Table { return &Table{schema: schema, name: name} }
+
+// InSchema returns a copy of the table reference qualified by schema.
+func (t *Table) InSchema(schema string) *Table {
+	return &Table{schema: schema, name: t.name, alias: t.alias}
+}
+
 // NewTable is an alias for T.
 func NewTable(name string) *Table { return T(name) }
 
 // As returns a copy of the table reference using the given alias.
-func (t *Table) As(alias string) *Table { return &Table{name: t.name, alias: alias} }
+func (t *Table) As(alias string) *Table {
+	return &Table{schema: t.schema, name: t.name, alias: alias}
+}
 
-func (t *Table) Name() string  { return t.name }
-func (t *Table) Alias() string { return t.alias }
+func (t *Table) Name() string   { return t.name }
+func (t *Table) Schema() string { return t.schema }
+func (t *Table) Alias() string  { return t.alias }
 
 func (t *Table) ref() string {
 	if t.alias != "" {
@@ -37,8 +51,39 @@ func (t *Table) ref() string {
 	return t.name
 }
 
+// writeTableRef writes the identifier used to qualify this table's columns:
+// the alias when set, otherwise schema.table (or table).
+func (t *Table) writeTableRef(c *ctx) {
+	if t.alias != "" {
+		c.ident(t.alias)
+		return
+	}
+	writeTableName(c, t.schema, t.name)
+}
+
+func writeTableName(c *ctx, schema, name string) {
+	if schema != "" {
+		c.ident(schema)
+		c.writeByte('.')
+	}
+	c.ident(name)
+}
+
+// writeQualifiedIdent quotes an identifier, splitting a single dotted path
+// ("schema.name" / "table.column") into separately quoted parts. More than one
+// dot, or a leading/trailing dot, is quoted as one identifier.
+func writeQualifiedIdent(c *ctx, name string) {
+	if i := strings.IndexByte(name, '.'); i > 0 && i < len(name)-1 && !strings.Contains(name[i+1:], ".") {
+		c.ident(name[:i])
+		c.writeByte('.')
+		c.ident(name[i+1:])
+		return
+	}
+	c.ident(name)
+}
+
 func (t *Table) writeSQL(c *ctx) {
-	c.ident(t.name)
+	writeTableName(c, t.schema, t.name)
 	if t.alias != "" {
 		if c.d.Supports(FeatureTableAliasAS) {
 			c.write(" AS ")
@@ -60,7 +105,7 @@ func (t *Table) Col(name string) Col { return Col{table: t, name: name} }
 
 func (c Col) writeSQL(ctx *ctx) {
 	if !ctx.unqualified && c.table != nil && c.table.ref() != "" {
-		ctx.ident(c.table.ref())
+		c.table.writeTableRef(ctx)
 		ctx.writeByte('.')
 	}
 	ctx.ident(c.name)
@@ -75,7 +120,7 @@ type columnNode struct {
 
 func (n columnNode) writeSQL(c *ctx) {
 	if !c.unqualified && n.table != nil && n.table.ref() != "" {
-		c.ident(n.table.ref())
+		n.table.writeTableRef(c)
 		c.writeByte('.')
 	}
 	c.ident(n.name)
@@ -253,9 +298,33 @@ func (p postfixExpr) writeSQL(c *ctx) {
 
 // ilikeExpr renders (NOT) ILIKE natively where supported, otherwise
 // LOWER(lhs) (NOT) LIKE LOWER(rhs).
+// likeExpr renders LIKE / NOT LIKE with an optional ESCAPE clause.
+type likeExpr struct {
+	lhs, rhs Expr
+	op       string
+	escape   bool
+}
+
+func (e likeExpr) writeSQL(c *ctx) {
+	e.lhs.writeSQL(c)
+	c.write(e.op)
+	e.rhs.writeSQL(c)
+	if e.escape {
+		writeLikeEscape(c)
+	}
+}
+
+// writeLikeEscape writes ESCAPE followed by a dialect-safe literal backslash
+// (MySQL needs '\\' under backslash escaping; other dialects use '\').
+func writeLikeEscape(c *ctx) {
+	c.write(" ESCAPE ")
+	writeSQLStringLiteral(c, `\`)
+}
+
 type ilikeExpr struct {
 	lhs, rhs Expr
 	not      bool
+	escape   bool
 }
 
 func (e ilikeExpr) writeSQL(c *ctx) {
@@ -267,6 +336,9 @@ func (e ilikeExpr) writeSQL(c *ctx) {
 			c.write(" ILIKE ")
 		}
 		e.rhs.writeSQL(c)
+		if e.escape {
+			writeLikeEscape(c)
+		}
 		return
 	}
 	c.write("LOWER(")
@@ -278,6 +350,9 @@ func (e ilikeExpr) writeSQL(c *ctx) {
 	}
 	e.rhs.writeSQL(c)
 	c.writeByte(')')
+	if e.escape {
+		writeLikeEscape(c)
+	}
 }
 
 type inExpr struct {

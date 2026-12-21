@@ -107,11 +107,17 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | boolean literals | native | native | native | emulated | emulated |
 | upsert (ON CONFLICT / ON DUPLICATE KEY / MERGE) | native | native | native | emulated | emulated |
 | upsert DO NOTHING | native | unsupported | native | unsupported | unsupported |
+| upsert DO UPDATE ... WHERE | native | unsupported | native | native | native |
+| upsert ON CONSTRAINT target | native | unsupported | unsupported | unsupported | unsupported |
 | multi-row INSERT VALUES (...), (...) | native | native | native | emulated | emulated |
 | IS DISTINCT FROM | native | emulated | native | emulated | emulated |
 | IS TRUE / IS FALSE | native | native | native | emulated | emulated |
+| IS UNKNOWN | native | native | emulated | emulated | emulated |
 | DROP TABLE IF EXISTS | native | native | native | unsupported | unsupported |
 | TRUNCATE TABLE | native | native | unsupported | native | native |
+| CREATE INDEX IF NOT EXISTS | native | unsupported | native | unsupported | unsupported |
+| partial index (WHERE) | native | unsupported | native | unsupported | unsupported |
+| DROP INDEX IF EXISTS | native | unsupported | native | unsupported | unsupported |
 | INSERT DEFAULT VALUES | native | emulated | native | unsupported | unsupported |
 | UPDATE ... FROM | native | unsupported | native | unsupported | unsupported |
 | DELETE ... USING | native | unsupported | unsupported | unsupported | unsupported |
@@ -127,6 +133,8 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | LATERAL derived table | native | native | unsupported | unsupported | unsupported |
 | UPDATE ... JOIN | unsupported | native | unsupported | unsupported | unsupported |
 | parenthesized set-op branches | native | native | unsupported | native | native |
+| INTERSECT ALL / EXCEPT ALL | native | native | unsupported | unsupported | unsupported |
+| EXCEPT set operator (MINUS on Oracle) | native | native | native | emulated | emulated |
 | VALUES statement | native | emulated | native | unsupported | unsupported |
 | ANY / ALL / SOME | native | native | unsupported | native | native |
 | ADD COLUMN keyword | native | native | native | emulated | emulated |
@@ -197,16 +205,19 @@ tiny in-test fake `database/sql/driver`, so there are no external dependencies.
 Catalog constructs: **100% implemented** (156/156) across PostgreSQL, MySQL,
 SQLite and Oracle 12c+/11g — see the live catalog page.
 
-Next (after this release):
+Next:
 
-- `cmd/squill-gen`: jOOQ-style schema codegen from a DSN
-  (`-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go`), plus offline
-  DDL mode; generated row structs and scan plans.
+- `squill/exec` additions: prepared-statement reuse (`Prepare`), struct scanning
+  helpers, and batch guidance.
+- `cmd/squill-gen`: schema codegen (offline DDL and live DSN introspection) into
+  typed `Table`/`Field` schema files and row structs.
 - Migration tools (after codegen): cross-dialect `Render(dialect)` /
   portability checks, schema + row copy between databases using generated row
   structs.
-- Extras: conditional upsert (`DO UPDATE ... WHERE`), `ON CONSTRAINT` targets,
-  `QUALIFY`, richer `ALTER TABLE` (constraints, modify type).
+- Remaining extras: `QUALIFY`, `FETCH ... WITH TIES`, `FOR UPDATE OF`, richer
+  `ALTER TABLE` (modify type/default, constraints, rename table), named
+  `WINDOW`/frame `EXCLUDE`/null treatment, more `Type`s (SmallInt, Char,
+  Time, Interval, arrays), views/sequences.
 - Testing layers: real-engine integration suite in CI (SQLite/PostgreSQL/MySQL/
   Oracle containers), fuzz/property tests for placeholder/arg invariants.
 

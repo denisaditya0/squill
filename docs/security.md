@@ -11,7 +11,7 @@ what to review when changing the builder.
 | **Identifiers** | table names, column names, aliases, CTE names (DDL + `Table`/`Field`) | Code-defined `Table`/`Field[T]` (generated schema) only | Always quoted through `c.ident` (quote char doubled) |
 | **Syntax / structure** | clauses, joins, operators, `ASC`/`DESC`, `LIMIT` values, `Default`/`StringAgg` separator | Builder methods / constants only | Not strings: `Asc`/`Desc` funcs, `uint64` pagination, dedicated nodes; literals are escaped per dialect (see §2) |
 | **Raw SQL text** | `Raw(sql, args...)`, `RawSQL(sql, args...)` | Code constants only ❌ never user input | `?` placeholders rewritten; **args still bound**; `??` literal `?` |
-| **Plain `string` in expression positions** | `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`, `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`/`Union*` bodies, `As`/`Subquery`/`Lateral`/`Asc`/`Desc`, `Row`, `Case` operand, `Cast`/`CastType` input, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup` | Code constants only ❌ never user input | Treated as **raw, unquoted SQL** (like `Raw`); they bypass identifier quoting. Only value positions (`Values`, `Set`, `Assign`, `Func` args, `RowVals`, comparisons) bind strings |
+| **Plain `string` in expression positions** | `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`, `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`/`Union*` bodies, `As`/`Subquery`/`Lateral`/`Asc`/`Desc`, `Row`, `Case` operand, `Cast`/`CastType` input, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup`, DDL `Check`/`ForeignKey` ref table/`CreateIndex.Where` | Code constants only ❌ never user input | Treated as **raw, unquoted SQL** (like `Raw`); they bypass identifier quoting. Only value positions (`Values`, `Set`, `Assign`, `Func` args, `RowVals`, comparisons) bind strings. Referential actions in `ON DELETE`/`ON UPDATE` are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`, `SET DEFAULT`, `NO ACTION`) |
 
 Rule of thumb: **user input may only ever flow into a value position.** For
 anything that must be chosen dynamically from a request (sort column, filter
@@ -55,8 +55,8 @@ if r.URL.Query().Get("dir") == "desc" {
 }
 ```
 
-Future helpers that fit here: a generic whitelist lookup (map key -> typed
-`Expr`), table-enum selection, and `EscapeLike(s)` (see below).
+Future helpers that fit here: a generic whitelist lookup (map key → typed
+`Expr`) and table-enum selection.
 
 ## Sharp edges (what to document and review)
 
@@ -94,10 +94,12 @@ Future helpers that fit here: a generic whitelist lookup (map key -> typed
 ### 3. LIKE / ILIKE patterns are not parameter-injection, but are wildcard-injectable
 
 `%` and `_` in user input change pattern semantics (`Like("%"+input+"%")`).
-Escape `%`, `_`, and the escape character itself, and use an explicit
-`ESCAPE` clause. Planned helper: `squill.EscapeLike(s)` -> used as
-`usersName.Like("%" + squill.EscapeLike(input) + "%")`. Document the pattern
-syntax wherever users pass wildcard input.
+Build the pattern with `squill.EscapeLike(input)` (escapes `\`, `%`, `_`) and
+use one of the `*Escape` methods, which emit a dialect-safe `ESCAPE '\'`:
+`usersName.LikeEscape("%" + squill.EscapeLike(input) + "%")`, or
+`ILikeEscape` / `NotLikeEscape` / `NotILikeEscape` for the variants. The
+pattern itself is still bound; the ESCAPE character is a literal (`'\\'` on
+MySQL).
 
 ### 4. Identifier / type / function names built at runtime
 
@@ -183,7 +185,7 @@ explicit design decision.
 - Placeholder/arg mismatch errors for `Raw` and `RawSQL` (both directions).
 - Savepoint name rejection tests.
 - Unknown dialect features return `*UnsupportedError`.
-- When adding `EscapeLike`, test `%`, `_`, escape char, and combinations.
+- `EscapeLike` covers `%`, `_`, `\` and combinations (`enhancements_test.go`).
 
 ## Concurrency
 

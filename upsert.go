@@ -28,9 +28,11 @@ func Assign(col string, val any) Assignment {
 }
 
 type upsertClause struct {
-	target      []string
-	doNothing   bool
-	assignments []Assignment
+	target        []string
+	constraint    string
+	constraintSet bool
+	doNothing     bool
+	assignments   []Assignment
 }
 
 // UpsertBuilder configures an upsert clause started by InsertBuilder.OnConflict.
@@ -50,6 +52,19 @@ func (b *InsertBuilder) OnConflict(target ...string) *UpsertBuilder {
 	u := &upsertClause{target: append([]string(nil), target...)}
 	b.upsert = u
 	return &UpsertBuilder{insert: b, clause: u}
+}
+
+// OnConstraint sets ON CONFLICT ON CONSTRAINT name as the conflict target
+// instead of a column list (PostgreSQL only; other dialects return
+// *UnsupportedError, FeatureUpsertOnConstraint). Use with OnConflict() with no
+// target columns:
+//
+//	InsertInto(users).Columns("email", "name").Values("a@x", "A").
+//	    OnConflict().OnConstraint("users_email_key").DoUpdate("name")
+func (u *UpsertBuilder) OnConstraint(name string) *UpsertBuilder {
+	u.clause.constraint = name
+	u.clause.constraintSet = true
+	return u
 }
 
 // DoUpdate updates the given columns from the incoming row:
@@ -112,6 +127,52 @@ func (e excludedExpr) writeSQL(c *ctx) {
 	}
 }
 
+// Existing refers to a column of the row already stored in the target table
+// inside a conditional upsert's Where(...): it renders unqualified on
+// PostgreSQL/SQLite ON CONFLICT and as sqlb_t."col" for Oracle MERGE, so the
+// same condition works across dialects:
+//
+//	OnConflict("email").DoUpdate("name").
+//	    Where(Existing[bool]("locked").Eq(false))
+//
+// Only meaningful inside InsertBuilder.Where for an upsert update.
+func Existing[T any](col string) Value[T] {
+	return NewValue[T](existingExpr{col: col})
+}
+
+type existingExpr struct{ col string }
+
+func (e existingExpr) writeSQL(c *ctx) {
+	switch c.d.UpsertStyle() {
+	case UpsertStyleOnConflict:
+		// Qualify with the target table/alias: PostgreSQL rejects an
+		// unqualified target column in ON CONFLICT ... WHERE as ambiguous with
+		// EXCLUDED."col" (SQLite accepts the qualified form too).
+		switch t := c.upsertTarget.(type) {
+		case *Table:
+			if t.alias != "" {
+				c.ident(t.alias)
+			} else {
+				writeTableName(c, t.schema, t.name)
+			}
+			c.writeByte('.')
+		case rawExpr:
+			if t.s != "" {
+				c.write(t.s)
+				c.writeByte('.')
+			}
+		}
+		c.ident(e.col)
+	case UpsertStyleOnDuplicateKey:
+		c.ident(e.col)
+	case UpsertStyleMerge:
+		c.write("sqlb_t.")
+		c.ident(e.col)
+	default:
+		c.unsupported(FeatureUpsert)
+	}
+}
+
 func writeIdentList(c *ctx, cols []string) {
 	for i, col := range cols {
 		if i > 0 {
@@ -138,7 +199,10 @@ func (b *InsertBuilder) writeUpsertTailOnConflict(c *ctx) {
 	u := b.upsert
 	if u.doNothing {
 		c.write(" ON CONFLICT")
-		if len(u.target) > 0 {
+		if u.constraint != "" {
+			c.write(" ON CONSTRAINT ")
+			c.ident(u.constraint)
+		} else if len(u.target) > 0 {
 			c.write(" (")
 			writeIdentList(c, u.target)
 			c.writeByte(')')
@@ -146,14 +210,25 @@ func (b *InsertBuilder) writeUpsertTailOnConflict(c *ctx) {
 		c.write(" DO NOTHING")
 		return
 	}
-	if len(u.target) == 0 {
-		c.fail(errors.New("squill: OnConflict(...).DoUpdate requires conflict target columns"))
+	if u.constraint == "" && len(u.target) == 0 {
+		c.fail(errors.New("squill: OnConflict(...).DoUpdate requires conflict target columns or OnConstraint"))
 		return
 	}
-	c.write(" ON CONFLICT (")
-	writeIdentList(c, u.target)
-	c.write(") DO UPDATE SET ")
+	c.write(" ON CONFLICT ")
+	if u.constraint != "" {
+		c.write("ON CONSTRAINT ")
+		c.ident(u.constraint)
+	} else {
+		c.writeByte('(')
+		writeIdentList(c, u.target)
+		c.writeByte(')')
+	}
+	c.write(" DO UPDATE SET ")
 	writeAssignments(c, u.assignments)
+	if len(b.updateWhere) > 0 {
+		c.write(" WHERE ")
+		writeExprList(c, b.updateWhere)
+	}
 }
 
 // writeUpsertTailMySQL renders the MySQL row alias + ON DUPLICATE KEY UPDATE tail.
@@ -230,6 +305,10 @@ func (b *InsertBuilder) writeUpsertMerge(c *ctx) {
 	}
 	c.write(") WHEN MATCHED THEN UPDATE SET ")
 	writeAssignments(c, u.assignments)
+	if len(b.updateWhere) > 0 {
+		c.write(" WHERE ")
+		writeExprList(c, b.updateWhere)
+	}
 	c.write(" WHEN NOT MATCHED THEN INSERT (")
 	writeIdentList(c, b.cols)
 	c.write(") VALUES (")

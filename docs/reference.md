@@ -36,18 +36,19 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | Statement | Factory | Status | Notes |
 |---|---|---|---|
 | `SELECT` | `db.Select(cols...)` / `db.SelectFrom(t)` | ✅ | `cols` = typed fields, `Raw`, `As(...)`, `Subquery`, or raw string; empty = `SELECT *` |
-| `INSERT` | `db.InsertInto(t)` | ✅ | `.Columns(...)`, `.Values(...)` (repeatable), `.OnConflict(...)` upsert, `.Returning(...)`, `.With(...)` |
+| `INSERT` | `db.InsertInto(t)` | ✅ | `.Columns(...)`, `.Values(...)` (repeatable), `.OnConflict(...)` upsert (+ `.Where(...)` conditional update), `.Returning(...)`, `.With(...)` |
 | `UPDATE` | `db.Update(t)` | ✅ | `.Set(col, val)`, `.Where(...)`, `.Returning(...)`, `.With(...)` |
 | `DELETE` | `db.DeleteFrom(t)` | ✅ | `.Where(...)`, `.Returning(...)`, `.With(...)` |
-| `UNION` / `UNION ALL` / `INTERSECT` / `EXCEPT` | `db.Union`, `db.UnionAll`, `db.Intersect`, `db.Except` (+ chaining) | ✅ | `.OrderBy`, `.Limit`, `.Offset`, `.With`, `.Parenthesized()` (PG/MySQL/Oracle; SQLite unsupported); MySQL 8.0.31+/SQLite 3.39+ for `INTERSECT`/`EXCEPT` |
+| `UNION` / `UNION ALL` / `INTERSECT` / `EXCEPT` (+ `ALL` variants) | `db.Union`, `db.UnionAll`, `db.Intersect`, `db.Except`, `db.IntersectAll`, `db.ExceptAll` (+ chaining) | ✅ | `.OrderBy`, `.Limit`, `.Offset`, `.With`, `.Parenthesized()` (PG/MySQL/Oracle; SQLite unsupported); MySQL 8.0.31+/SQLite 3.39+ for `INTERSECT`/`EXCEPT`; `INTERSECT ALL`/`EXCEPT ALL` PG/MySQL only (`FeatureSetOpAll`); Oracle renders `EXCEPT` as `MINUS` (`FeatureExcept` emulated) |
 | `VALUES` statement | `db.Values(rows...)` | ✅ | PG/SQLite `VALUES (...), (...)`; MySQL emulated `VALUES ROW(...), ROW(...)`; Oracle unsupported |
 | Raw SQL command | `db.RawSQL(sql, args...)` / `pg.RawSQL(...)` | ✅ | `?` placeholders rewritten per dialect; `??` literal `?` |
 | `WITH` / `WITH RECURSIVE` | `db.With(name, q)` / `db.WithRecursive(name, q)` + `.With(ctes...)` on any statement | ✅ | `.Columns(...)`, `.Ref()` for FROM; `.Materialized()`/`.NotMaterialized()` on PG/SQLite; Oracle omits `RECURSIVE` |
-| `CREATE TABLE` (basic) | `db.CreateTable(t)` | ✅ | columns with logical `Type`, inline `NotNull/PrimaryKey/Unique/Default/DefaultExpr/Identity`, `IfNotExists`; no FK/table constraints yet |
-| `CREATE INDEX` (basic) | `db.CreateIndex(name).On(table).Columns(cols...).Unique()` | ✅ | plain/unique index; no partial/expression/IF NOT EXISTS yet |
+| `CREATE TABLE` | `db.CreateTable(t)` | ✅ | columns with logical `Type`, inline `NotNull/PrimaryKey/Unique/Default/DefaultExpr/Identity`, `IfNotExists`; table-level `PrimaryKey(cols...)`, `Unique(cols...)`, `ForeignKey(cols, refTable[, refCols...]).OnDelete/OnUpdate(action)`, `Check(cond)` (after columns use `.Table()` or keep the builder). Referential actions are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`, `SET DEFAULT`, `NO ACTION`). Still out of scope: generated columns, temp tables, `CREATE TABLE AS SELECT`. |
+| `CREATE INDEX` | `db.CreateIndex(name).On(table).Columns(cols...).Unique().IfNotExists().Where(cond...)` | ✅ | `IF NOT EXISTS` and partial `WHERE` native PG/SQLite only (MySQL/Oracle `*UnsupportedError`); no expression/`INCLUDE`/ordered index columns yet |
+| `DROP INDEX` | `db.DropIndex(name).IfExists().On(table)` | ✅ | `IF EXISTS` PG/SQLite only; MySQL requires `.On(table)` (`DROP INDEX name ON table`); names accept a `schema.index` path except MySQL |
 | `DROP TABLE` / `TRUNCATE` | `db.DropTable(t).IfExists()`, `db.Truncate(t)` | ✅ | `DROP TABLE IF EXISTS` PG/MySQL/SQLite (Oracle unsupported); `TRUNCATE` PG/MySQL/Oracle (SQLite unsupported) |
 | `ALTER TABLE` (basic) | `db.AlterTable(t).AddColumn/DropColumn/RenameColumn` | ✅ | single action on any dialect; multi-action PG/MySQL only (PG cannot combine `RENAME COLUMN` with other actions); Oracle renders `ADD ("col" TYPE)` |
-| Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()` | ✅ | PG/SQLite `ON CONFLICT`; MySQL `ON DUPLICATE KEY UPDATE`; Oracle rewritten to `MERGE` (emulated) |
+| Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()`; `.OnConflict().OnConstraint(name)`; `.Where(conds...)` after DoUpdate | ✅ | PG/SQLite `ON CONFLICT`; MySQL `ON DUPLICATE KEY UPDATE`; Oracle rewritten to `MERGE`; conditional `WHERE` and `ON CONSTRAINT` per matrix (`FeatureUpsertUpdateWhere`, `FeatureUpsertOnConstraint`) |
 | Transaction control (`BEGIN`, `COMMIT`, ...) | not AST — `squill/exec` | ✅ | `exec.WithTx`; savepoints via `Tx.Savepoint/RollbackTo` |
 
 ## 3. Clauses
@@ -58,7 +59,7 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | Projections | `Select`, `Columns`, `As(expr, alias)` | ✅ | typed fields, `Raw`, strings, subqueries |
 | `DISTINCT` | `Distinct()` | ✅ | |
 | `FROM` | `From(tables...)` | ✅ | `*Table`, `Subquery(q, alias)`, raw string |
-| Joins | `InnerJoin`, `LeftJoin`, `RightJoin`, `FullJoin`, `CrossJoin` | ✅ | `(target, on...)`; `on` = Expr / string / nil, ANDed; unsupported → `*UnsupportedError` |
+| Joins | `InnerJoin`, `LeftJoin`, `RightJoin`, `FullJoin`, `CrossJoin` (+ `*JoinUsing(target, cols...)`, `NaturalJoin`, `NaturalLeftJoin`, `NaturalRightJoin`, `NaturalFullJoin`) | ✅ | `(target, on...)`; `on` = Expr / string / nil, ANDed; `USING (cols)` quotes identifiers; `NATURAL` joins supported by all built-in dialects; right/full follow their feature cells; unsupported → `*UnsupportedError` |
 | `WHERE` | `Where(conds...)` | ✅ | conds ANDed, `nil` skipped; empty → no `WHERE` |
 | `GROUP BY` | `GroupBy(exprs...)` | ✅ | |
 | `GROUP BY` extensions | `Rollup(exprs...)`, `Cube(exprs...)`, `GroupingSets([]any{...})` | ✅ | Rollup: PG/MySQL/Oracle; Cube & GroupingSets: PG/Oracle; SQLite unsupported |
@@ -94,13 +95,16 @@ Upsert notes (`upsert.go`):
 - PostgreSQL/SQLite: `ON CONFLICT (target...) DO UPDATE SET ...` / `DO NOTHING`; `DoUpdate` requires target columns; `DoNothing` target optional; `RETURNING` works.
 - MySQL: `INSERT ... VALUES (...), (...) AS new_row ON DUPLICATE KEY UPDATE ...`; conflict target is ignored (any unique key triggers update); `DoNothing` → `*UnsupportedError` (`FeatureUpsertDoNothing`); `RETURNING` unsupported.
 - Oracle: rewritten to `MERGE INTO t sqlb_t USING (SELECT ? AS "c", ... FROM dual [UNION ALL ...]) sqlb_s ON (...)`; requires `Columns`, target columns must be in `Columns`, updating a conflict-target column fails early (ORA-38104), `DoNothing`/`RETURNING` unsupported.
-- `FeatureUpsert`: native PG/MySQL/SQLite, emulated Oracle; `FeatureUpsertDoNothing`: PG/SQLite native only. Conditional `DO UPDATE ... WHERE` / `ON CONSTRAINT` targets are planned.
+- Conditional update: `.Where(conds...)` on the insert (after `DoUpdate`/`DoUpdateSet`) renders `ON CONFLICT ... DO UPDATE SET ... WHERE ...` on PostgreSQL/SQLite and `WHEN MATCHED THEN UPDATE SET ... WHERE ...` in Oracle `MERGE`. Refer to the existing row with `Existing[T](col)`: it is qualified by the insert target (`"users"."col"`) on PostgreSQL/SQLite (PostgreSQL rejects an unqualified target column as ambiguous with `EXCLUDED`), and renders `sqlb_t."col"` on Oracle. MySQL returns `*UnsupportedError` (`FeatureUpsertUpdateWhere`); combining with `DoNothing` or using `Where` without an upsert fails.
+- `OnConflict().OnConstraint("users_email_key")` targets a named constraint on PostgreSQL (`ON CONFLICT ON CONSTRAINT "users_email_key"`; `FeatureUpsertOnConstraint`, other dialects `*UnsupportedError`). Cannot be combined with target columns; works with `DoNothing` too.
+- `FeatureUpsert`: native PG/MySQL/SQLite, emulated Oracle; `FeatureUpsertDoNothing`: PG/SQLite native only.
 - INSERT rows must match the `Columns` count (`row N has X values but Y columns` error).
 
 ### UNION
 | Clause | Method | Status |
 |---|---|---|
-| Branches | `Union(q)`, `UnionAll(q)` | ✅ |
+| Branches | `Union(q)`, `UnionAll(q)`, `Intersect(q)`, `Except(q)`, `IntersectAll(q)`, `ExceptAll(q)` | ✅ |
+| `Parenthesized` | `Parenthesized()` wraps every branch | ✅ PG/MySQL/Oracle; SQLite `*UnsupportedError` |
 | `ORDER BY` / `LIMIT` / `OFFSET` | `OrderBy`, `Limit`, `Offset` | ✅ |
 | `WITH` | `With(ctes...)` | ✅ |
 
@@ -111,13 +115,13 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 
 | Kind | API | Status | Notes |
 |---|---|---|---|
-| Table | `T(name)` / `NewTable(name)`, `t.As(alias)`, `t.Col(name)`, `t.Name()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle |
+| Table | `T(name)` / `NewTable(name)` / `TIn(schema, name)`, `t.InSchema(schema)`, `t.As(alias)`, `t.Col(name)`, `t.Name()`, `t.Schema()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle; schema-qualified tables render `"schema"."table"` and qualify columns as `"schema"."table"."col"` (or the alias when set) |
 | Typed value | `Value[T]`, `NewField[T](table, "col")`, `NewValue[T](expr)` | ✅ | `Field[T]` = `Value[T]`; predicates check `T` |
 | Comparison predicates | `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte` | ✅ | bind `T` value |
 | Comparisons | `EqField`, `NeField`, `EqExpr` | ✅ | joins / correlated subqueries / any typed value |
 | Range | `Between(lo, hi)`, `NotBetween(lo, hi)` | ✅ | both bounds bound |
 | Nullability | `IsNull`, `IsNotNull` | ✅ | |
-| Pattern | `Like`, `NotLike`, `ILike`, `NotILike` | ✅ | `ILIKE` native on PG, `LOWER() ... LIKE LOWER()` elsewhere |
+| Pattern | `Like`, `NotLike`, `ILike`, `NotILike`, `LikeEscape`, `NotLikeEscape`, `ILikeEscape`, `NotILikeEscape` | ✅ | `ILIKE` native on PG, `LOWER() ... LIKE LOWER()` elsewhere. `*Escape` appends `ESCAPE '\'` (dialect-safe literal: `'\\'` on MySQL); build patterns with `EscapeLike(input)` to escape `\`, `%`, `_` |
 | Sets | `In(vals...)`, `NotIn(vals...)`, `InQuery(q)`, `NotInQuery(q)` | ✅ | empty `In` → `1 = 0`; empty `NotIn` → `1 = 1` |
 | Subqueries | `Exists(q)`, `NotExists(q)`, `Subquery(q, alias)` | ✅ | |
 | Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; nested `Or` auto-parenthesised |
@@ -129,9 +133,9 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | `CASE` | `NewCase[T](operand any)` → `.When(cond, result)`, `.Else(v)` | ✅ | nil operand = searched CASE; embeds `Value[T]` (pass `.Value` to helpers like `Sum`) |
 | `CAST` | `Cast[T](expr, "numeric(10,2)")`, `CastType[T](expr, squill.Decimal(10, 2))` | ✅ | raw type text validated against a strict type-name pattern; `CastType` renders a logical `Type` per dialect |
 | NULL-safe compare | `IsDistinctFrom(v)`, `IsNotDistinctFrom(v)`, `IsDistinctFromField(o)`, `IsNotDistinctFromField(o)` | ✅ | native PG/SQLite (SQLite 3.39+); emulated with NULL checks MySQL/Oracle (bound args repeat in SQL) |
-| Boolean tests | `IsTrue(Value[bool])`, `IsFalse(Value[bool])` | ✅ | native PG/MySQL/SQLite; Oracle emulated `= 1` / `= 0` |
+| Boolean tests | `IsTrue(Value[bool])`, `IsFalse(Value[bool])`, `IsUnknown(Value[bool])`, `IsNotUnknown(Value[bool])` | ✅ | `IS TRUE/FALSE`: native PG/MySQL/SQLite, Oracle emulated `= 1` / `= 0`. `IS UNKNOWN`: native PG/MySQL (FeatureIsUnknown), emulated as `IS NULL` / `IS NOT NULL` on SQLite/Oracle |
 | Quantified compare | `Any(v, op, sub)`, `All(v, op, sub)`, `Some(v, op, sub)` | ✅ | ops `= <> != < <= > >=`; PG/MySQL/Oracle native; SQLite `*UnsupportedError` |
-| Row values | `Row(exprs...)`, `RowVals(vals...)` + `.Eq/.Ne/.Lt/.Lte/.Gt/.Gte` | ✅ | PG/MySQL/SQLite; Oracle rejects row-value operators (`*UnsupportedError`) |
+| Row values | `Row(exprs...)`, `RowVals(vals...)` + `.Eq/.Ne/.Lt/.Lte/.Gt/.Gte/.In/.NotIn/.InQuery/.NotInQuery` | ✅ | PG/MySQL/SQLite; Oracle rejects row-value constructors and operators (`*UnsupportedError`, FeatureRowValues). Empty tuple `In/NotIn` → `1 = 0` / `1 = 1` |
 
 ### Column types (`Type`) and basic `CREATE TABLE`
 
@@ -181,10 +185,17 @@ db.CreateTable("users").
   constant-only. `DefaultExpr` renders any expression
   (`Raw("CURRENT_TIMESTAMP")`). DEFAULT is emitted before inline constraints
   (`DEFAULT 1 NOT NULL`) because Oracle rejects the reverse order.
-- Still out of scope in `CREATE TABLE`: FKs, CHECK, composite/table-level primary
-  keys, generated columns, temp tables, `CREATE TABLE AS SELECT`. `CREATE INDEX`,
-  `ALTER TABLE`, `DROP TABLE/INDEX` and `TRUNCATE` are implemented; see the DDL
-  rows in §3.
+- Table-level constraints are added on `CreateTableBuilder` (`PrimaryKey`,
+  `Unique`, `ForeignKey(...).OnDelete/OnUpdate`, `Check`). Chain `.Table()`
+  after a column to reach them:
+  `CreateTable("orders").Column("id", BigInt).Column("user_id", BigInt).Table().PrimaryKey("id", "user_id").ForeignKey([]string{"user_id"}, users, "id").OnDelete("CASCADE")`.
+- Still out of scope in `CREATE TABLE`: generated columns, temp tables,
+  `CREATE TABLE AS SELECT`, named constraints.
+- DDL table arguments accept a single dotted `schema.table` path and quote each
+  part (`CREATE TABLE "public"."users"`, `DROP TABLE`, `TRUNCATE`, `ALTER TABLE`,
+  `CREATE INDEX ... ON schema.table`). `DROP INDEX` names accept `schema.index`
+  on PG/SQLite/Oracle. Index names in `CREATE INDEX` are always quoted as one
+  identifier. More than one dot is treated as a single identifier.
 
 ## 5. Functions, aggregates and window functions
 

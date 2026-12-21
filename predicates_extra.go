@@ -112,3 +112,61 @@ func (r RowValue) Gt(o RowValue) Expr { return binaryExpr{r, " > ", o} }
 
 // Gte renders row >= other row.
 func (r RowValue) Gte(o RowValue) Expr { return binaryExpr{r, " >= ", o} }
+
+// In renders row IN ((...), (...)). With no tuples it renders 1 = 0 (always
+// false), matching Value.In. Dialect support follows FeatureRowValues
+// (PostgreSQL, MySQL, SQLite; Oracle unsupported).
+func (r RowValue) In(rows ...RowValue) Expr {
+	if len(rows) == 0 {
+		return rawExpr{s: "1 = 0"}
+	}
+	return rowInExpr{lhs: r, rows: rows}
+}
+
+// NotIn renders row NOT IN ((...), (...)). With no tuples it renders 1 = 1.
+func (r RowValue) NotIn(rows ...RowValue) Expr {
+	if len(rows) == 0 {
+		return rawExpr{s: "1 = 1"}
+	}
+	return rowInExpr{lhs: r, rows: rows, not: true}
+}
+
+// InQuery renders row IN (subquery) for a multi-column subquery.
+func (r RowValue) InQuery(q Expr) Expr { return rowInExpr{lhs: r, q: q} }
+
+// NotInQuery renders row NOT IN (subquery).
+func (r RowValue) NotInQuery(q Expr) Expr { return rowInExpr{lhs: r, q: q, not: true} }
+
+type rowInExpr struct {
+	lhs  RowValue
+	rows []RowValue
+	q    Expr
+	not  bool
+}
+
+func (e rowInExpr) writeSQL(c *ctx) {
+	e.lhs.writeSQL(c)
+	if c.err != nil {
+		return
+	}
+	if e.not {
+		c.write(" NOT IN (")
+	} else {
+		c.write(" IN (")
+	}
+	if e.q != nil {
+		e.q.writeSQL(c)
+		c.writeByte(')')
+		return
+	}
+	for i, row := range e.rows {
+		if i > 0 {
+			c.write(", ")
+		}
+		row.writeSQL(c)
+		if c.err != nil {
+			return
+		}
+	}
+	c.writeByte(')')
+}
