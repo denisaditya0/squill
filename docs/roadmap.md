@@ -59,7 +59,7 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
 
 ## Version handoff plan (`0.2.x` before codegen)
 
-Current published: `v0.2.6`. Each candidate is prepared on `main` and handed off
+Current published: `v0.2.7`. Each candidate is prepared on `main` and handed off
 for explicit approval before its tag is pushed.
 
 | Version | Scope (candidate handed off on `main` first) | Status |
@@ -68,8 +68,8 @@ for explicit approval before its tag is pushed.
 | `0.2.4` | Pagination & locking extras: `FETCH FIRST n ROWS WITH TIES` (PG/Oracle 12c+), `FOR UPDATE OF ...`, `FOR NO KEY UPDATE`/`FOR KEY SHARE` (PG), Oracle `WAIT n`; matrix features + tests | released (`v0.2.4`; verified against PostgreSQL 16, MySQL 8.4, Oracle 23ai/11g) |
 | `0.2.5` | Window/aggregate extras: named `WINDOW w AS (...)`, frame `EXCLUDE`, `RESPECT/IGNORE NULLS`, `RANGE` interval bounds; curated `CUME_DIST`, `PERCENT_RANK`, `NTH_VALUE`, `ARRAY_AGG`, `JSON_AGG`, `BOOL_AND`/`BOOL_OR`, `GROUPING` | released (`v0.2.5`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
 | `0.2.6` | Expressions & types: `COLLATE`, `AT TIME ZONE` (PG), `EXTRACT(field FROM ...)`, `INTERVAL` literals, unary minus/bitwise ops; `Time`/`TimeTZ`/`Bit(n)`/`Interval` via dialect-specific helpers where portable mapping is unsafe; `ANY(array)`/array operators; `ON CONFLICT` partial-index predicate for PG | released (`v0.2.6`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
-| `0.2.7` | DDL depth: `ALTER TABLE` modify column type/default/nullability, add/drop constraint, rename table; `CREATE/DROP VIEW` (`OR REPLACE` dialects), `CREATE/DROP SEQUENCE`, `CREATE TABLE AS SELECT`, generated/temp columns; index expressions/`DESC`/`INCLUDE`; MySQL `INSERT IGNORE`/`REPLACE` | **candidate** (verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
-| `0.2.8` | CTE `SEARCH`/`CYCLE`, `SELECT ... INTO` (where supported), and optional dialect expansion study (SQL Server/MariaDB/DuckDB) | planned |
+| `0.2.7` | DDL depth: `ALTER TABLE` modify column type/default/nullability, add/drop constraint, rename table; `CREATE/DROP VIEW` (`OR REPLACE` dialects), `CREATE/DROP SEQUENCE`, `CREATE TABLE AS SELECT`, generated/temp columns; index expressions/`DESC`/`INCLUDE`; MySQL `INSERT IGNORE`/`REPLACE`; catalog coverage for the 0.2.3–0.2.7 surface (209/218, 9 planned) | released (`v0.2.7`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
+| `0.2.8` | **DDL completion + CTE/SELECT extras**: the 9 planned catalog forms (named constraints in `CREATE TABLE`, `AddColumn` NOT NULL/DEFAULT/IF NOT EXISTS, `DROP COLUMN IF EXISTS`, MySQL `DROP CHECK`/`DROP FOREIGN KEY`/`DROP INDEX`, `DROP TABLE CASCADE/RESTRICT`, `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`, `CREATE/DROP SCHEMA`); CTE `SEARCH`/`CYCLE`, `SELECT ... INTO` where supported; optional dialect-expansion study (SQL Server/MariaDB/DuckDB) | planned |
 | `0.2.9` | **Examples expansion (end of `0.2.x`)**: one runnable, output-asserted godoc example per SQL construct across all five dialects — multi-aggregate `ORDER BY`/`HAVING`, joins, CTE, set ops, window frames, locking, pagination, DML/DDL — with per-dialect SQL shown side by side and auto-published to `examples.html` | planned |
 | `0.2.x` hardening | Benchmarks vs go-sqlbuilder/squirrel; `Clone`/`StmtCache` concurrency + race tests; fuzz tests for `Raw`/`RawSQL` placeholder parsing; MySQL legacy-multibyte quoting review; custom dialect helper | rolling |
 | `0.3.0` | Codegen: `cmd/squill-gen` — offline DDL + live DSN introspection → generated `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions`; optional SQL-first parsing | later |

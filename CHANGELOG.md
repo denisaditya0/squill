@@ -9,9 +9,14 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.7` candidate (pending approval) - DDL depth: ALTER actions, views,
-sequences, CTAS/temp/generated columns, index expressions/DESC/INCLUDE and
-MySQL insert modifiers.
+No unreleased changes yet - the next slice (`0.2.8`) is planned in
+`docs/roadmap.md`.
+
+## [0.2.7] - 2026-12-22
+
+DDL depth: ALTER actions, views, sequences, CTAS/temporary/generated columns,
+index expressions/`DESC`/`INCLUDE`, MySQL insert modifiers, and the catalog
+brought up to date (209/218 implemented, 9 planned DDL forms).
 
 ### Added
 
@@ -573,8 +578,11 @@ missing benchmarks.
   `WINDOW`/`EXCLUDE`/`IGNORE NULLS`/`RANGE` intervals, curated rank and
   aggregate functions, Pages examples page. `0.2.6`: `COLLATE`, `AT TIME ZONE`,
   `EXTRACT`, `INTERVAL` literals, bitwise operators, `Time`/`TimeTZ`/`Bit`/
-  `Interval` types, partial-index upsert predicate. Each `0.2.x` candidate is
-  handed off for explicit approval before it is released.
+  `Interval` types, partial-index upsert predicate. `0.2.7`: DDL depth (ALTER
+  actions, views, sequences, CTAS/temporary/generated columns, expression/
+  `DESC`/`INCLUDE` indexes, `INSERT IGNORE`/`REPLACE`) and full catalog
+  coverage. Each `0.2.x` candidate is handed off for explicit approval before
+  it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so
