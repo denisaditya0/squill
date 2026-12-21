@@ -110,7 +110,8 @@ library. Release history: [`CHANGELOG.md`](CHANGELOG.md).
 
 - [`CHANGELOG.md`](CHANGELOG.md) - releases, `0.1.x` hardening plan, versioning
 - [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
-- [`docs/reference.md`](docs/reference.md) — public surface map (statements → clauses → expressions → functions) and coverage map
+- [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
+- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and ordered `0.2.x` → `0.4.0` handoff plan
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
 - Landing page: <https://denisaditya0.github.io/squill/> · catalog & progress: <https://denisaditya0.github.io/squill/catalog.html> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
@@ -124,9 +125,10 @@ library. Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - `squill/pg`, `squill/mysql`, `squill/sqlite`, `squill/oracle` — dialect-bound entry
   points (`oracle.Default`/`V12` = 12c+, `oracle.V11` = 11g ROWNUM pagination)
 - `features.go` — single source of truth for dialect capabilities
-- `squill/exec` — optional execution layer: `Exec`/`Query`/`QueryRow` over any
-  `Statement`, `WithTx`/`WithTxOptions` transactions, `Savepoint`/`RollbackTo`
-  (core has no dependency on it)
+- `squill/exec` - optional execution layer: `Exec`/`Query`/`QueryRow` over any
+  `Statement`, `WithTx`/`WithTxOptions` transactions, `Savepoint`/`RollbackTo`,
+  `All`/`Fetch`/`QueryRowScan`, `Prepare`/`Stmt`, `StmtCache`, `StructScan`,
+  `ExecBatch` (core has no dependency on it)
 
 ## Dialect support matrix
 
@@ -244,10 +246,15 @@ userList, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])
 (Select/Insert/Update/Delete/Union/RawSQL) and work with `*sql.DB`, `*sql.Conn`
 or `*sql.Tx` through the `Runner`/`RowQuerier` interfaces. Also available:
 `exec.All[T]`/`Fetch`/`QueryRowScan`, `exec.Prepare` + `Stmt` (render/prepare
-once), `exec.StructScan[T]`/`StructAll[T]`/`StructOne[T]` (`db` tags, flattened
+once), `exec.NewStmtCache` (optional prepared-statement cache implementing
+`Runner`/`RowQuerier`), `exec.StructScan[T]`/`StructAll[T]`/`StructOne[T]` (`db` tags, flattened
 embedded structs, pointer/`sql.Scanner` NULL fields), and
 `exec.ExecBatch`/`Tx.ExecBatch`. Executor tests use a tiny in-test fake
 `database/sql/driver`, so there are no external dependencies.
+
+Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
+`docs/roadmap.md` records the cross-language SQL-builder survey and the
+`0.2.x` → `0.3.0` codegen → `0.4.0` migration handoff plan.
 
 ## Notes
 

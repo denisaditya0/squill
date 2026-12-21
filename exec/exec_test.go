@@ -28,11 +28,13 @@ var (
 func init() { sql.Register("squill-fake", fakeDriver{}) }
 
 type recorder struct {
-	mu     sync.Mutex
-	log    []string
-	cols   []string
-	rows   [][]driver.Value
-	failOn string
+	mu            sync.Mutex
+	log           []string
+	cols          []string
+	rows          [][]driver.Value
+	failOn        string
+	failPrepareOn string
+	prepares      int
 }
 
 func (r *recorder) add(s string) {
@@ -59,6 +61,18 @@ func (r *recorder) setFailOn(s string) {
 	r.mu.Unlock()
 }
 
+func (r *recorder) setFailPrepareOn(s string) {
+	r.mu.Lock()
+	r.failPrepareOn = s
+	r.mu.Unlock()
+}
+
+func (r *recorder) prepareCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.prepares
+}
+
 func (r *recorder) results() (cols []string, rows [][]driver.Value, failOn string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -78,6 +92,13 @@ func (fakeDriver) Open(dsn string) (driver.Conn, error) {
 type fakeConn struct{ rec *recorder }
 
 func (c *fakeConn) Prepare(query string) (driver.Stmt, error) {
+	c.rec.mu.Lock()
+	c.rec.prepares++
+	fail := c.rec.failPrepareOn
+	c.rec.mu.Unlock()
+	if fail != "" && strings.Contains(query, fail) {
+		return nil, fmt.Errorf("fake prepare failure for %q", query)
+	}
 	return &fakeStmt{rec: c.rec, query: query}, nil
 }
 func (c *fakeConn) Close() error { return nil }

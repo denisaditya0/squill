@@ -9,7 +9,25 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.3` candidate (pending approval) - keep GitHub language stats 100% Go.
+`0.2.3` candidate (pending approval) - template reuse (`Clone`), `exec.StmtCache`
+and 100% Go language stats.
+
+### Added
+
+- **Builder cloning**: `Clone()` on `SelectBuilder`, `InsertBuilder`,
+  `UpdateBuilder`, `DeleteBuilder`, `UnionBuilder`, `ValuesBuilder` and `CTE`
+  returns an independent copy for template reuse (own clause slices, rows,
+  upsert clause, joins, limits). Base queries stay unchanged; shared expression
+  nodes remain configured-once values.
+- **`exec.StmtCache`**: `exec.NewStmtCache(src)` wraps `*sql.DB`/`*sql.Conn`/
+  `*sql.Tx` as a `Runner` + `RowQuerier` that prepares each distinct SQL text
+  once and reuses the `*sql.Stmt`; `Close()` releases statements; exposes
+  `ErrStmtCacheClosed` (Exec/Query), while QueryRow delegates to the source so
+  prepare errors surface on Scan.
+- **Docs**: `docs/roadmap.md` records the cross-language SQL-builder survey
+  (go-sqlbuilder, squirrel, SQLAlchemy, Kysely/Knex, Diesel/sqlx, Ecto,
+  HoneySQL, Doobie/Slick, SQLKit, sqlc/pgtyped, sqlglot, ...) and the ordered
+  `0.2.4` → `0.4.0` handoff plan.
 
 ### Changed
 
@@ -21,6 +39,13 @@ tag versions both (see *Versioning* at the bottom).
   `linguist-vendored`: generated/template HTML and the `catalog/harvest/*.sql`
   snapshot scripts (previously detected as PL/SQL) no longer count toward GitHub
   language statistics.
+
+### Tests
+
+- `clone_test.go` verifies builder/CTE clones are independent (select, joins,
+  insert rows/upsert, update, delete, union).
+- `exec/stmt_cache_test.go` verifies prepare deduplication, query helpers,
+  close semantics and prepare-error propagation.
 
 ## [0.2.2] - 2026-12-21
 

@@ -159,6 +159,23 @@ tables, set operations and CTEs.
   paginated subqueries, CTE + subquery binds, set-op in `IN`, derived-table
   JOIN with a typed alias, subquery in `RETURNING`, nil-subquery errors).
 
+### Copying builders (`Clone`)
+
+`SelectBuilder`, `InsertBuilder`, `UpdateBuilder`, `DeleteBuilder`,
+`UnionBuilder`, `ValuesBuilder` and `CTE` expose `Clone()` for template reuse:
+
+```go
+base := pg.Default.Select(ID, Name).From(Users).Where(Active.Eq(true))
+q := base.Clone().Where(ID.Gt(minID)).OrderBy(squill.Desc(ID)).Limit(25)
+```
+
+The clone owns independent clause slices, rows, joins, upsert clause and
+limit/offset values; mutating the clone (`Where`, `OrderBy`, `Limit`, `Values`,
+`Set`, `Returning`, `Materialized`, ...) never changes the original. Expression
+nodes stored in clauses are shared — configure `Agg`/`Case`/`WinFn` before
+sharing and treat them as immutable (see `docs/security.md` concurrency notes).
+Clone `CTE` definitions too if you mutate `.Materialized()`/columns per query.
+
 ### Dialect expressions and operators
 
 - **`Op(lhs, op, rhs)`** renders `(lhs <op> rhs)` with a validated, code-constant
@@ -319,6 +336,7 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 | `exec.StructScan[T]`, `exec.StructAll[T]`, `exec.StructOne[T]` | ✅ | struct scanning by `db:"col"` tag or case-insensitive field name; flattened embedded structs (incl. `*Struct`), `db:"-"` skip, pointer/`sql.Scanner` fields for NULLs; unknown column is an error; `StructOne` returns `sql.ErrNoRows` when empty |
 | `exec.Prepare(ctx, p, stmt)` → `*exec.Stmt` | ✅ | renders + prepares once (`SQL()`, `Exec`, `Query`, `QueryRow`, `Close`); reuses the same SQL and args, safe for concurrent use; rendering error returned before touching the DB |
 | `exec.StmtAll[T]`, `exec.StmtFetch`, `exec.StmtQueryRowScan` | ✅ | row helpers on a prepared `*Stmt` (e.g. `StmtAll(ctx, st, exec.StructScan[User])`) |
+| `exec.StmtCache` (`NewStmtCache(src)`) | ✅ | optional `Runner`+`RowQuerier` over `*sql.DB`/`*sql.Conn`/`*sql.Tx`: prepares each distinct SQL once, reuses `*sql.Stmt`, `Close()` releases them; `ExecContext`/`QueryContext` return `ErrStmtCacheClosed` after close; `QueryRowContext` delegates to the source on prepare error so Scan reports it (safe concurrently on `*sql.DB`) |
 | `exec.ExecBatch`, `Tx.ExecBatch` | ✅ | sequential batch; stops at first render/exec error (error names statement index); wrap in `WithTx` for atomicity; prefer one multi-row `Insert`/`Values` for bulk writes |
 
 ## 8. Where to update what
@@ -361,7 +379,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go`, `clone_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |
@@ -369,7 +387,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 | Dialect pagination matrix | limit / offset / both across 5 dialects (and Oracle 11g ROWNUM wrap) | `TestPaginationPerDialect` |
 | README sync | generated matrix matches `featureSupport` | `TestREADMESupportMatrixInSync` |
 | Exec / tx | exact driver call log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoints, injection-name rejection | `exec/exec_test.go` (fake `database/sql/driver`, zero deps) |
-| Exec helpers | scanning (callbacks + structs), prepared-statement reuse, batch/fetch failure paths | `exec/fetch_test.go`, `exec/prepare_scan_test.go` |
+| Exec helpers | scanning (callbacks + structs), prepared-statement reuse, batch/fetch failure paths | `exec/fetch_test.go`, `exec/prepare_scan_test.go`, `exec/stmt_cache_test.go` |
 
 Coverage numbers are not stored in this document (they would go stale): the
 landing page cards are computed from `coverage.out` on every deploy and the full
