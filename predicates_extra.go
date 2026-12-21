@@ -35,7 +35,7 @@ func (e quantifiedExpr) writeSQL(c *ctx) {
 	c.writeByte(' ')
 	c.write(e.quantifier)
 	c.write(" (")
-	e.q.writeSQL(c)
+	writeSubquerySQL(c, e.q)
 	c.writeByte(')')
 }
 
@@ -155,7 +155,7 @@ func (e rowInExpr) writeSQL(c *ctx) {
 		} else {
 			c.write(" IN (")
 		}
-		e.q.writeSQL(c)
+		writeSubquerySQL(c, e.q)
 		c.writeByte(')')
 		return
 	}

@@ -7,10 +7,11 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [0.2.0] - 2026-12-21
+## [Unreleased]
 
-Missing-SQL-feature pass for the core builder plus `exec` additions. No
-intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
+Pending approval (not tagged/released): missing-SQL-feature pass for the core
+builder plus `exec` additions. No intended breaking API changes (Oracle `EXCEPT`
+now correctly renders `MINUS`).
 
 ### Added — core
 
@@ -22,7 +23,7 @@ intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
 - **Tuple `IN`**: `Row(...).In(rows...)`, `NotIn`, `InQuery`, `NotInQuery` with
   row-width validation; empty lists render `1 = 0` / `1 = 1`; follows
   `FeatureRowValues` (PG/MySQL/SQLite; Oracle unsupported).
-- **Pattern escapes**: `LikeEscape`, `NotLikeEscape`, `ILikeEscape`,
+- **Nested queries**: `Scalar[T](q)` wraps a subquery as a typed `Value[T]` for projections, predicates/arithmetic, `UPDATE SET`, `INSERT VALUES` and `RETURNING` (correlated references use qualified outer fields). Subqueries inside `RETURNING` now re-enable table qualification for their own columns; `Exists`/`NotExists`/`InQuery` reject nil subqueries with clear errors. Comprehensive nested-query tests in `nested_test.go` (3-level paginated placeholder continuity, CTE + subquery binds, set-op in `IN`, derived-table JOIN, correlated scalar/EXISTS).- **Pattern escapes**: `LikeEscape`, `NotLikeEscape`, `ILikeEscape`,
   `NotILikeEscape` emit a dialect-safe `ESCAPE '\'` (`'\\'` on MySQL) and
   `EscapeLike(input)` escapes `\`, `%`, `_`.
 - **`IS UNKNOWN`**: `IsUnknown(Value[bool])`, `IsNotUnknown(Value[bool])`
@@ -75,7 +76,7 @@ intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
 
 ### Tests & docs
 
-- New `schema_test.go`, `enhancements_test.go`, `exec/prepare_scan_test.go`;
+- New `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `exec/prepare_scan_test.go`;
   `features_test.go` covers all 11 new feature cells (README matrix regenerated).
 - `docs/reference.md` and `docs/security.md` updated for new APIs, raw-string
   sinks, referential-action whitelist and DDL restrictions.
@@ -204,11 +205,14 @@ missing benchmarks.
 ### Versioning
 
 - `0.1.0` — catalog-complete core + `exec` as released here.
-- `0.1.x` — security and performance hardening, no intended API breakage.
-- `0.2.0` — missing-SQL-feature pass (schema qualification, tuple `IN`,
-  `LIKE ... ESCAPE`, `IS UNKNOWN`, conditional upsert, set-op `ALL`, join
-  `USING`/`NATURAL`, table constraints, index DDL) + `exec` prepared statements
-  and struct scanning; `0.2.x` for follow-up fixes.
-- `0.3.0` (planned) — codegen (`cmd/squill-gen`) and migration helpers.
+- `0.1.x` — security and performance hardening, no intended API breakage
+  (current published release: `v0.1.1`).
+- Unreleased (pending approval) — missing-SQL-feature pass (schema
+  qualification, tuple `IN`, `LIKE ... ESCAPE`, `IS UNKNOWN`, conditional
+  upsert, set-op `ALL`, join `USING`/`NATURAL`, table constraints, index DDL),
+  nested-query hardening (`Scalar[T]`, RETURNING subquery context, nil guards)
+  and `exec` prepared statements / struct scanning; release number to be chosen
+  when approved, then patch releases for follow-up fixes.
+- Later (planned) — codegen (`cmd/squill-gen`) and migration helpers.
   `exec` cannot be tagged independently: it is a package in the same module, so
   the module tag versions both.

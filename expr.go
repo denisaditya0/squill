@@ -1,6 +1,7 @@
 package squill
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -251,7 +252,10 @@ type subqueryExpr struct {
 
 func (s subqueryExpr) writeSQL(c *ctx) {
 	c.writeByte('(')
-	s.q.writeSQL(c)
+	writeSubquerySQL(c, s.q)
+	if c.err != nil {
+		return
+	}
 	c.writeByte(')')
 	if s.alias != "" {
 		if c.d.Supports(FeatureTableAliasAS) {
@@ -263,13 +267,40 @@ func (s subqueryExpr) writeSQL(c *ctx) {
 	}
 }
 
-// Subquery wraps a query for use in FROM / JOIN: (q) AS "alias".
+// Subquery wraps a query for use in FROM / JOIN: (q) AS "alias". Pass a
+// *SelectBuilder, *UnionBuilder or *ValuesBuilder (any Expr). For a scalar
+// subquery value (SELECT ...) usable in comparisons/projections use Scalar[T].
 func Subquery(q any, alias string) Expr {
 	e := toExpr(q)
 	if e == nil {
 		e = invalidExpr{q}
 	}
 	return subqueryExpr{q: e, alias: alias}
+}
+
+// Scalar wraps a subquery as a typed scalar expression: (SELECT ...). The
+// result is a Value[T], so it composes with predicates, arithmetic, ordering
+// and projections, including correlated subqueries that reference outer
+// columns:
+//
+//	// WHERE id = (SELECT max(id) FROM orders WHERE orders.user_id = users.id)
+//	Where(usersID.EqExpr(Scalar[int64](
+//	    db.Select(Max(ordersID)).From(orders).Where(ordersUserID.EqField(usersID)),
+//	)))
+//
+//	// SELECT id, (SELECT count(*) FROM orders WHERE user_id = users.id) AS n
+//	Select(usersID, As(Scalar[int64](
+//	    db.Select(CountStar()).From(orders).Where(ordersUserID.EqField(usersID)),
+//	), "n"))
+//
+// The subquery must return a single column; pass *SelectBuilder, *UnionBuilder
+// or *ValuesBuilder (any Expr). Placeholders inside the nested query continue
+// the outer statement's numbering.
+func Scalar[T any](q any) Value[T] {
+	if q == nil {
+		return NewValue[T](invalidExpr{q})
+	}
+	return NewValue[T](subqueryExpr{q: toExpr(q)})
 }
 
 // ---------- predicates ----------
@@ -386,12 +417,16 @@ type inQueryExpr struct {
 
 func (e inQueryExpr) writeSQL(c *ctx) {
 	e.lhs.writeSQL(c)
+	if e.q == nil {
+		c.fail(errors.New("squill: IN subquery requires a non-nil subquery"))
+		return
+	}
 	if e.not {
 		c.write(" NOT IN (")
 	} else {
 		c.write(" IN (")
 	}
-	e.q.writeSQL(c)
+	writeSubquerySQL(c, e.q)
 	c.writeByte(')')
 }
 
@@ -401,11 +436,15 @@ type existsExpr struct {
 }
 
 func (e existsExpr) writeSQL(c *ctx) {
+	if e.q == nil {
+		c.fail(errors.New("squill: EXISTS requires a non-nil subquery"))
+		return
+	}
 	if e.not {
 		c.write("NOT ")
 	}
 	c.write("EXISTS (")
-	e.q.writeSQL(c)
+	writeSubquerySQL(c, e.q)
 	c.writeByte(')')
 }
 

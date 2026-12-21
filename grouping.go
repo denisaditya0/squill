@@ -106,7 +106,10 @@ func (l lateralExpr) writeSQL(c *ctx) {
 		return
 	}
 	c.write("LATERAL (")
-	l.q.writeSQL(c)
+	writeSubquerySQL(c, l.q)
+	if c.err != nil {
+		return
+	}
 	c.writeByte(')')
 	if l.alias != "" {
 		if c.d.Supports(FeatureTableAliasAS) {

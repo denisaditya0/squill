@@ -123,7 +123,8 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Nullability | `IsNull`, `IsNotNull` | ✅ | |
 | Pattern | `Like`, `NotLike`, `ILike`, `NotILike`, `LikeEscape`, `NotLikeEscape`, `ILikeEscape`, `NotILikeEscape` | ✅ | `ILIKE` native on PG, `LOWER() ... LIKE LOWER()` elsewhere. `*Escape` appends `ESCAPE '\'` (dialect-safe literal: `'\\'` on MySQL); build patterns with `EscapeLike(input)` to escape `\`, `%`, `_` |
 | Sets | `In(vals...)`, `NotIn(vals...)`, `InQuery(q)`, `NotInQuery(q)` | ✅ | empty `In` → `1 = 0`; empty `NotIn` → `1 = 1` |
-| Subqueries | `Exists(q)`, `NotExists(q)`, `Subquery(q, alias)` | ✅ | |
+| Subqueries | `Exists(q)`, `NotExists(q)`, `Subquery(q, alias)` | ✅ | `Subquery` for `FROM`/`JOIN` (alias optional); nil subqueries fail at ToSQL with clear errors |
+| Scalar subquery | `Scalar[T](q)` | ✅ | rendered `(SELECT ...)` as a typed `Value[T]`: usable in projections (`As(Scalar[int64](q), "n")`), predicates/arithmetic (`Scalar[int64](q).Gt(5)`, `EqExpr`), `Update.Set`, `Insert.Values`/`RowVals`, `RETURNING`. Correlated subqueries reference outer `Field`s normally |
 | Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; nested `Or` auto-parenthesised |
 | Ordering terms | `Asc(e)`, `Desc(e)`, `.NullsFirst()`, `.NullsLast()` | ✅ | |
 | Aliasing | `As(x, alias)` | ✅ | |
@@ -136,6 +137,27 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Boolean tests | `IsTrue(Value[bool])`, `IsFalse(Value[bool])`, `IsUnknown(Value[bool])`, `IsNotUnknown(Value[bool])` | ✅ | `IS TRUE/FALSE`: native PG/MySQL/SQLite, Oracle emulated `= 1` / `= 0`. `IS UNKNOWN`: native PG/MySQL (FeatureIsUnknown), emulated as `IS NULL` / `IS NOT NULL` on SQLite/Oracle |
 | Quantified compare | `Any(v, op, sub)`, `All(v, op, sub)`, `Some(v, op, sub)` | ✅ | ops `= <> != < <= > >=`; PG/MySQL/Oracle native; SQLite `*UnsupportedError` |
 | Row values | `Row(exprs...)`, `RowVals(vals...)` + `.Eq/.Ne/.Lt/.Lte/.Gt/.Gte/.In/.NotIn/.InQuery/.NotInQuery` | ✅ | PG/MySQL/SQLite; Oracle rejects row-value constructors and operators (`*UnsupportedError`, FeatureRowValues). Empty tuple `In/NotIn` → `1 = 0` / `1 = 1` |
+
+### Nested queries
+
+All builders are single-pass expression nodes, so nesting composes anywhere an
+expression is accepted: `Subquery(q, alias)` in `FROM`/`JOIN`, `Scalar[T](q)`
+in projections/predicates/SET/VALUES, `InQuery`/`NotInQuery`, `Exists`/
+`NotExists`, quantified `Any/All/Some`, tuple `Row(...).InQuery(...)`, derived
+tables, set operations and CTEs.
+
+- **Placeholder continuity**: nested queries share the outer render context, so
+  `$1`, `$2`, ... / `?` / `:1` continue across outer conditions, CTE bodies,
+  paginated subqueries (including multi-level Oracle 11g `ROWNUM` wrapping) and
+  set-op branches; args stay in render order.
+- **Correlated subqueries**: typed `Field`s from the outer table render their
+  qualified names inside the nested query (`EqField`, `Scalar`, `Exists`, ...).
+- **`RETURNING` scoping**: the outer `RETURNING` projection renders unqualified
+  columns, but any nested subquery inside it re-enables table qualification for
+  its own columns and correlations.
+- Examples/tests: `nested_test.go` (correlated scalar subqueries, 3-level
+  paginated subqueries, CTE + subquery binds, set-op in `IN`, derived-table
+  JOIN with a typed alias, subquery in `RETURNING`, nil-subquery errors).
 
 ### Column types (`Type`) and basic `CREATE TABLE`
 
@@ -295,7 +317,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |

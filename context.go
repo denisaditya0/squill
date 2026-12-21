@@ -84,6 +84,21 @@ func writeDDLConds(c *ctx, conds []Expr) {
 	}
 }
 
+// writeSubquerySQL renders a nested query with table qualifiers enabled, so a
+// subquery inside RETURNING (where ctx.unqualified suppresses the outer
+// projection's qualifiers) still qualifies its own columns and correlates by
+// table name.
+func writeSubquerySQL(c *ctx, q Expr) {
+	if q == nil {
+		c.fail(errors.New("squill: subquery is nil"))
+		return
+	}
+	saved := c.unqualified
+	c.unqualified = false
+	q.writeSQL(c)
+	c.unqualified = saved
+}
+
 func render(d Dialect, n Expr) (string, []any, error) {
 	c := &ctx{d: d, buf: make([]byte, 0, 256)}
 	n.writeSQL(c)
