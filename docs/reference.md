@@ -8,6 +8,11 @@ predicates** → **functions / aggregates** (planned).
 Legend: ✅ available today · 🧭 planned / designed, not implemented.
 
 > Keep this file in sync whenever public API changes. `AGENTS.md` requires it.
+> **Live progress** is tracked construct-by-construct in `catalog/constructs.json`
+> and published to <https://denisaditya0.github.io/squill/catalog.html> (generated
+> by `go run ./cmd/catalog`; CI runs `-check`). Harvested function inventories
+> live in `catalog/functions/` (see `catalog/SOURCES.md`). The tables below are
+> the human-readable reference; the catalog is the source for progress counts.
 
 ## 1. Entry points
 
@@ -136,7 +141,7 @@ in the dialect subpackages. This section becomes concrete API docs as it lands.
 |---|---|
 | New feature / emulation | `features.go`, node file, `features_internal_test.go` (`dialectID` list), `features_test.go`, `rawsql_test.go` if placeholder changed, README (regen), `docs/reference.md`, `docs/index.html` |
 | New dialect | `features.go` (id, matrix row, `BuiltinDialects`), `dialect.go` (or `dialect_<name>.go`), `<name>/<name>.go`, tests (`factories()`, pagination, features, raw), README (regen), `docs/reference.md`, `docs/index.html`, `docs/adding-a-dialect.md` |
-| New statement / clause / expression | new root file, `DB` factory, `Statement` assertion, tests, `docs/reference.md`, README "What's inside", `docs/index.html` |
+| New statement / clause / expression | new root file, `DB` factory, `Statement` assertion, tests, `docs/reference.md`, README "What's inside", `docs/index.html`; flip the matching entry in `catalog/constructs.json` to `implemented` and run `go run ./cmd/catalog` (commit `docs/catalog.html`) |
 | New exec API | `exec/*.go`, `exec/exec_test.go`, `docs/reference.md` §7, README exec section, `docs/index.html` |
 | New doc/template | `AGENTS.md` links if appropriate |
 | Security-relevant API | `docs/security.md` + tests (quoting, placeholder mismatch, whitelist guidance) |

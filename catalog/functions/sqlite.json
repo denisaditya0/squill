@@ -1,0 +1,1136 @@
+{
+  "dialect": "sqlite",
+  "source": "PRAGMA function_list",
+  "harvested_at": "2026-12-21",
+  "server_version": "3.54.1",
+  "functions": [
+    {
+      "name": "-\u003e",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "-\u003e\u003e",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "abs",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "acos",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "acosh",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "asin",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "asinh",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "atan",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "atan2",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "atanh",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "avg",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "bm25",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "ceil",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "ceiling",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "changes",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "char",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "coalesce",
+      "n_arg": -4,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "concat",
+      "n_arg": -3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "concat_ws",
+      "n_arg": -4,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "cos",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "cosh",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "count",
+      "n_arg": 0,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "count",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "cume_dist",
+      "n_arg": 0,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "current_date",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "current_time",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "current_timestamp",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "date",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "datetime",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "degrees",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "dense_rank",
+      "n_arg": 0,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "exp",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "first_value",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "floor",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "format",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "fts5",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "fts5_get_locale",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "fts5_insttoken",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "fts5_locale",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "fts5_source_id",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_area",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_bbox",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_blob",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_ccw",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_contains_point",
+      "n_arg": 3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_debug",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_group_bbox",
+      "n_arg": 1,
+      "type": "a",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_json",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_overlap",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_regular",
+      "n_arg": 4,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_svg",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_within",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "geopoly_xform",
+      "n_arg": 7,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "glob",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "group_concat",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "group_concat",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "hex",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "highlight",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "if",
+      "n_arg": -4,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "ifnull",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "iif",
+      "n_arg": -4,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "instr",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_array",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_array_insert",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_array_length",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_array_length",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_error_position",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_extract",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_group_array",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_group_object",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_insert",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_object",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_patch",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_pretty",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_pretty",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_quote",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_remove",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_replace",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_set",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_type",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_type",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_valid",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "json_valid",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_array",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_array_insert",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_extract",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_group_array",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_group_object",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_insert",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_object",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_patch",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_remove",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_replace",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "jsonb_set",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "julianday",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "lag",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "lag",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "lag",
+      "n_arg": 3,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "last_insert_rowid",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "last_value",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "lead",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "lead",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "lead",
+      "n_arg": 3,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "length",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "like",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "like",
+      "n_arg": 3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "likelihood",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "likely",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "ln",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "load_extension",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "load_extension",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "log",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "log",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "log10",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "log2",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "lower",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "ltrim",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "ltrim",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "match",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "max",
+      "n_arg": -3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "max",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "min",
+      "n_arg": -3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "min",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "mod",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "nth_value",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "ntile",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "nullif",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "octet_length",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "percent_rank",
+      "n_arg": 0,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "pi",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "pow",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "power",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "printf",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "quote",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "radians",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "random",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "randomblob",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "rank",
+      "n_arg": 0,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "replace",
+      "n_arg": 3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "round",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "round",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "row_number",
+      "n_arg": 0,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "rtreecheck",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "rtreedepth",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "rtreenode",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "rtrim",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "rtrim",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sign",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sin",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sinh",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "snippet",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "soundex",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqlite_compileoption_get",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqlite_compileoption_used",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqlite_log",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqlite_offset",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqlite_source_id",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqlite_version",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sqrt",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "strftime",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "string_agg",
+      "n_arg": 2,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "substr",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "substr",
+      "n_arg": 3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "substring",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "substring",
+      "n_arg": 3,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "subtype",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "sum",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "tan",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "tanh",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "time",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "timediff",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "total",
+      "n_arg": 1,
+      "type": "w",
+      "enc": "utf8"
+    },
+    {
+      "name": "total_changes",
+      "n_arg": 0,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "trim",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "trim",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "trunc",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "typeof",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unhex",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unhex",
+      "n_arg": 2,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unicode",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unistr",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unistr_quote",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unixepoch",
+      "n_arg": -1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "unlikely",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "upper",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    },
+    {
+      "name": "zeroblob",
+      "n_arg": 1,
+      "type": "s",
+      "enc": "utf8"
+    }
+  ]
+}

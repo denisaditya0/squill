@@ -53,7 +53,8 @@ sql, args, err := pg.Select("id", "name").From("users").
 - [`docs/reference.md`](docs/reference.md) — public surface map (statements → clauses → expressions → functions) and coverage map
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
-- Landing page: <https://denisaditya0.github.io/squill/> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
+- Landing page: <https://denisaditya0.github.io/squill/> · catalog & progress: <https://denisaditya0.github.io/squill/catalog.html> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
+- [`catalog/SOURCES.md`](catalog/SOURCES.md) — construct inventory + harvest queries (PostgreSQL `pg_proc`, SQLite `PRAGMA function_list`, Oracle `V$SQLFN_METADATA`, MySQL help topics)
 
 ## Layout
 

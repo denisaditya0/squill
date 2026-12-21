@@ -15,4 +15,5 @@ jobs:
           go-version-file: go.mod
       - run: gofmt -l . | (! grep .)
       - run: go vet ./...
+      - run: go run ./cmd/catalog -check
       - run: go test ./... -count=1

@@ -63,6 +63,7 @@
     <div class="cta">
       <a class="btn primary" href="https://github.com/denisaditya0/squill">GitHub</a>
       <a class="btn" href="#dialects">Dialect differences</a>
+      <a class="btn" href="catalog.html">Catalog &amp; progress</a>
       <a class="btn" href="#coverage">Coverage</a>
       <a class="btn" href="#roadmap">Roadmap</a>
     </div>
@@ -201,6 +202,7 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
         </tbody>
       </table>
     </div>
+    <p style="margin-top:14px">Construct-level completeness is tracked separately on the <a href="catalog.html">catalog &amp; progress page</a>: every statement, clause, predicate, function group and window concept we intend to support is listed in <code>catalog/constructs.json</code> with <code>implemented</code>/<code>planned</code> status and applicable dialects, plus harvested per-dialect function inventories. That's the number to watch when filling the jOOQ-sized surface; this page's coverage is about tests for what exists.</p>
     <p style="margin-top:14px">Full generated report: <a href="coverage.html">coverage.html</a> · function table: <a href="coverage.txt">coverage.txt</a> · snapshot notes and known thin spots: <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md §10</a>.</p>
   </div>
 </section>
