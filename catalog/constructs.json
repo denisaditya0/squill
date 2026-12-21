@@ -231,6 +231,15 @@
     { "id": "ddl.index_expression", "area": "ddl", "kind": "ddl", "node": "CreateIndexBuilder.Expressions", "status": "implemented", "dialects": "all" },
     { "id": "ddl.index_desc", "area": "ddl", "kind": "ddl", "node": "CreateIndexBuilder.Descend", "status": "implemented", "dialects": "all" },
     { "id": "ddl.index_include", "area": "ddl", "kind": "ddl", "node": "CreateIndexBuilder.Include", "status": "implemented", "dialects": ["postgresql"] },
-    { "id": "ddl.drop_index", "area": "ddl", "kind": "statement", "node": "DB.DropIndex", "status": "implemented", "dialects": "all" }
+    { "id": "ddl.drop_index", "area": "ddl", "kind": "statement", "node": "DB.DropIndex", "status": "implemented", "dialects": "all" },
+    { "id": "ddl.create_table.named_constraints", "area": "ddl", "kind": "constraint", "node": "named CONSTRAINT in CreateTable", "status": "planned", "dialects": "all" },
+    { "id": "ddl.alter.add_column_attrs", "area": "ddl", "kind": "ddl", "node": "AddColumn with NOT NULL / DEFAULT / IF NOT EXISTS", "status": "planned", "dialects": "all" },
+    { "id": "ddl.alter.drop_column_if_exists", "area": "ddl", "kind": "ddl", "node": "DropColumn IF EXISTS", "status": "planned", "dialects": "all" },
+    { "id": "ddl.alter.drop_constraint_kinds", "area": "ddl", "kind": "ddl", "node": "MySQL DROP CHECK / DROP FOREIGN KEY / DROP INDEX kinds", "status": "planned", "dialects": ["mysql"] },
+    { "id": "ddl.drop_table.cascade", "area": "ddl", "kind": "clause", "node": "DROP TABLE ... CASCADE / RESTRICT", "status": "planned", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] },
+    { "id": "ddl.sequence_values", "area": "expressions", "kind": "expression", "node": "NEXTVAL / CURRVAL", "status": "planned", "dialects": ["postgresql", "oracle12", "oracle11"] },
+    { "id": "ddl.index_methods", "area": "ddl", "kind": "ddl", "node": "index USING method / CREATE INDEX CONCURRENTLY", "status": "planned", "dialects": ["postgresql", "mysql"] },
+    { "id": "ddl.view_check_option", "area": "ddl", "kind": "clause", "node": "WITH CHECK OPTION", "status": "planned", "dialects": "all" },
+    { "id": "ddl.schema", "area": "ddl", "kind": "statement", "node": "CREATE / DROP SCHEMA", "status": "planned", "dialects": ["postgresql", "mysql", "oracle12", "oracle11"] }
   ]
 }

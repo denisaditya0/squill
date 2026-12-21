@@ -75,8 +75,8 @@ for explicit approval before its tag is pushed.
 | `0.3.0` | Codegen: `cmd/squill-gen` — offline DDL + live DSN introspection → generated `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions`; optional SQL-first parsing | later |
 | `0.4.0` | Migration tools: cross-dialect portability checks, schema and row copy using generated rows | later |
 
-Rules: catalog stays 100% implemented (209/209; new constructs are tracked in
-`catalog/constructs.json` when applicable); every dialect-specific behavior is
+Rules: catalog tracks the whole surface (209 implemented / 218 tracked; 9
+planned DDL forms are the recorded backlog); every dialect-specific behavior is
 a `features.go` cell with
 behavior tests; README matrix is regenerated; security/trust-boundary docs are
 updated with any new raw/literal sink; no tags or releases without approval.

@@ -310,8 +310,9 @@ Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 
 ## Roadmap
 
-Catalog constructs: **100% implemented** (209/209) across PostgreSQL, MySQL,
-SQLite and Oracle 12c+/11g — see the live catalog page.
+Catalog constructs: **209/218 implemented (95.9%)** across PostgreSQL, MySQL,
+SQLite and Oracle 12c+/11g — 9 remaining DDL forms are tracked as planned
+backlog on the live catalog page.
 
 Next:
 
