@@ -59,7 +59,7 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
 
 ## Version handoff plan (`0.2.x` before codegen)
 
-Current published: `v0.2.5`. Each candidate is prepared on `main` and handed off
+Current published: `v0.2.6`. Each candidate is prepared on `main` and handed off
 for explicit approval before its tag is pushed.
 
 | Version | Scope (candidate handed off on `main` first) | Status |
@@ -67,7 +67,7 @@ for explicit approval before its tag is pushed.
 | `0.2.3` | `Clone()` on `SelectBuilder`/`InsertBuilder`/`UpdateBuilder`/`DeleteBuilder`/`UnionBuilder`/`ValuesBuilder`/`CTE`; `exec.StmtCache` prepared-statement cache; zero tracked `.html` (templates `.tmpl`) + `linguist-vendored` templates/SQL for 100% Go stats; docs/roadmap + examples test list | released (`v0.2.3`) |
 | `0.2.4` | Pagination & locking extras: `FETCH FIRST n ROWS WITH TIES` (PG/Oracle 12c+), `FOR UPDATE OF ...`, `FOR NO KEY UPDATE`/`FOR KEY SHARE` (PG), Oracle `WAIT n`; matrix features + tests | released (`v0.2.4`; verified against PostgreSQL 16, MySQL 8.4, Oracle 23ai/11g) |
 | `0.2.5` | Window/aggregate extras: named `WINDOW w AS (...)`, frame `EXCLUDE`, `RESPECT/IGNORE NULLS`, `RANGE` interval bounds; curated `CUME_DIST`, `PERCENT_RANK`, `NTH_VALUE`, `ARRAY_AGG`, `JSON_AGG`, `BOOL_AND`/`BOOL_OR`, `GROUPING` | released (`v0.2.5`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
-| `0.2.6` | Expressions & types: `COLLATE`, `AT TIME ZONE` (PG), `EXTRACT(field FROM ...)`, `INTERVAL` literals, unary minus/bitwise ops; `Time`/`TimeTZ`/`Bit(n)`/`Interval` via dialect-specific helpers where portable mapping is unsafe; `ANY(array)`/array operators; `ON CONFLICT` partial-index predicate for PG | **candidate** (verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
+| `0.2.6` | Expressions & types: `COLLATE`, `AT TIME ZONE` (PG), `EXTRACT(field FROM ...)`, `INTERVAL` literals, unary minus/bitwise ops; `Time`/`TimeTZ`/`Bit(n)`/`Interval` via dialect-specific helpers where portable mapping is unsafe; `ANY(array)`/array operators; `ON CONFLICT` partial-index predicate for PG | released (`v0.2.6`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
 | `0.2.7` | DDL depth: `ALTER TABLE` modify column type/default/nullability, add/drop constraint, rename table; `CREATE/DROP VIEW` (`OR REPLACE` dialects), `CREATE/DROP SEQUENCE`, `CREATE TABLE AS SELECT`, generated/temp columns; index expressions/`DESC`/`INCLUDE`; MySQL `INSERT IGNORE`/`REPLACE` | planned |
 | `0.2.8` | CTE `SEARCH`/`CYCLE`, `SELECT ... INTO` (where supported), and optional dialect expansion study (SQL Server/MariaDB/DuckDB) | planned |
 | `0.2.9` | **Examples expansion (end of `0.2.x`)**: one runnable, output-asserted godoc example per SQL construct across all five dialects — multi-aggregate `ORDER BY`/`HAVING`, joins, CTE, set ops, window frames, locking, pagination, DML/DDL — with per-dialect SQL shown side by side and auto-published to `examples.html` | planned |

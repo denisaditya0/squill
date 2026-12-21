@@ -9,7 +9,12 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.6` candidate (pending approval) - expression operators and extra types.
+No unreleased changes yet - the next slice (`0.2.7`) is planned in
+`docs/roadmap.md`.
+
+## [0.2.6] - 2026-12-22
+
+Expression operators, extra types and the partial-index upsert predicate.
 
 ### Added
 
@@ -501,7 +506,9 @@ missing benchmarks.
   100% Go language stats. `0.2.4`: pagination/locking extras (`WITH TIES`,
   `FOR UPDATE OF`, PG lock modes, Oracle `WAIT n`). `0.2.5`: named
   `WINDOW`/`EXCLUDE`/`IGNORE NULLS`/`RANGE` intervals, curated rank and
-  aggregate functions, Pages examples page. Each `0.2.x` candidate is
+  aggregate functions, Pages examples page. `0.2.6`: `COLLATE`, `AT TIME ZONE`,
+  `EXTRACT`, `INTERVAL` literals, bitwise operators, `Time`/`TimeTZ`/`Bit`/
+  `Interval` types, partial-index upsert predicate. Each `0.2.x` candidate is
   handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
