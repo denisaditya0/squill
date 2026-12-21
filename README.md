@@ -53,7 +53,7 @@ sql, args, err := pg.Select("id", "name").From("users").
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.1.0
+go get github.com/denisaditya0/squill@v0.2.0
 ```
 
 Core has zero third-party dependencies; `squill/exec` uses only the standard
@@ -118,6 +118,9 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | CREATE INDEX IF NOT EXISTS | native | unsupported | native | unsupported | unsupported |
 | partial index (WHERE) | native | unsupported | native | unsupported | unsupported |
 | DROP INDEX IF EXISTS | native | unsupported | native | unsupported | unsupported |
+| FOREIGN KEY implicit target (omit referenced columns) | native | unsupported | native | native | native |
+| FOREIGN KEY ON UPDATE | native | native | native | unsupported | unsupported |
+| FOREIGN KEY ON DELETE RESTRICT/SET DEFAULT/NO ACTION | native | native | native | unsupported | unsupported |
 | INSERT DEFAULT VALUES | native | emulated | native | unsupported | unsupported |
 | UPDATE ... FROM | native | unsupported | native | unsupported | unsupported |
 | DELETE ... USING | native | unsupported | unsupported | unsupported | unsupported |

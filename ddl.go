@@ -166,7 +166,7 @@ func (b *CreateIndexBuilder) writeSQL(c *ctx) {
 	c.writeByte(')')
 	if len(b.where) > 0 {
 		c.write(" WHERE ")
-		writeCondList(c, b.where)
+		writeDDLConds(c, b.where)
 	}
 }
 

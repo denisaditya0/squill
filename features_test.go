@@ -316,6 +316,33 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			emulated: func(string) bool { return true },
 		},
 		{
+			feature: squill.FeatureForeignKeyImplicitTarget,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("orders").Column("user_id", squill.BigInt).
+					Table().ForeignKey([]string{"user_id"}, users)
+			},
+			native:   contains(`REFERENCES "users")`),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureForeignKeyOnUpdate,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("orders").Column("user_id", squill.BigInt).
+					Table().ForeignKey([]string{"user_id"}, users, "id").OnUpdate("CASCADE")
+			},
+			native:   contains("ON UPDATE CASCADE"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureForeignKeyDeleteExtended,
+			build: func(f *squill.DB) query {
+				return f.CreateTable("orders").Column("user_id", squill.BigInt).
+					Table().ForeignKey([]string{"user_id"}, users, "id").OnDelete("NO ACTION")
+			},
+			native:   contains("ON DELETE NO ACTION"),
+			emulated: func(string) bool { return true },
+		},
+		{
 			feature: squill.FeatureDefaultValues,
 			build: func(f *squill.DB) query {
 				return f.InsertInto(users).DefaultValues()

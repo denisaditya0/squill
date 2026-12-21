@@ -281,27 +281,27 @@ func TestTableLevelConstraints(t *testing.T) {
 			PrimaryKey("id", "user_id").
 			Unique("user_id").
 			ForeignKey([]string{"user_id"}, squill.TIn("app", "users"), "id").
-			OnDelete("cascade").OnUpdate("SET NULL").
+			OnDelete("cascade").
 			Check(squill.Raw("total >= 0"))
 	}
 
 	check(t, "table constraints pg", build(squill.Postgres),
-		`CREATE TABLE "orders" ("id" BIGINT NOT NULL, "user_id" BIGINT NOT NULL, "total" INTEGER DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE ON UPDATE SET NULL, CHECK (total >= 0))`,
+		`CREATE TABLE "orders" ("id" BIGINT NOT NULL, "user_id" BIGINT NOT NULL, "total" INTEGER DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE, CHECK (total >= 0))`,
 		nil)
 	check(t, "table constraints mysql", build(squill.MySQL),
-		"CREATE TABLE `orders` (`id` BIGINT NOT NULL, `user_id` BIGINT NOT NULL, `total` INT DEFAULT 0, PRIMARY KEY (`id`, `user_id`), UNIQUE (`user_id`), FOREIGN KEY (`user_id`) REFERENCES `app`.`users` (`id`) ON DELETE CASCADE ON UPDATE SET NULL, CHECK (total >= 0))",
+		"CREATE TABLE `orders` (`id` BIGINT NOT NULL, `user_id` BIGINT NOT NULL, `total` INT DEFAULT 0, PRIMARY KEY (`id`, `user_id`), UNIQUE (`user_id`), FOREIGN KEY (`user_id`) REFERENCES `app`.`users` (`id`) ON DELETE CASCADE, CHECK (total >= 0))",
 		nil)
 	check(t, "table constraints sqlite", build(squill.SQLite),
-		`CREATE TABLE "orders" ("id" INTEGER NOT NULL, "user_id" INTEGER NOT NULL, "total" INTEGER DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE ON UPDATE SET NULL, CHECK (total >= 0))`,
+		`CREATE TABLE "orders" ("id" INTEGER NOT NULL, "user_id" INTEGER NOT NULL, "total" INTEGER DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE, CHECK (total >= 0))`,
 		nil)
 	check(t, "table constraints oracle12", build(squill.Oracle12),
-		`CREATE TABLE "orders" ("id" NUMBER(19) NOT NULL, "user_id" NUMBER(19) NOT NULL, "total" NUMBER(10) DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE ON UPDATE SET NULL, CHECK (total >= 0))`,
+		`CREATE TABLE "orders" ("id" NUMBER(19) NOT NULL, "user_id" NUMBER(19) NOT NULL, "total" NUMBER(10) DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE, CHECK (total >= 0))`,
 		nil)
 	check(t, "table constraints oracle11", build(squill.Oracle11),
-		`CREATE TABLE "orders" ("id" NUMBER(19) NOT NULL, "user_id" NUMBER(19) NOT NULL, "total" NUMBER(10) DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE ON UPDATE SET NULL, CHECK (total >= 0))`,
+		`CREATE TABLE "orders" ("id" NUMBER(19) NOT NULL, "user_id" NUMBER(19) NOT NULL, "total" NUMBER(10) DEFAULT 0, PRIMARY KEY ("id", "user_id"), UNIQUE ("user_id"), FOREIGN KEY ("user_id") REFERENCES "app"."users" ("id") ON DELETE CASCADE, CHECK (total >= 0))`,
 		nil)
 
-	// Foreign key without explicit referenced columns (target primary key).
+	// ON UPDATE is native on PG/MySQL/SQLite.\n	check(t, "fk on update pg",\n		pg.Default.CreateTable("orders").Column("user_id", squill.BigInt).\n			Table().ForeignKey([]string{"user_id"}, users, "id").OnDelete("CASCADE").OnUpdate("SET NULL"),\n		CREATE TABLE "orders" ("user_id" BIGINT, FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE ON UPDATE SET NULL), nil)\n\n	// Foreign key without explicit referenced columns (target primary key).
 	check(t, "fk without ref cols pg",
 		pg.Default.CreateTable("orders").Column("user_id", squill.BigInt).
 			Table().ForeignKey([]string{"user_id"}, users),
@@ -357,4 +357,84 @@ func TestCreateAndDropIndexExtras(t *testing.T) {
 	checkErr(t, "drop index if exists oracle", oracle.Default.DropIndex("idx").IfExists(),
 		squill.FeatureDropIndexIfExists)
 	expectErrContains(t, "drop index empty", pg.Default.DropIndex(""), "DROP INDEX requires an index name")
+}
+
+func TestConditionalUpsertMultipleConds(t *testing.T) {
+	q := pg.Default.InsertInto(users).Columns("email", "name").Values("a@x", "A").
+		OnConflict("email").DoUpdate("name").
+		Where(
+			squill.Existing[bool]("active").Eq(true),
+			squill.Existing[string]("name").Ne("locked"),
+		)
+	check(t, "upsert where multiple conds pg", q,
+		`INSERT INTO "users" ("email", "name") VALUES ($1, $2) ON CONFLICT ("email") DO UPDATE SET "name" = EXCLUDED."name" WHERE "users"."active" = $3 AND "users"."name" <> $4`,
+		[]any{"a@x", "A", true, "locked"})
+
+	qo := oracle.Default.InsertInto(users).Columns("email", "name").Values("a@x", "A").
+		OnConflict("email").DoUpdate("name").
+		Where(
+			squill.Existing[bool]("active").Eq(true),
+			squill.Existing[string]("name").Ne("locked"),
+		)
+	check(t, "upsert where multiple conds oracle", qo,
+		`MERGE INTO "users" sqlb_t USING (SELECT :1 AS "email", :2 AS "name" FROM dual) sqlb_s ON (sqlb_t."email" = sqlb_s."email") WHEN MATCHED THEN UPDATE SET "name" = sqlb_s."name" WHERE sqlb_t."active" = :3 AND sqlb_t."name" <> :4 WHEN NOT MATCHED THEN INSERT ("email", "name") VALUES (sqlb_s."email", sqlb_s."name")`,
+		[]any{"a@x", "A", true, "locked"})
+}
+
+func TestTupleInValidation(t *testing.T) {
+	expectErrContains(t, "tuple in row width mismatch",
+		pg.Default.Select(usersID).From(users).Where(
+			squill.Row(usersID, usersName).In(squill.RowVals(int64(1)))),
+		"same number of expressions")
+	expectErrContains(t, "tuple inquery nil",
+		pg.Default.Select(usersID).From(users).Where(
+			squill.Row(usersID, usersName).InQuery(nil)),
+		"non-nil subquery")
+}
+
+func TestDDLRejectsBoundParameters(t *testing.T) {
+	expectErrContains(t, "check constraint bound param",
+		pg.Default.CreateTable("t").Column("active", squill.Bool).Table().Check(usersActive.Eq(true)),
+		"DDL expression cannot contain bound parameters")
+	expectErrContains(t, "partial index bound param",
+		pg.Default.CreateIndex("idx").On("users").Columns("email").Where(usersActive.Eq(true)),
+		"DDL expression cannot contain bound parameters")
+	expectErrContains(t, "default expr bound param",
+		pg.Default.CreateTable("t").Column("n", squill.BigInt).DefaultExpr(squill.Raw("x + ?", 1)),
+		"DDL expression cannot contain bound parameters")
+
+	// Constant Raw predicates still work (covered elsewhere); check a Raw with
+	// multiple ANDed conditions on a partial index.
+	check(t, "partial index multiple conds",
+		pg.Default.CreateIndex("idx").On("users").Columns("email").
+			Where(squill.Raw("active = TRUE"), squill.Raw("name IS NOT NULL")),
+		`CREATE INDEX "idx" ON "users" ("email") WHERE active = TRUE AND name IS NOT NULL`, nil)
+}
+
+func TestForeignKeyDialectRules(t *testing.T) {
+	// MySQL rejects REFERENCES table without a column list.
+	checkErr(t, "mysql fk implicit target",
+		mysql.Default.CreateTable("orders").Column("user_id", squill.BigInt).
+			Table().ForeignKey([]string{"user_id"}, users),
+		squill.FeatureForeignKeyImplicitTarget)
+	check(t, "mysql fk on update/no action",
+		mysql.Default.CreateTable("orders").Column("user_id", squill.BigInt).
+			Table().ForeignKey([]string{"user_id"}, users, "id").OnDelete("NO ACTION").OnUpdate("CASCADE"),
+		"CREATE TABLE `orders` (`user_id` BIGINT, FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE NO ACTION ON UPDATE CASCADE)", nil)
+
+	// Oracle has no ON UPDATE and only ON DELETE CASCADE / SET NULL.
+	checkErr(t, "oracle fk on update",
+		oracle.Default.CreateTable("orders").Column("user_id", squill.BigInt).
+			Table().ForeignKey([]string{"user_id"}, users, "id").OnUpdate("CASCADE"),
+		squill.FeatureForeignKeyOnUpdate)
+	for _, action := range []string{"RESTRICT", "SET DEFAULT", "NO ACTION"} {
+		checkErr(t, "oracle fk on delete "+action,
+			oracle.Default.CreateTable("orders").Column("user_id", squill.BigInt).
+				Table().ForeignKey([]string{"user_id"}, users, "id").OnDelete(action),
+			squill.FeatureForeignKeyDeleteExtended)
+	}
+	check(t, "oracle fk cascade/set null",
+		oracle.Default.CreateTable("orders").Column("user_id", squill.BigInt).
+			Table().ForeignKey([]string{"user_id"}, users, "id").OnDelete("SET NULL"),
+		`CREATE TABLE "orders" ("user_id" NUMBER(19), FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE SET NULL)`, nil)
 }

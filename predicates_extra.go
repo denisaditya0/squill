@@ -149,19 +149,32 @@ func (e rowInExpr) writeSQL(c *ctx) {
 	if c.err != nil {
 		return
 	}
+	if e.q != nil {
+		if e.not {
+			c.write(" NOT IN (")
+		} else {
+			c.write(" IN (")
+		}
+		e.q.writeSQL(c)
+		c.writeByte(')')
+		return
+	}
+	if len(e.rows) == 0 {
+		c.fail(errors.New("squill: RowValue.InQuery requires a non-nil subquery"))
+		return
+	}
 	if e.not {
 		c.write(" NOT IN (")
 	} else {
 		c.write(" IN (")
 	}
-	if e.q != nil {
-		e.q.writeSQL(c)
-		c.writeByte(')')
-		return
-	}
 	for i, row := range e.rows {
 		if i > 0 {
 			c.write(", ")
+		}
+		if len(row.exprs) != len(e.lhs.exprs) {
+			c.fail(fmt.Errorf("squill: tuple IN rows must have the same number of expressions (lhs has %d, row %d has %d)", len(e.lhs.exprs), i+1, len(row.exprs)))
+			return
 		}
 		row.writeSQL(c)
 		if c.err != nil {

@@ -157,7 +157,7 @@ func (e existingExpr) writeSQL(c *ctx) {
 			}
 			c.writeByte('.')
 		case rawExpr:
-			if t.s != "" {
+			if t.s != "" && len(t.args) == 0 {
 				c.write(t.s)
 				c.writeByte('.')
 			}
@@ -227,7 +227,7 @@ func (b *InsertBuilder) writeUpsertTailOnConflict(c *ctx) {
 	writeAssignments(c, u.assignments)
 	if len(b.updateWhere) > 0 {
 		c.write(" WHERE ")
-		writeExprList(c, b.updateWhere)
+		writeCondList(c, b.updateWhere)
 	}
 }
 
@@ -307,7 +307,7 @@ func (b *InsertBuilder) writeUpsertMerge(c *ctx) {
 	writeAssignments(c, u.assignments)
 	if len(b.updateWhere) > 0 {
 		c.write(" WHERE ")
-		writeExprList(c, b.updateWhere)
+		writeCondList(c, b.updateWhere)
 	}
 	c.write(" WHEN NOT MATCHED THEN INSERT (")
 	writeIdentList(c, b.cols)

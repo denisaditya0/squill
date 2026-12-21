@@ -1,6 +1,9 @@
 package squill
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // ctx is the single render state: output buffer, accumulated args and the
 // dialect being rendered for. One ctx is created per top-level ToSQL call, so
@@ -54,6 +57,31 @@ func (c *ctx) fail(err error) {
 
 func (c *ctx) unsupported(f Feature) {
 	c.fail(&UnsupportedError{Dialect: c.d.Name(), Feature: f})
+}
+
+// writeDDLExpr renders an expression inside DDL (CHECK constraint, partial
+// index predicate, DEFAULT expression). DDL statements cannot bind parameters,
+// so an expression that adds bound arguments is rejected with a clear error
+// instead of emitting a placeholder the server cannot accept.
+func writeDDLExpr(c *ctx, e Expr) {
+	before := len(c.args)
+	e.writeSQL(c)
+	if c.err == nil && len(c.args) != before {
+		c.fail(errors.New("squill: DDL expression cannot contain bound parameters; use constants or Raw with literal SQL"))
+	}
+}
+
+// writeDDLConds renders ANDed DDL predicates with the bound-parameter check.
+func writeDDLConds(c *ctx, conds []Expr) {
+	for i, cond := range conds {
+		if i > 0 {
+			c.write(" AND ")
+		}
+		writeDDLExpr(c, cond)
+		if c.err != nil {
+			return
+		}
+	}
 }
 
 func render(d Dialect, n Expr) (string, []any, error) {

@@ -230,7 +230,7 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
           <tr><td>Matrix behavior</td><td>Rendered SQL matches <code>native</code> / <code>emulated</code> / <code>unsupported</code></td><td><code>features_test.go</code></td></tr>
           <tr><td>Pagination matrix</td><td>Limit / offset / both across 5 dialect behaviors</td><td><code>TestPaginationPerDialect</code></td></tr>
           <tr><td>Docs sync</td><td>README matrix equals <code>SupportMatrixMarkdown()</code></td><td><code>TestREADMESupportMatrixInSync</code></td></tr>
-          <tr><td>Exec / transactions</td><td>Exact driver log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoint injection rejection, scan helpers, batch</td><td><code>exec/exec_test.go</code>, <code>exec/fetch_test.go</code></td></tr>
+          <tr><td>Exec / transactions</td><td>Exact driver log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoint injection rejection, scan helpers, batch</td><td><code>exec/exec_test.go</code>, <code>exec/fetch_test.go</code>, <code>exec/prepare_scan_test.go</code></td></tr>
         </tbody>
       </table>
     </div>

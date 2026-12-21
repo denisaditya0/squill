@@ -60,7 +60,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `union.go` | `UnionBuilder`, `ValuesBuilder` |
 | `grouping.go` | `Rollup`/`Cube`/`GroupingSets`, `Lateral` |
 | `statement.go` | `Statement` interface, `rawStatement`, `DB.RawSQL` |
-| `exec/` | `Exec/Query/QueryRow`, `WithTx`, `Tx`, `Savepoint/RollbackTo` |
+| `exec/` | `Exec/Query/QueryRow`, `WithTx`, `Tx`, `Savepoint/RollbackTo`, `All/Fetch/QueryRowScan`, `ExecBatch`, `Prepare`/`Stmt`, `StructScan`/`StructAll`/`StructOne` |
 | `pg/ mysql/ sqlite/ oracle/` | dialect-bound shortcuts (`Default`, `V11` for Oracle) |
 | `catalog/constructs.json` | inventory of constructs + `implemented`/`planned` status per dialect | 
 | `catalog/functions/*.json` | harvested function snapshots per dialect (see `catalog/SOURCES.md`) |

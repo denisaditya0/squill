@@ -7,6 +7,79 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [0.2.0] - 2026-12-21
+
+Missing-SQL-feature pass for the core builder plus `exec` additions. No
+intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
+
+### Added — core
+
+- **Schema-qualified identifiers**: `TIn(schema, name)`, `Table.InSchema`,
+  `Table.Schema()`; columns qualify as `"schema"."table"."col"` (or the alias).
+  DDL table arguments accept a single-dotted `schema.table` path (`CreateTable`,
+  `DropTable`, `Truncate`, `AlterTable`, `CreateIndex.On`); `DropIndex` accepts
+  `schema.index` on PG/SQLite/Oracle.
+- **Tuple `IN`**: `Row(...).In(rows...)`, `NotIn`, `InQuery`, `NotInQuery` with
+  row-width validation; empty lists render `1 = 0` / `1 = 1`; follows
+  `FeatureRowValues` (PG/MySQL/SQLite; Oracle unsupported).
+- **Pattern escapes**: `LikeEscape`, `NotLikeEscape`, `ILikeEscape`,
+  `NotILikeEscape` emit a dialect-safe `ESCAPE '\'` (`'\\'` on MySQL) and
+  `EscapeLike(input)` escapes `\`, `%`, `_`.
+- **`IS UNKNOWN`**: `IsUnknown(Value[bool])`, `IsNotUnknown(Value[bool])`
+  (`FeatureIsUnknown`: native PG/MySQL; emulated `IS NULL` / `IS NOT NULL` on
+  SQLite/Oracle).
+- **Conditional upsert**: `InsertBuilder.Where(...)` after
+  `OnConflict(...).DoUpdate/DoUpdateSet` renders `DO UPDATE ... WHERE` on
+  PG/SQLite and `MERGE ... WHEN MATCHED THEN UPDATE SET ... WHERE` on Oracle
+  (`FeatureUpsertUpdateWhere`; MySQL unsupported). `Existing[T](col)` refers to
+  the existing target row (qualified `"users"."col"` on PG/SQLite, `sqlb_t.col`
+  on Oracle). `UpsertBuilder.OnConstraint(name)` adds
+  `ON CONFLICT ON CONSTRAINT "name"` (PG only, `FeatureUpsertOnConstraint`).
+- **Set operators**: `db.IntersectAll`, `db.ExceptAll` and chaining methods
+  (`FeatureSetOpAll`: PG/MySQL). Oracle `EXCEPT` is emulated as `MINUS`
+  (`FeatureExcept`).
+- **Joins**: `InnerJoinUsing`, `LeftJoinUsing`, `RightJoinUsing`,
+  `FullJoinUsing` (`USING (cols)`), and `NaturalJoin`, `NaturalLeftJoin`,
+  `NaturalRightJoin`, `NaturalFullJoin`.
+- **DDL constraints**: `CreateTableBuilder.PrimaryKey`, `Unique`,
+  `ForeignKey(...).OnDelete/OnUpdate`, `Check` (with `ColumnBuilder.Table()` to
+  chain after columns). Referential actions are whitelisted; dialect guards:
+  `FeatureForeignKeyImplicitTarget` (MySQL requires referenced columns),
+  `FeatureForeignKeyOnUpdate` and `FeatureForeignKeyDeleteExtended` (Oracle
+  has no `ON UPDATE` and only `ON DELETE CASCADE` / `SET NULL`).
+- **DDL guard**: `Check`, partial-index `Where` and `DefaultExpr` reject
+  expressions that would bind parameters (`DDL expression cannot contain bound
+  parameters`).
+- **Index DDL**: `CreateIndex(...).IfNotExists()` (`FeatureCreateIndexIfNotExists`)
+  and partial `.Where(...)` (`FeaturePartialIndex`) native on PG/SQLite; new
+  `DropIndex(name).IfExists().On(table)` (`FeatureDropIndexIfExists`
+  PG/SQLite; MySQL requires `.On(table)`).
+
+### Added — `exec`
+
+- **Prepared statements**: `exec.Prepare(ctx, p, stmt)` renders and prepares once
+  and returns `*exec.Stmt` (`SQL()`, `Exec`, `Query`, `QueryRow`, `Close`), with
+  `StmtAll[T]`, `StmtFetch`, `StmtQueryRowScan`.
+- **Struct scanning**: `StructScan[T]` (usable as a `ScanFunc[T]`), `StructAll[T]`,
+  `StructOne[T]`. Maps columns via `db:"col"` tags or case-insensitive field
+  names; flattens embedded structs (including pointers), skips `db:"-"`, supports
+  pointer and `sql.Scanner` fields for NULLs, and errors on unmapped columns.
+
+### Fixed / review hardening
+
+- Multi-condition conditional upsert `WHERE` renders `AND` (was comma-separated).
+- Tuple `IN` rejects rows whose width differs from the left tuple;
+  `RowValue.InQuery(nil)` returns a clear error.
+- DDL bound-parameter guard (above) prevents emitting placeholders inside DDL.
+- `Existing` ignores raw targets with placeholder args when qualifying.
+
+### Tests & docs
+
+- New `schema_test.go`, `enhancements_test.go`, `exec/prepare_scan_test.go`;
+  `features_test.go` covers all 11 new feature cells (README matrix regenerated).
+- `docs/reference.md` and `docs/security.md` updated for new APIs, raw-string
+  sinks, referential-action whitelist and DDL restrictions.
+
 ## [0.1.1] - 2026-12-21
 
 Security and render-path performance hardening for the core package. No
@@ -132,7 +205,10 @@ missing benchmarks.
 
 - `0.1.0` — catalog-complete core + `exec` as released here.
 - `0.1.x` — security and performance hardening, no intended API breakage.
-- `0.2.0` — `exec` additions (prepared-statement reuse, struct scanning,
-  batching guidance) and codegen (`cmd/squill-gen`), followed by `0.2.x`
-  hardening. `exec` cannot be tagged independently: it is a package in the same
-  module, so the module tag versions both.
+- `0.2.0` — missing-SQL-feature pass (schema qualification, tuple `IN`,
+  `LIKE ... ESCAPE`, `IS UNKNOWN`, conditional upsert, set-op `ALL`, join
+  `USING`/`NATURAL`, table constraints, index DDL) + `exec` prepared statements
+  and struct scanning; `0.2.x` for follow-up fixes.
+- `0.3.0` (planned) — codegen (`cmd/squill-gen`) and migration helpers.
+  `exec` cannot be tagged independently: it is a package in the same module, so
+  the module tag versions both.

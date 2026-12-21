@@ -185,10 +185,20 @@ db.CreateTable("users").
   constant-only. `DefaultExpr` renders any expression
   (`Raw("CURRENT_TIMESTAMP")`). DEFAULT is emitted before inline constraints
   (`DEFAULT 1 NOT NULL`) because Oracle rejects the reverse order.
+- DDL expressions (`DefaultExpr`, table `Check`, partial index `Where`) are
+  rendered through a DDL guard: any expression that would emit a bound
+  parameter fails at ToSQL time (`DDL expression cannot contain bound
+  parameters`), because DDL cannot bind values. Use constants or `Raw` with
+  inline literals.
 - Table-level constraints are added on `CreateTableBuilder` (`PrimaryKey`,
   `Unique`, `ForeignKey(...).OnDelete/OnUpdate`, `Check`). Chain `.Table()`
   after a column to reach them:
   `CreateTable("orders").Column("id", BigInt).Column("user_id", BigInt).Table().PrimaryKey("id", "user_id").ForeignKey([]string{"user_id"}, users, "id").OnDelete("CASCADE")`.
+  Referential actions are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`,
+  `SET DEFAULT`, `NO ACTION`); dialect limits fail with `*UnsupportedError`:
+  MySQL requires explicit referenced columns (`FeatureForeignKeyImplicitTarget`),
+  Oracle has no `ON UPDATE` (`FeatureForeignKeyOnUpdate`) and only
+  `ON DELETE CASCADE` / `SET NULL` (`FeatureForeignKeyDeleteExtended`).
 - Still out of scope in `CREATE TABLE`: generated columns, temp tables,
   `CREATE TABLE AS SELECT`, named constraints.
 - DDL table arguments accept a single dotted `schema.table` path and quote each
@@ -240,7 +250,10 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 | `Tx.Exec/Query/QueryRow(ctx, stmt)` | ✅ | same as package funcs on the transaction |
 | `Tx.Savepoint(ctx, name)`, `Tx.RollbackTo(ctx, name)` | ✅ | name validated as identifier |
 | `exec.All[T]`, `exec.Fetch`, `exec.QueryRowScan` | ✅ | scan-callback collector, per-row callback, single-row scan; work with `*sql.DB`/`*sql.Conn`/`*sql.Tx` |
-| `exec.ExecBatch`, `Tx.ExecBatch` | ✅ | sequential batch; stops at first render/exec error (error names statement index); wrap in `WithTx` for atomicity |
+| `exec.StructScan[T]`, `exec.StructAll[T]`, `exec.StructOne[T]` | ✅ | struct scanning by `db:"col"` tag or case-insensitive field name; flattened embedded structs (incl. `*Struct`), `db:"-"` skip, pointer/`sql.Scanner` fields for NULLs; unknown column is an error; `StructOne` returns `sql.ErrNoRows` when empty |
+| `exec.Prepare(ctx, p, stmt)` → `*exec.Stmt` | ✅ | renders + prepares once (`SQL()`, `Exec`, `Query`, `QueryRow`, `Close`); reuses the same SQL and args, safe for concurrent use; rendering error returned before touching the DB |
+| `exec.StmtAll[T]`, `exec.StmtFetch`, `exec.StmtQueryRowScan` | ✅ | row helpers on a prepared `*Stmt` (e.g. `StmtAll(ctx, st, exec.StructScan[User])`) |
+| `exec.ExecBatch`, `Tx.ExecBatch` | ✅ | sequential batch; stops at first render/exec error (error names statement index); wrap in `WithTx` for atomicity; prefer one multi-row `Insert`/`Values` for bulk writes |
 
 ## 8. Where to update what
 
@@ -282,7 +295,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |
@@ -290,6 +303,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 | Dialect pagination matrix | limit / offset / both across 5 dialects (and Oracle 11g ROWNUM wrap) | `TestPaginationPerDialect` |
 | README sync | generated matrix matches `featureSupport` | `TestREADMESupportMatrixInSync` |
 | Exec / tx | exact driver call log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoints, injection-name rejection | `exec/exec_test.go` (fake `database/sql/driver`, zero deps) |
+| Exec helpers | scanning (callbacks + structs), prepared-statement reuse, batch/fetch failure paths | `exec/fetch_test.go`, `exec/prepare_scan_test.go` |
 
 Coverage numbers are not stored in this document (they would go stale): the
 landing page cards are computed from `coverage.out` on every deploy and the full

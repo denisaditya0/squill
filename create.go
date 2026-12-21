@@ -297,13 +297,22 @@ var referentialActions = map[string]string{
 	"NO ACTION":   "NO ACTION",
 }
 
-func writeReferentialAction(c *ctx, clause, action string) {
+func writeReferentialAction(c *ctx, clause, action string, onDelete bool) {
 	if action == "" {
 		return
 	}
 	norm, ok := referentialActions[strings.ToUpper(strings.TrimSpace(action))]
 	if !ok {
 		c.fail(fmt.Errorf("squill: invalid referential action %q (want CASCADE, RESTRICT, SET NULL, SET DEFAULT or NO ACTION)", action))
+		return
+	}
+	if !onDelete && !c.d.Supports(FeatureForeignKeyOnUpdate) {
+		c.unsupported(FeatureForeignKeyOnUpdate)
+		return
+	}
+	if onDelete && (norm == "RESTRICT" || norm == "SET DEFAULT" || norm == "NO ACTION") &&
+		!c.d.Supports(FeatureForeignKeyDeleteExtended) {
+		c.unsupported(FeatureForeignKeyDeleteExtended)
 		return
 	}
 	c.write(clause)
@@ -362,16 +371,20 @@ func writeTableConstraint(c *ctx, con *tableConstraint) {
 			c.write(" (")
 			writeIdentList(c, con.refCols)
 			c.writeByte(')')
+		} else if !c.d.Supports(FeatureForeignKeyImplicitTarget) {
+			// MySQL rejects REFERENCES table without a column list.
+			c.unsupported(FeatureForeignKeyImplicitTarget)
+			return
 		}
-		writeReferentialAction(c, " ON DELETE ", con.onDelete)
-		writeReferentialAction(c, " ON UPDATE ", con.onUpdate)
+		writeReferentialAction(c, " ON DELETE ", con.onDelete, true)
+		writeReferentialAction(c, " ON UPDATE ", con.onUpdate, false)
 	case constraintCheck:
 		if con.check == nil {
 			c.fail(errors.New("squill: CHECK constraint requires a condition"))
 			return
 		}
 		c.write("CHECK (")
-		con.check.writeSQL(c)
+		writeDDLExpr(c, con.check)
 		c.writeByte(')')
 	}
 }
@@ -441,7 +454,7 @@ func (b *CreateTableBuilder) writeColumn(c *ctx, col *columnDef) {
 		// "NOT NULL DEFAULT ..." but accepts "DEFAULT ... NOT NULL".
 		c.write(" DEFAULT ")
 		if col.defaultIsExpr {
-			col.defaultExpr.writeSQL(c)
+			writeDDLExpr(c, col.defaultExpr)
 		} else {
 			writeDefaultValue(c, col.defaultVal)
 		}
