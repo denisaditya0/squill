@@ -173,6 +173,8 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
       <span class="pill">subqueries</span><span class="pill">EXISTS</span><span class="pill">IN (subquery)</span><span class="pill">typed fields</span>
       <span class="pill">Raw escape hatch with ??</span><span class="pill">GROUP BY / HAVING</span><span class="pill">DISTINCT</span>
       <span class="pill">RETURNING</span><span class="pill">aliases</span><span class="pill">nil-skipping conditions</span>
+      <span class="pill">Value[T] predicates</span><span class="pill">Func / Keyword</span><span class="pill">Cast</span><span class="pill">CASE</span>
+      <span class="pill">arithmetic</span><span class="pill">BETWEEN / NOT LIKE</span><span class="pill">Count / Sum / Avg / Min / Max</span><span class="pill">Coalesce / Round / Substr</span>
       <span class="pill">RawSQL command</span><span class="pill">exec.WithTx</span><span class="pill">savepoints</span><span class="pill">support matrix</span>
     </div>
   </div>
@@ -183,7 +185,7 @@ err = exec.WithTx(ctx, db, <span class="tok-k">func</span>(tx *exec.Tx) error {
     <h2>Coverage &amp; test map</h2>
     <p>jOOQ's surface is huge — every expression, enum and dialect quirk. squill tracks its own surface explicitly in <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md</a> (✅ available today / 🧭 planned) rather than pretending to enumerate everything. The <a href="coverage.html">live coverage report</a> is regenerated on every push to <code>main</code> by running the test suite with <code>go test ./... -coverprofile=coverage.out</code>.</p>
     <div class="grid">
-      <div class="card"><h3>squill core · 78.6%</h3><p>Statement coverage of the builder, AST and dialect code (snapshot 2026-12-21).</p></div>
+      <div class="card"><h3>squill core · 81.7%</h3><p>Statement coverage of the builder, AST and dialect code (snapshot 2026-12-21).</p></div>
       <div class="card"><h3>squill/exec · 85.7%</h3><p>Transactions, rollback-on-panic, savepoints, raw statements — tested via an in-test fake driver.</p></div>
       <div class="card"><h3>5 × 7 feature matrix</h3><p>Every dialect × every feature is checked against its declared level: native, emulated, or <code>*UnsupportedError</code>.</p></div>
       <div class="card"><h3>5 pagination styles</h3><p>Limit-only, offset-only and both across PostgreSQL, MySQL, SQLite, Oracle 12c+ and Oracle 11g ROWNUM.</p></div>

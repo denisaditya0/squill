@@ -63,31 +63,33 @@ func (c Col) writeSQL(ctx *ctx) {
 	ctx.ident(c.name)
 }
 
-// Field is a typed column reference. Predicate methods use T for values, so the
-// Go compiler checks bound values against the column's type.
-type Field[T any] struct {
+// columnNode is the AST node behind Field[T]. ctx.unqualified omits the table
+// qualifier (used inside RETURNING).
+type columnNode struct {
 	table *Table
 	name  string
 }
+
+func (n columnNode) writeSQL(c *ctx) {
+	if !c.unqualified && n.table != nil && n.table.ref() != "" {
+		c.ident(n.table.ref())
+		c.writeByte('.')
+	}
+	c.ident(n.name)
+}
+
+// Field is a typed column reference. It is an alias for Value[T]: every
+// typed expression (field, function, aggregate, CASE, cast, literal) shares
+// the same predicate and ordering methods.
+type Field[T any] = Value[T]
 
 // NewField creates a typed column reference.
 //
 //	var Users = squill.T("users")
 //	var UsersID = squill.NewField[int64](Users, "id")
 func NewField[T any](t *Table, name string) Field[T] {
-	return Field[T]{table: t, name: name}
+	return NewValue[T](columnNode{table: t, name: name})
 }
-
-func (f Field[T]) writeSQL(c *ctx) {
-	if !c.unqualified && f.table != nil && f.table.ref() != "" {
-		c.ident(f.table.ref())
-		c.writeByte('.')
-	}
-	c.ident(f.name)
-}
-
-// Name returns the unqualified column name.
-func (f Field[T]) Name() string { return f.name }
 
 // ---------- low-level nodes ----------
 
@@ -233,58 +235,31 @@ func (p postfixExpr) writeSQL(c *ctx) {
 	c.write(p.suffix)
 }
 
-// Eq renders column = v.
-func (f Field[T]) Eq(v T) Expr { return binaryExpr{f, " = ", bindVal{any(v)}} }
-
-// Ne renders column <> v.
-func (f Field[T]) Ne(v T) Expr { return binaryExpr{f, " <> ", bindVal{any(v)}} }
-
-// Gt renders column > v.
-func (f Field[T]) Gt(v T) Expr { return binaryExpr{f, " > ", bindVal{any(v)}} }
-
-// Gte renders column >= v.
-func (f Field[T]) Gte(v T) Expr { return binaryExpr{f, " >= ", bindVal{any(v)}} }
-
-// Lt renders column < v.
-func (f Field[T]) Lt(v T) Expr { return binaryExpr{f, " < ", bindVal{any(v)}} }
-
-// Lte renders column <= v.
-func (f Field[T]) Lte(v T) Expr { return binaryExpr{f, " <= ", bindVal{any(v)}} }
-
-// EqField renders column = other column (joins, correlated subqueries).
-func (f Field[T]) EqField(o Field[T]) Expr { return binaryExpr{f, " = ", o} }
-
-// NeField renders column <> other column.
-func (f Field[T]) NeField(o Field[T]) Expr { return binaryExpr{f, " <> ", o} }
-
-// EqExpr renders column = arbitrary expression.
-func (f Field[T]) EqExpr(o Expr) Expr { return binaryExpr{f, " = ", o} }
-
-// Like renders column LIKE pattern.
-func (f Field[T]) Like(pattern string) Expr { return binaryExpr{f, " LIKE ", bindVal{pattern}} }
-
-// ILike renders column ILIKE pattern, or LOWER(column) LIKE LOWER(pattern) on
-// dialects without ILIKE.
-func (f Field[T]) ILike(pattern string) Expr { return ilikeExpr{lhs: f, rhs: bindVal{pattern}} }
-
-// IsNull renders column IS NULL.
-func (f Field[T]) IsNull() Expr { return postfixExpr{f, " IS NULL"} }
-
-// IsNotNull renders column IS NOT NULL.
-func (f Field[T]) IsNotNull() Expr { return postfixExpr{f, " IS NOT NULL"} }
-
-type ilikeExpr struct{ lhs, rhs Expr }
+// ilikeExpr renders (NOT) ILIKE natively where supported, otherwise
+// LOWER(lhs) (NOT) LIKE LOWER(rhs).
+type ilikeExpr struct {
+	lhs, rhs Expr
+	not      bool
+}
 
 func (e ilikeExpr) writeSQL(c *ctx) {
 	if c.d.Supports(FeatureILike) {
 		e.lhs.writeSQL(c)
-		c.write(" ILIKE ")
+		if e.not {
+			c.write(" NOT ILIKE ")
+		} else {
+			c.write(" ILIKE ")
+		}
 		e.rhs.writeSQL(c)
 		return
 	}
 	c.write("LOWER(")
 	e.lhs.writeSQL(c)
-	c.write(") LIKE LOWER(")
+	if e.not {
+		c.write(") NOT LIKE LOWER(")
+	} else {
+		c.write(") LIKE LOWER(")
+	}
 	e.rhs.writeSQL(c)
 	c.writeByte(')')
 }
@@ -311,32 +286,6 @@ func (in inExpr) writeSQL(c *ctx) {
 	c.writeByte(')')
 }
 
-// In renders column IN (v1, v2, ...). With no values it renders 1 = 0 (always
-// false) instead of invalid SQL.
-func (f Field[T]) In(vals ...T) Expr {
-	if len(vals) == 0 {
-		return rawExpr{s: "1 = 0"}
-	}
-	vs := make([]any, len(vals))
-	for i, v := range vals {
-		vs[i] = v
-	}
-	return inExpr{lhs: f, vals: vs}
-}
-
-// NotIn renders column NOT IN (v1, v2, ...). With no values it renders 1 = 1
-// (always true, the logical complement of an empty IN).
-func (f Field[T]) NotIn(vals ...T) Expr {
-	if len(vals) == 0 {
-		return rawExpr{s: "1 = 1"}
-	}
-	vs := make([]any, len(vals))
-	for i, v := range vals {
-		vs[i] = v
-	}
-	return inExpr{lhs: f, vals: vs, not: true}
-}
-
 type inQueryExpr struct {
 	lhs Expr
 	q   Expr
@@ -353,12 +302,6 @@ func (e inQueryExpr) writeSQL(c *ctx) {
 	e.q.writeSQL(c)
 	c.writeByte(')')
 }
-
-// InQuery renders column IN (subquery).
-func (f Field[T]) InQuery(q Expr) Expr { return inQueryExpr{lhs: f, q: q} }
-
-// NotInQuery renders column NOT IN (subquery).
-func (f Field[T]) NotInQuery(q Expr) Expr { return inQueryExpr{lhs: f, q: q, not: true} }
 
 type existsExpr struct {
 	q   Expr

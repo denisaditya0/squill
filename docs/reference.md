@@ -80,41 +80,47 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 
 ## 4. Expressions and predicates
 
+`Field[T]` is an alias for `Value[T]`: every typed expression below shares the
+same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
+
 | Kind | API | Status | Notes |
 |---|---|---|---|
 | Table | `T(name)` / `NewTable(name)`, `t.As(alias)`, `t.Col(name)`, `t.Name()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle |
-| Typed field | `NewField[T](table, "col")` | ✅ | `T` checks values of predicates |
-| Field value predicates | `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte` | ✅ | bind `T` value |
-| Column comparisons | `EqField`, `NeField`, `EqExpr` | ✅ | joins / correlated subqueries |
+| Typed value | `Value[T]`, `NewField[T](table, "col")`, `NewValue[T](expr)` | ✅ | `Field[T]` = `Value[T]`; predicates check `T` |
+| Comparison predicates | `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte` | ✅ | bind `T` value |
+| Comparisons | `EqField`, `NeField`, `EqExpr` | ✅ | joins / correlated subqueries / any typed value |
+| Range | `Between(lo, hi)`, `NotBetween(lo, hi)` | ✅ | both bounds bound |
 | Nullability | `IsNull`, `IsNotNull` | ✅ | |
-| Pattern | `Like(pattern)`, `ILike(pattern)` | ✅ | `ILIKE` native on PG, `LOWER() LIKE LOWER()` elsewhere |
+| Pattern | `Like`, `NotLike`, `ILike`, `NotILike` | ✅ | `ILIKE` native on PG, `LOWER() ... LIKE LOWER()` elsewhere |
 | Sets | `In(vals...)`, `NotIn(vals...)`, `InQuery(q)`, `NotInQuery(q)` | ✅ | empty `In` → `1 = 0`; empty `NotIn` → `1 = 1` |
 | Subqueries | `Exists(q)`, `NotExists(q)`, `Subquery(q, alias)` | ✅ | |
 | Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; nested `Or` auto-parenthesised |
 | Ordering terms | `Asc(e)`, `Desc(e)`, `.NullsFirst()`, `.NullsLast()` | ✅ | |
 | Aliasing | `As(x, alias)` | ✅ | |
-| Raw expression | `Raw(sql, args...)` | ✅ | `?` placeholders, `??` escape, arg mismatch = error |
-| Inline literals | `bindVal` only via predicates; no public literal helper | ✅ | values always bound |
-| `CASE WHEN ... THEN ... ELSE ... END` | — | 🧭 planned | root `case.go`, see brainstorm |
-| `CAST` | — | 🧭 planned | `CAST(x AS type)` everywhere, optional PG `::` |
-| Row values / tuples, `ANY/ALL`, `BETWEEN` | — | 🧭 planned | |
+| Bound value | `Val[T](v)` | ✅ | bound parameter, usable anywhere an `Expr`/`Value[T]` is accepted |
+| Raw expression | `Raw(sql, args...)`, `RawValue[T](sql, args...)` | ✅ | `?` placeholders, `??` escape, arg mismatch = error |
+| Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Mod` (generic over `Number`) | ✅ | renders parenthesised `(a + b)`; pass `Val(...)` for constants |
+| `CASE` | `NewCase[T](operand any)` → `.When(cond, result)`, `.Else(v)` | ✅ | nil operand = searched CASE; embeds `Value[T]` (pass `.Value` to helpers like `Sum`) |
+| `CAST` | `Cast[T](expr, "numeric(10,2)")` | ✅ | type text validated against a strict type-name pattern |
+| `IS DISTINCT FROM`, `IS TRUE/FALSE`, `ANY/ALL`, row values | — | 🧭 planned | need new Feature cells for emulation |
 
-## 5. Functions, aggregates, window — 🧭 planned
+## 5. Functions and aggregates — core available, window planned
 
-Design summary (not implemented yet):
+| Kind | API | Status | Notes |
+|---|---|---|---|
+| Generic function | `Func[T](name, args...)` | ✅ | name validated (identifier / dotted path); non-Expr args bound; strings are values |
+| Keyword / niladic value | `Keyword[T](name)` | ✅ | bare SQL keyword without parentheses, e.g. `CURRENT_TIMESTAMP`, `SYSTIMESTAMP` |
+| Cast | `Cast[T](x, type)` | ✅ | see §4 |
+| Scalar wrappers | `Lower`, `Upper`, `Length`, `Substr`, `Coalesce`, `NullIf`, `Round`, `Abs` | ✅ | portable names mapped through `Func`; non-Expr args bound |
+| Per-dialect "now" | `pg.Now()`, `mysql.Now()`, `sqlite.Now()`, `oracle.Now()` | ✅ | `now()`, `NOW()`, `CURRENT_TIMESTAMP`, `SYSTIMESTAMP` |
+| Aggregates | `Count`, `CountStar`, `CountDistinct`, `Sum[T]`, `Avg[T]`, `Min[T]`, `Max[T]` | ✅ | return `Value[T]`, usable in `Select`/`Having` predicates |
+| Aggregate modifiers | `.Distinct()`, `.OrderBy(...)`, `.Filter(cond)`, `.WithinGroup(...)`, `StringAgg`, `Percentile` | 🧭 planned | need `FeatureFilterClause`, `FeatureAggOrderBy`, `FeatureWithinGroup`, ... |
+| Window functions | `.Over(PartitionBy(...), OrderBy(...), frame)`, `RowNumber`, `Rank`, `DenseRank`, `Lead`, `Lag`, `FirstValue`, `LastValue`, `Ntile` | 🧭 planned | `GroupsBetween` needs a feature cell; others native everywhere |
 
-| Category | Planned API | Notes |
-|---|---|---|
-| Generic function | `Func[T](name string, args ...any) Value[T]` | name validated as identifier/dotted path; result composable |
-| Typed wrapper | `Value[T]` | same predicates as fields (`Eq/Gt/In/...`, `Asc/Desc`, `As`) so `HAVING count(*) > 5` works |
-| Curated per dialect | `pg/funcs.go`, `mysql/funcs.go`, ... | `pg.Now() Value[time.Time]`, `pg.Count(...) Value[int64]`, `pg.Coalesce[T]`, `pg.Lower`, `oracle.Sysdate` |
-| Aggregates | `Count`, `CountDistinct`, `CountStar`, `Sum[T]`, `Avg[T]`, `Min[T]`, `Max[T]` | `.Distinct()`, `.OrderBy(...)`, `.Filter(cond)` (native on PG/SQLite, emulated with `CASE` on MySQL/Oracle), `.WithinGroup(...)` |
-| Window functions | `.Over(PartitionBy(...), OrderBy(...), frame)` | `RowNumber`, `Rank`, `DenseRank`, `Lead`, `Lag`; frames: `RowsBetween`, `RangeBetween`, unbounded/current/preceding/following |
-| Dialect features to add | `FeatureFilterClause`, `FeatureAggOrderBy`, `FeatureWithinGroup`, `FeatureWindowFrameGroups`, ... | each goes through the normal feature playbook |
-
-Where this will live: `value.go` (Value[T] + shared predicates), `funcs.go`
-(Func/aggregates/filter/window), `case.go`, `cast.go`, plus function catalogs
-in the dialect subpackages. This section becomes concrete API docs as it lands.
+Files: `value.go` (`Value[T]`, predicates, arithmetic, `Val`, `RawValue`),
+`funcs.go` (`Func`, `Keyword`, `Cast`, scalar wrappers, aggregates),
+`case.go` (`Case[T]`), plus `pg|mysql|sqlite|oracle/funcs.go` for dialect
+"now" wrappers. `catalog/constructs.json` tracks implemented vs planned entries.
 
 ## 6. Dialect capabilities — single source of truth
 
@@ -173,12 +179,12 @@ are generated by `.github/workflows/pages.yml`; they are gitignored, not committ
 | README sync | generated matrix matches `featureSupport` | `TestREADMESupportMatrixInSync` |
 | Exec / tx | exact driver call log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoints, injection-name rejection | `exec/exec_test.go` (fake `database/sql/driver`, zero deps) |
 
-Snapshot on 2026-12-21: `squill` 78.6%, `squill/exec` 85.7%, total 74.6%
-(statement coverage; dialect wrapper packages show 0% because tests call them
-from the root package). Known untested/thin spots: `Col` predicates path,
-`Update/Delete` `.With(...)` chains, `Delete.Returning`, `Gt/Gte/Lt/Lte/Like/NeField/EqExpr`
-predicates, `Table.Name/Alias`, `UnsupportedError.Error`, several emulated/
-unsupported edge branches.
+Snapshot on 2026-12-21 (after Value[T]/functions/aggregates): `squill` 81.7%,
+`squill/cmd/catalog` 83.5%, `squill/exec` 85.7%, total 78.8% (statement
+coverage; dialect wrapper packages show 0% because tests call them from the
+root package). Known thin spots are error branches (invalid function/keyword/
+cast names, nil Value, render errors) and some untested helper combinations;
+the generated `/coverage.txt` lists per-function percentages on every deploy.
 
 Planned layers for "real query" confidence:
 

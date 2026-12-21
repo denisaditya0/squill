@@ -58,8 +58,8 @@
   <div class="wrap">
     <h2>Construct coverage</h2>
     <div class="grid">
-      <div class="card"><h3>Constructs</h3><div class="big">79 / 153</div><div class="sub">51.6% implemented</div></div>
-      <div class="card"><h3>Planned</h3><div class="big">74</div><div class="sub">constructs still open</div></div>
+      <div class="card"><h3>Constructs</h3><div class="big">97 / 153</div><div class="sub">63.4% implemented</div></div>
+      <div class="card"><h3>Planned</h3><div class="big">56</div><div class="sub">constructs still open</div></div>
       <div class="card"><h3>Dialects</h3><div class="big">5</div><div class="sub">tracked dialect variants</div></div>
       <div class="card"><h3>Function snapshots</h3><div class="big">5</div><div class="sub">per-dialect inventories below</div></div>
     </div>
@@ -71,42 +71,42 @@
         
           <tr>
             <td class="id">postgresql</td>
-            <td class="num">79</td>
+            <td class="num">97</td>
             <td class="num">150</td>
-            <td class="num">71</td>
-            <td class="num"><progress value="79" max="150"></progress> 52.7%</td>
+            <td class="num">53</td>
+            <td class="num"><progress value="97" max="150"></progress> 64.7%</td>
           </tr>
         
           <tr>
             <td class="id">mysql</td>
-            <td class="num">76</td>
+            <td class="num">94</td>
             <td class="num">141</td>
-            <td class="num">65</td>
-            <td class="num"><progress value="76" max="141"></progress> 53.9%</td>
+            <td class="num">47</td>
+            <td class="num"><progress value="94" max="141"></progress> 66.7%</td>
           </tr>
         
           <tr>
             <td class="id">sqlite</td>
-            <td class="num">79</td>
+            <td class="num">97</td>
             <td class="num">139</td>
-            <td class="num">60</td>
-            <td class="num"><progress value="79" max="139"></progress> 56.8%</td>
+            <td class="num">42</td>
+            <td class="num"><progress value="97" max="139"></progress> 69.8%</td>
           </tr>
         
           <tr>
             <td class="id">oracle (12c&#43;)</td>
-            <td class="num">76</td>
+            <td class="num">94</td>
             <td class="num">140</td>
-            <td class="num">64</td>
-            <td class="num"><progress value="76" max="140"></progress> 54.3%</td>
+            <td class="num">46</td>
+            <td class="num"><progress value="94" max="140"></progress> 67.1%</td>
           </tr>
         
           <tr>
             <td class="id">oracle (11g)</td>
-            <td class="num">76</td>
+            <td class="num">94</td>
             <td class="num">140</td>
-            <td class="num">64</td>
-            <td class="num"><progress value="76" max="140"></progress> 54.3%</td>
+            <td class="num">46</td>
+            <td class="num"><progress value="94" max="140"></progress> 67.1%</td>
           </tr>
         
         </tbody>
@@ -167,34 +167,34 @@
         
           <tr>
             <td class="id">predicates</td>
-            <td class="num">22</td>
+            <td class="num">26</td>
             <td class="num">31</td>
-            <td class="num">9</td>
-            <td class="num"><progress value="22" max="31"></progress> 71.0%</td>
+            <td class="num">5</td>
+            <td class="num"><progress value="26" max="31"></progress> 83.9%</td>
           </tr>
         
           <tr>
             <td class="id">expressions</td>
-            <td class="num">5</td>
             <td class="num">11</td>
-            <td class="num">6</td>
-            <td class="num"><progress value="5" max="11"></progress> 45.5%</td>
+            <td class="num">11</td>
+            <td class="num">0</td>
+            <td class="num"><progress value="11" max="11"></progress> 100.0%</td>
           </tr>
         
           <tr>
             <td class="id">functions</td>
+            <td class="num">2</td>
+            <td class="num">2</td>
             <td class="num">0</td>
-            <td class="num">2</td>
-            <td class="num">2</td>
-            <td class="num"><progress value="0" max="2"></progress> 0.0%</td>
+            <td class="num"><progress value="2" max="2"></progress> 100.0%</td>
           </tr>
         
           <tr>
             <td class="id">aggregates</td>
-            <td class="num">0</td>
+            <td class="num">6</td>
             <td class="num">12</td>
-            <td class="num">12</td>
-            <td class="num"><progress value="0" max="12"></progress> 0.0%</td>
+            <td class="num">6</td>
+            <td class="num"><progress value="6" max="12"></progress> 50.0%</td>
           </tr>
         
           <tr>
@@ -307,7 +307,7 @@
 
 <section>
   <div class="wrap">
-    <h2>Planned backlog (74)</h2>
+    <h2>Planned backlog (56)</h2>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Area</th><th>ID</th><th>Node / concept</th><th>Dialects</th></tr></thead>
@@ -462,13 +462,6 @@
         
           <tr>
             <td class="id">predicates</td>
-            <td><code>pred.between</code></td>
-            <td>Field.Between</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">predicates</td>
             <td><code>pred.is_distinct_from</code></td>
             <td>Field.IsDistinctFrom / IsNotDistinctFrom</td>
             <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
@@ -490,27 +483,6 @@
         
           <tr>
             <td class="id">predicates</td>
-            <td><code>pred.not_between</code></td>
-            <td>Field.NotBetween</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">predicates</td>
-            <td><code>pred.not_ilike</code></td>
-            <td>Field.NotILike</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">predicates</td>
-            <td><code>pred.not_like</code></td>
-            <td>Field.NotLike</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">predicates</td>
             <td><code>pred.quantified</code></td>
             <td>Any / All / Some</td>
             <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
@@ -524,100 +496,9 @@
           </tr>
         
           <tr>
-            <td class="id">expressions</td>
-            <td><code>expr.arithmetic</code></td>
-            <td>Add / Sub / Mul / Div / Mod</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">expressions</td>
-            <td><code>expr.case</code></td>
-            <td>Case().When().Else()</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">expressions</td>
-            <td><code>expr.cast</code></td>
-            <td>Cast[T]</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">expressions</td>
-            <td><code>expr.literal_value</code></td>
-            <td>Val[T]</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">expressions</td>
-            <td><code>expr.raw_value</code></td>
-            <td>RawValue[T]</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">expressions</td>
-            <td><code>expr.value_wrapper</code></td>
-            <td>Value[T] (shared predicates)</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">functions</td>
-            <td><code>fn.catalog.scalar</code></td>
-            <td>curated scalar wrappers per dialect (now, lower, upper, length, substr, round, abs, coalesce, nullif)</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">functions</td>
-            <td><code>fn.generic</code></td>
-            <td>Func[T](name, args...)</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">aggregates</td>
-            <td><code>agg.avg</code></td>
-            <td>Avg</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">aggregates</td>
-            <td><code>agg.count</code></td>
-            <td>Count / CountStar</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">aggregates</td>
-            <td><code>agg.count_distinct</code></td>
-            <td>CountDistinct</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
             <td class="id">aggregates</td>
             <td><code>agg.filter</code></td>
             <td>Aggregate.Filter</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">aggregates</td>
-            <td><code>agg.max</code></td>
-            <td>Max</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">aggregates</td>
-            <td><code>agg.min</code></td>
-            <td>Min</td>
             <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
           </tr>
         
@@ -646,13 +527,6 @@
             <td class="id">aggregates</td>
             <td><code>agg.string_agg</code></td>
             <td>StringAgg (portable)</td>
-            <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
-          </tr>
-        
-          <tr>
-            <td class="id">aggregates</td>
-            <td><code>agg.sum</code></td>
-            <td>Sum</td>
             <td>postgresql, mysql, sqlite, oracle12, oracle11</td>
           </tr>
         
