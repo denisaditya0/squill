@@ -1,0 +1,112 @@
+{
+  "dialect": "oracle12",
+  "source": "DBA_TAB_COLUMNS distinct DATA_TYPE (built-in scalar, normalised) + documented additions (BFILE, TIMESTAMP WITH LOCAL TIME ZONE, BINARY_FLOAT, INTERVAL YEAR TO MONTH)",
+  "harvested_at": "2026-12-21",
+  "server_version": "Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free",
+  "types": [
+    {
+      "name": "BFILE",
+      "origin": "documented"
+    },
+    {
+      "name": "BINARY_DOUBLE",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "BINARY_FLOAT",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "BLOB",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "BOOLEAN",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "CHAR",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "CLOB",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "DATE",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "FLOAT",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "INTERVAL DAY TO SECOND",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "INTERVAL YEAR TO MONTH",
+      "origin": "documented"
+    },
+    {
+      "name": "JSON",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "LONG",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "LONG RAW",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "NCHAR",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "NCLOB",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "NUMBER",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "NVARCHAR2",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "RAW",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "ROWID",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "TIMESTAMP",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "TIMESTAMP WITH LOCAL TIME ZONE",
+      "origin": "documented"
+    },
+    {
+      "name": "TIMESTAMP WITH TIME ZONE",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "UROWID",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "VARCHAR2",
+      "origin": "DBA_TAB_COLUMNS"
+    },
+    {
+      "name": "XMLTYPE",
+      "origin": "DBA_TAB_COLUMNS"
+    }
+  ]
+}

@@ -171,7 +171,9 @@ Dialect-specific type constants live in the dialect packages: `pg.JSONB`,
 `mysql.Uint32`, `mysql.LONGBLOB`, ...; `sqlite.StrictInt`, `sqlite.StrictAny`,
 ...; `oracle.TimestampWithTimeZone`, `oracle.IntervalDayToSecond`,
 `oracle.CLOB`, ... . Harvested type inventories live in
-`catalog/types/<dialect>.json` (see `catalog/SOURCES.md`; Oracle pending).
+`catalog/types/<dialect>.json` for all five dialects: PostgreSQL 74, MySQL 41,
+SQLite 6 (static STRICT types), Oracle 12c+ 26, Oracle 11g 24 (see
+`catalog/SOURCES.md`).
 
 | Logical | PostgreSQL | MySQL | SQLite | Oracle 12c+ | Oracle 11g |
 |---|---|---|---|---|---|

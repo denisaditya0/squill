@@ -7,9 +7,9 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-21
 
-Post-0.2.0 work on `main` (pending approval for the next release):
+Nested-query fixes, the types slice and the full five-dialect type harvest.
 
 ### Added
 
@@ -21,8 +21,11 @@ Post-0.2.0 work on `main` (pending approval for the next release):
   types/`TextArray`..., `mysql.TINYINT`/`Uint32`/`LONGBLOB`/spatial types...,
   `sqlite.StrictInt`/`StrictAny`..., `oracle.TimestampWithTimeZone`/
   `IntervalDayToSecond`/`CLOB`.... Harvested type inventories added in
-  `catalog/types/` (PostgreSQL 74, MySQL 35, SQLite static 6; Oracle pending),
-  with `catalog/harvest/*_types.sql`, `LoadTypes`, and `cmd/catalog` counts.
+  `catalog/types/` for all five dialects: PostgreSQL 74, MySQL 41 (normalized
+  help topics + `INFORMATION_SCHEMA.COLUMNS` + documented spatial types),
+  SQLite 6 (static STRICT types), Oracle 12c+ 26 and Oracle 11g 24 (normalized
+  `DBA_TAB_COLUMNS` scalar types + documented additions); with
+  `catalog/harvest/*_types.sql`, `LoadTypes`, and `cmd/catalog` counts.
 - **Nested queries**: `Scalar[T](q)` wraps a subquery as a typed `Value[T]` for
   projections, predicates/arithmetic, `UPDATE SET`, `INSERT VALUES` and
   `RETURNING` (correlated references use qualified outer fields); `Subquery(q,
@@ -245,8 +248,9 @@ missing benchmarks.
 - `0.2.0` - missing-SQL-feature pass + `exec` prepared statements and struct
   scanning (official).
 - `0.2.x` - all post-0.2.0 core/SQL/`exec` changes, fixes and hardening
-  accumulate here until core is complete; nested-query fixes currently under
-  Unreleased are the first batch. No release without explicit approval.
+  accumulate here until core is complete. `0.2.1` (current): nested-query
+  fixes + types slice + type inventories for all five dialects; `0.2.2`+
+  candidates are handed off for explicit approval before each release.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so

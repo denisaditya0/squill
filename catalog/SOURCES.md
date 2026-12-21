@@ -18,7 +18,7 @@ build?" in two layers:
    ranges, arrays) for `NativeType`, dialect type constants and the future
    schema codegen type mapping. PostgreSQL and MySQL are harvested from the
    server; SQLite's file is static (SQLite has no server type catalog; STRICT
-   table types + affinity rules); Oracle is pending dictionary verification.
+   table types + affinity rules); Oracle types come from `DBA_TAB_COLUMNS` scalar `DATA_TYPE` families + documented additions (see `catalog/harvest/oracle_types.sql`).
 
 The dashboard and landing page are generated automatically by `cmd/site` in the
 GitHub Pages workflow on every push to `main` (`index.html`, `catalog.html`,
@@ -72,8 +72,12 @@ and date in each file.
 `cmd/catalog` validates snapshots (`LoadTypes`) and prints harvested counts;
 missing snapshots are reported as `not harvested`. Current snapshots:
 PostgreSQL 16.16 (74 base/domain/enum/range types, excluding internals),
-MySQL 8.4.13 (35 `Data Types` help topics), SQLite static STRICT types (6).
-Oracle type snapshot is pending (dictionary built-in list to verify).
+MySQL 8.4.13 (41 types: normalized `Data Types` help topics +
+`INFORMATION_SCHEMA.COLUMNS` system usage + documented spatial types),
+SQLite static STRICT types (6), Oracle 12c+ (26 types) and Oracle 11g
+(24 types) snapshots harvested from `DBA_TAB_COLUMNS` (normalized built-in
+scalar `DATA_TYPE` values) + documented additions (`ALL_TYPES` is internal
+object/collection types, not scalar types).
 
 ## Harvest queries
 
@@ -85,7 +89,8 @@ Oracle type snapshot is pending (dictionary built-in list to verify).
 | SQLite types | static snapshot `catalog/types/sqlite.json` | STRICT table types (no server type catalog) | edited manually; affinity rules noted in `notes` |
 | Oracle | `catalog/harvest/oracle.sql` | `V$SQLFN_METADATA` (emits TSV rows; convert to `catalog/functions/oracle12.json`, see script header) | `docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle_dump.tsv` |
 | MySQL | `catalog/harvest/mysql.sql` | `mysql.help_topic` heuristic (cross-check official docs index) | `mysql -N -B -e "source catalog/harvest/mysql.sql" > catalog/functions/mysql.json` |
-| MySQL types | `catalog/harvest/mysql_types.sql` | `mysql.help_topic` (`Data Types` category) | `mysql -N -B -e "source catalog/harvest/mysql_types.sql" > catalog/types/mysql.json` |
+| MySQL types | `catalog/harvest/mysql_types.sql` | `mysql.help_topic` (`Data Types` category, normalized) + `INFORMATION_SCHEMA.COLUMNS` + documented spatial types | `mysql -N -B -e "source catalog/harvest/mysql_types.sql" > catalog/types/mysql.json` |
+| Oracle types | `catalog/harvest/oracle_types.sql` | `DBA_TAB_COLUMNS` scalar `DATA_TYPE` (normalized) + documented additions (TSV rows; convert to `catalog/types/oracle12.json` / `oracle11.json`) | `docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle_types.sql > oracle_types.tsv` |
 
 ### Docker recipe (how the committed snapshots were harvested)
 
