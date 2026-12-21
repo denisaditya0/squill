@@ -418,7 +418,7 @@ Live artifacts are built into `_site/` by the Pages workflow
   `catalog/constructs.json`, dialect matrix from `features.go`
 - `catalog.html` — full construct + function-inventory dashboard
 - `examples.html` — every runnable godoc example, extracted from the
-  repository's `example_test.go` files (function source + the asserted
+  repository's `*_test.go` files (function source + the asserted
   `// Output:` block); parsing only, examples are never executed by `cmd/site`
 - `coverage.html` / `coverage.txt` — `go tool cover -html` / `-func` output of
   the same `coverage.out`

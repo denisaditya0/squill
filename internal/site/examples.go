@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -31,22 +32,34 @@ type exampleGroup struct {
 // exampleDirs lists the packages that ship runnable examples, in site order.
 var exampleDirs = []string{"", "pg", "mysql", "sqlite", "oracle", "exec"}
 
-// extractExamples parses every example_test.go under root. Missing files are
-// skipped, so a minimal checkout (or the site unit-test fixture) still builds.
+// extractExamples parses every *_test.go file under root, so examples can be
+// grouped by concern (example_test.go, examples_ddl_test.go, ...) while still
+// publishing to one package section. Files are visited in sorted order and
+// declarations in source order, which keeps the generated page deterministic.
+// Missing packages are skipped, so a minimal checkout (or the site unit-test
+// fixture) still builds.
 func extractExamples(root string) ([]exampleGroup, error) {
 	var groups []exampleGroup
 	for _, dir := range exampleDirs {
-		file := filepath.Join(root, dir, "example_test.go")
-		data, err := os.ReadFile(file)
+		files, err := filepath.Glob(filepath.Join(root, dir, "*_test.go"))
 		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
 			return nil, err
 		}
-		docs, err := parseExampleFile(file, data)
-		if err != nil {
-			return nil, err
+		sort.Strings(files)
+		var docs []exampleDoc
+		for _, file := range files {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				return nil, err
+			}
+			parsed, err := parseExampleFile(file, data)
+			if err != nil {
+				return nil, err
+			}
+			for i := range parsed {
+				parsed[i].File = filepath.Base(file)
+			}
+			docs = append(docs, parsed...)
 		}
 		if len(docs) == 0 {
 			continue
@@ -57,7 +70,6 @@ func extractExamples(root string) ([]exampleGroup, error) {
 		}
 		for i := range docs {
 			docs[i].Package = pkg
-			docs[i].File = filepath.Base(file)
 		}
 		groups = append(groups, exampleGroup{Package: pkg, Examples: docs})
 	}

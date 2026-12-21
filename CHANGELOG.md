@@ -29,6 +29,11 @@ follows.
   including a late `.From(...)`) and `TestJoinVariants` (ON/USING/NATURAL/CROSS,
   mixed forms, empty-USING error); `ExampleSelectBuilder_InnerJoin` and
   `ExampleSelectBuilder_InnerJoinUsing` publish to the examples page.
+- **Examples page source**: `cmd/site` now scans every `*_test.go` per package
+  (sorted, declarations in source order) instead of only `example_test.go`, so
+  examples can be organized by concern (`examples_ddl_test.go`,
+  `examples_dml_test.go`, ...) and still publish to one `examples.html` section;
+  `TestExtractExamplesScansAllTestFiles` pins the ordering.
 - **Examples expansion, batch 1** (`examples_queries_test.go`): nine runnable,
   output-asserted package examples that render the same query for all five
   built-in dialects side by side — multi-aggregate `GROUP BY`/`HAVING`/`ORDER

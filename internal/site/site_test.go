@@ -312,3 +312,25 @@ func readFile(t *testing.T, path string) string {
 	}
 	return string(data)
 }
+
+func TestExtractExamplesScansAllTestFiles(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "pg", "example_test.go"), "package pg_test\n\nfunc ExampleA() {}\n")
+	writeTestFile(t, filepath.Join(root, "pg", "examples_extra_test.go"), "package pg_test\n\nfunc ExampleB() {}\n")
+
+	groups, err := extractExamples(root)
+	if err != nil {
+		t.Fatalf("extractExamples: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Package != "pg" || len(groups[0].Examples) != 2 {
+		t.Fatalf("groups = %+v, want one pg group with two examples", groups)
+	}
+	names := []string{groups[0].Examples[0].Name, groups[0].Examples[1].Name}
+	files := []string{groups[0].Examples[0].File, groups[0].Examples[1].File}
+	if names[0] != "ExampleA" || names[1] != "ExampleB" {
+		t.Errorf("example order = %v, want [ExampleA ExampleB]", names)
+	}
+	if files[0] != "example_test.go" || files[1] != "examples_extra_test.go" {
+		t.Errorf("file order = %v, want sorted filenames", files)
+	}
+}
