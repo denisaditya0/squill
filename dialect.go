@@ -84,6 +84,18 @@ type dropIndexTabler interface {
 	dropIndexNeedsTable() bool
 }
 
+type regexStyle int
+
+const (
+	regexNone regexStyle = iota
+	regexTilde
+	regexFunc
+)
+
+type regexImplementer interface {
+	regexImplementation() regexStyle
+}
+
 type dialect struct {
 	id               dialectID
 	name             string
@@ -95,12 +107,14 @@ type dialect struct {
 	stringAgg        StringAggStyle
 	quoteChar        byte
 	ph               placeholderStyle
-	backslashEscapes bool // MySQL-style backslash escaping in string literals
-	nullSafeEq       bool // MySQL <=> null-safe equality operator
-	dropIndexOn      bool // DROP INDEX name ON table (MySQL)
+	backslashEscapes bool       // MySQL-style backslash escaping in string literals
+	nullSafeEq       bool       // MySQL <=> null-safe equality operator
+	dropIndexOn      bool       // DROP INDEX name ON table (MySQL)
+	rxStyle          regexStyle // regex match syntax when supported
 }
 
-func (d *dialect) dropIndexNeedsTable() bool { return d.dropIndexOn }
+func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
+func (d *dialect) regexImplementation() regexStyle { return d.rxStyle }
 
 func (d *dialect) appendQuoted(dst []byte, s string) []byte {
 	q := d.quoteChar
@@ -272,6 +286,7 @@ var (
 		stringAgg:   StringAggPostgres,
 		quoteChar:   '"',
 		ph:          placeholderDollar,
+		rxStyle:     regexTilde,
 	}
 
 	MySQL Dialect = &dialect{
@@ -288,6 +303,7 @@ var (
 		backslashEscapes: true,
 		nullSafeEq:       true,
 		dropIndexOn:      true,
+		rxStyle:          regexFunc,
 	}
 
 	SQLite Dialect = &dialect{
@@ -315,6 +331,7 @@ var (
 		stringAgg:   StringAggOracle,
 		quoteChar:   '"',
 		ph:          placeholderColon,
+		rxStyle:     regexFunc,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -329,6 +346,7 @@ var (
 		stringAgg:   StringAggOracle,
 		quoteChar:   '"',
 		ph:          placeholderColon,
+		rxStyle:     regexFunc,
 	}
 
 	// Oracle is an alias for Oracle12.

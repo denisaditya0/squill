@@ -33,6 +33,7 @@ const (
 	FeatureIsDistinctFrom           Feature = "IS DISTINCT FROM"
 	FeatureIsTrue                   Feature = "IS TRUE / IS FALSE"
 	FeatureIsUnknown                Feature = "IS UNKNOWN"
+	FeatureRegexMatch               Feature = "regular expression match (~ / REGEXP_LIKE)"
 	FeatureDropIfExists             Feature = "DROP TABLE IF EXISTS"
 	FeatureTruncate                 Feature = "TRUNCATE TABLE"
 	FeatureCreateIndexIfNotExists   Feature = "CREATE INDEX IF NOT EXISTS"
@@ -93,6 +94,7 @@ var AllFeatures = []Feature{
 	FeatureIsDistinctFrom,
 	FeatureIsTrue,
 	FeatureIsUnknown,
+	FeatureRegexMatch,
 	FeatureDropIfExists,
 	FeatureTruncate,
 	FeatureCreateIndexIfNotExists,
@@ -191,6 +193,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIsDistinctFrom:           SupportNative,
 		FeatureIsTrue:                   SupportNative,
 		FeatureIsUnknown:                SupportNative,
+		FeatureRegexMatch:               SupportNative,
 		FeatureDropIfExists:             SupportNative,
 		FeatureTruncate:                 SupportNative,
 		FeatureCreateIndexIfNotExists:   SupportNative,
@@ -247,6 +250,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIsDistinctFrom:           SupportEmulated,
 		FeatureIsTrue:                   SupportNative,
 		FeatureIsUnknown:                SupportNative,
+		FeatureRegexMatch:               SupportNative,
 		FeatureDropIfExists:             SupportNative,
 		FeatureTruncate:                 SupportNative,
 		FeatureCreateIndexIfNotExists:   SupportNone,
@@ -303,6 +307,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIsDistinctFrom:           SupportNative,
 		FeatureIsTrue:                   SupportNative,
 		FeatureIsUnknown:                SupportEmulated,
+		FeatureRegexMatch:               SupportNone,
 		FeatureDropIfExists:             SupportNative,
 		FeatureTruncate:                 SupportNone,
 		FeatureCreateIndexIfNotExists:   SupportNative,
@@ -359,6 +364,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIsDistinctFrom:           SupportEmulated,
 		FeatureIsTrue:                   SupportEmulated,
 		FeatureIsUnknown:                SupportEmulated,
+		FeatureRegexMatch:               SupportNative,
 		FeatureDropIfExists:             SupportNone,
 		FeatureTruncate:                 SupportNative,
 		FeatureCreateIndexIfNotExists:   SupportNone,
@@ -415,6 +421,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIsDistinctFrom:           SupportEmulated,
 		FeatureIsTrue:                   SupportEmulated,
 		FeatureIsUnknown:                SupportEmulated,
+		FeatureRegexMatch:               SupportNative,
 		FeatureDropIfExists:             SupportNone,
 		FeatureTruncate:                 SupportNative,
 		FeatureCreateIndexIfNotExists:   SupportNone,

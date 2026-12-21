@@ -7,6 +7,42 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [Unreleased]
+
+`0.2.2` candidate (pending approval) — dialect expression DSL.
+
+### Added
+
+- **`Op(lhs, op, rhs)`**: `(lhs <op> rhs)` with a validated, code-constant
+  operator token (rejects whitespace, quotes, semicolons, comment markers);
+  non-Expr rhs bound as a parameter.
+- **Portable regex**: `RegexMatch(v, pattern)` / `RegexNotMatch(v, pattern)`
+  (`FeatureRegexMatch`: PG `~`/`!~`, MySQL/Oracle `REGEXP_LIKE`, SQLite
+  unsupported); pattern bound.
+- **Dialect helpers**:
+  - `pg`: `JSONGet`, `JSONGetText`, `JSONGetIdx`, `JSONPathGet`,
+    `JSONPathGetText`, `JSONContains`, `JSONPathExists` (`?`), `RegexMatch`,
+    `RegexIMatch`, `RegexNotMatch`, `RegexNotIMatch`, `TextSearchMatch` (`@@`)
+    with bound-argument casts (`::text`, `::text[]`, `::jsonb`, `::integer`,
+    `::tsquery`).
+  - `mysql`: `JSONExtract`, `JSONUnquote`, `JSONContains`, `JSONOverlaps`,
+    `JSONSet`, `RegexpMatch`.
+  - `sqlite`: `JSONExtract`, `JSONSet`, `JSONType`, `JSONValid`.
+  - `oracle`: `RegexpLike`, `JSONValue`, `JSONQuery` (JSON path inlined as an
+    Oracle string literal with `'` doubled because Oracle rejects bind paths
+    with `ORA-40454`; path must be a code constant).
+- Docs: `docs/reference.md` dialect-expressions section, `docs/security.md`
+  operator-token boundary, site/reference test-file lists include
+  `types_extra_test.go` + `dialect_dsl_test.go`.
+
+### Tests
+
+- `dialect_dsl_test.go` covers `Op` validation, portable regex across dialects
+  and every dialect helper golden SQL/args; `features_test.go` covers
+  `FeatureRegexMatch` cells (README matrix regenerated). PG/MySQL generated
+  operator SQL verified against real engines; Oracle JSON literal-path rule
+  verified on 23ai (`ORA-40454` for bind paths).
+
 ## [0.2.1] - 2026-12-21
 
 Nested-query fixes, the types slice and the full five-dialect type harvest.
@@ -249,8 +285,9 @@ missing benchmarks.
   scanning (official).
 - `0.2.x` - all post-0.2.0 core/SQL/`exec` changes, fixes and hardening
   accumulate here until core is complete. `0.2.1` (current): nested-query
-  fixes + types slice + type inventories for all five dialects; `0.2.2`+
-  candidates are handed off for explicit approval before each release.
+  fixes + types slice + type inventories for all five dialects (released).
+  `0.2.2` candidate on `main`: dialect expression DSL; each `0.2.x` candidate
+  is handed off for explicit approval before it is tagged/released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so

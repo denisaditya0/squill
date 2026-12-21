@@ -113,6 +113,7 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | IS DISTINCT FROM | native | emulated | native | emulated | emulated |
 | IS TRUE / IS FALSE | native | native | native | emulated | emulated |
 | IS UNKNOWN | native | native | emulated | emulated | emulated |
+| regular expression match (~ / REGEXP_LIKE) | native | native | unsupported | native | native |
 | DROP TABLE IF EXISTS | native | native | native | unsupported | unsupported |
 | TRUNCATE TABLE | native | native | unsupported | native | native |
 | CREATE INDEX IF NOT EXISTS | native | unsupported | native | unsupported | unsupported |

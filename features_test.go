@@ -276,6 +276,16 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			},
 		},
 		{
+			feature: squill.FeatureRegexMatch,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Where(squill.RegexMatch(usersName, "^a"))
+			},
+			native: func(sql string) bool {
+				return strings.Contains(sql, "REGEXP_LIKE(") || strings.Contains(sql, " ~ ")
+			},
+			emulated: func(string) bool { return true },
+		},
+		{
 			feature: squill.FeatureDropIfExists,
 			build: func(f *squill.DB) query {
 				return f.DropTable("t").IfExists()

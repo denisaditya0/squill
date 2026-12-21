@@ -159,6 +159,37 @@ tables, set operations and CTEs.
   paginated subqueries, CTE + subquery binds, set-op in `IN`, derived-table
   JOIN with a typed alias, subquery in `RETURNING`, nil-subquery errors).
 
+### Dialect expressions and operators
+
+- **`Op(lhs, op, rhs)`** renders `(lhs <op> rhs)` with a validated, code-constant
+  operator token (`->>`, `@>`, `~`, `&&`, ...). The token allowlists safe
+  operator characters and rejects whitespace, quotes, semicolons and comment
+  markers; a non-Expr `rhs` is bound as a parameter. Prefer the helpers below
+  or `RawValue` over calling `Op` directly.
+- **Portable regex** (`FeatureRegexMatch`): `RegexMatch(v, pattern)` and
+  `RegexNotMatch(v, pattern)` render `(v ~ ?)` / `(v !~ ?)` on PostgreSQL and
+  `REGEXP_LIKE(v, ?)` / `NOT REGEXP_LIKE(v, ?)` on MySQL and Oracle; SQLite
+  returns `*UnsupportedError`. Pattern is bound. Result is an `Expr` condition
+  (use in `WHERE`/`HAVING`; Oracle 11g `REGEXP_LIKE` is not valid in SELECT).
+- **PostgreSQL helpers** (`pg`): `JSONGet` (`->`), `JSONGetText` (`->>`),
+  `JSONGetIdx` (`->` integer), `JSONPathGet` (`#>`), `JSONPathGetText` (`#>>`),
+  `JSONContains` (`@>`), `JSONPathExists` (`?`), `RegexMatch`/`RegexIMatch`/
+  `RegexNotMatch`/`RegexNotIMatch` (`~`, `~*`, `!~`, `!~*`), `TextSearchMatch`
+  (`@@`). Bound operands get explicit casts (`::text`, `::integer`, `::text[]`,
+  `::jsonb`, `::tsquery`); pass `Raw`/`Field` for SQL expressions.
+- **MySQL helpers** (`mysql`): `JSONExtract`, `JSONUnquote`, `JSONContains`,
+  `JSONOverlaps`, `JSONSet`, `RegexpMatch` (`REGEXP_LIKE`).
+- **SQLite helpers** (`sqlite`): `JSONExtract`, `JSONSet`, `JSONType`,
+  `JSONValid` (JSON1 functions).
+- **Oracle helpers** (`oracle`): `RegexpLike` (pattern bound; condition — use
+  in `WHERE`/`HAVING` on 11g), `JSONValue`, `JSONQuery` (JSON functions 12c+;
+  Oracle requires a literal path — `ORA-40454` for binds — so the path is
+  inlined as an Oracle string literal with `'` doubled and must be a code-level
+  constant, never user input).
+
+All helper paths, patterns and values are bound parameters; `Func`-style
+helpers render expression arguments as SQL and plain values as parameters.
+
 ### Column types (`Type`) and basic `CREATE TABLE`
 
 Logical, dialect-neutral column types (`types.go`); `Dialect.RenderType` maps them per dialect
@@ -330,7 +361,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go`, `remaining_test.go`, `schema_test.go`, `enhancements_test.go`, `nested_test.go`, `types_extra_test.go`, `dialect_dsl_test.go` |
 | Security regression / escaping | literal escaping, quote-embedded identifiers, fallback dialect path, `Raw` mismatch | `security_test.go` |
 | Render benchmarks | `ToSQL` ns/op + allocs/op per dialect/hot path (`go test -bench . -benchmem`) | `bench_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |
