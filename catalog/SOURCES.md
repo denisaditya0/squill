@@ -57,7 +57,7 @@ and date in each file.
 |---|---|---|---|
 | PostgreSQL | `catalog/harvest/postgres.sql` | `pg_catalog.pg_proc` + `pg_get_function_*` | `psql "$DATABASE_URL" -At -f catalog/harvest/postgres.sql > catalog/functions/postgresql.json` |
 | SQLite | `catalog/harvest/sqlite.sql` | `PRAGMA function_list` | `sqlite3 :memory: < catalog/harvest/sqlite.sql > catalog/functions/sqlite.json` |
-| Oracle | `catalog/harvest/oracle.sql` | `V$SQLFN_METADATA` | `sqlplus -s user/pass@db @catalog/harvest/oracle.sql > catalog/functions/oracle12.json` |
+| Oracle | `catalog/harvest/oracle.sql` | `V$SQLFN_METADATA` (emits TSV rows; convert to `catalog/functions/oracle12.json`, see script header) | `docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle_dump.tsv` |
 | MySQL | `catalog/harvest/mysql.sql` | `mysql.help_topic` heuristic (cross-check official docs index) | `mysql -N -B -e "source catalog/harvest/mysql.sql" > catalog/functions/mysql.json` |
 
 ### Docker recipe (how the committed snapshots were harvested)
@@ -75,12 +75,18 @@ docker run -d --name squill-mysql -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DAT
 docker exec -i squill-mysql mysql -uroot -N -B < catalog/harvest/mysql.sql > catalog/functions/mysql.json
 
 # SQLite (snapshot: 3.54.1, 188 functions from PRAGMA function_list) — e.g. via modernc.org/sqlite
+
+# Oracle Free (snapshot: Oracle AI Database 26ai Free 23.26.4.0.0, 1462 rows from V$SQLFN_METADATA)
+docker run -d --name squill-oracle -e ORACLE_PASSWORD=oracle -p 1521:1521 gvenzl/oracle-free:23-slim
+# wait until `docker exec squill-oracle healthcheck.sh` succeeds, then:
+docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle_dump.tsv
+# convert the BANNER + FN TSV rows to catalog/functions/oracle12.json (see oracle.sql header)
 ```
 
-Oracle remains to be harvested from a live Oracle instance (for example a
-`gvenzl/oracle-free` container; the image is large): run
-`catalog/harvest/oracle.sql` and redirect the output to
-`catalog/functions/oracle12.json` (or `oracle11.json` when harvested from 11g).
+`oracle12.json` was harvested from Oracle Free (23ai/26ai line, a superset of
+12c+ functions — the file records the exact `server_version`). `oracle11`
+remains "not harvested" until run against an actual 11g instance, whose
+function set differs.
 
 ### Authoritative reference for constructs (not harvested — curated)
 

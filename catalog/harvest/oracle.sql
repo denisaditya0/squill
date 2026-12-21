@@ -1,31 +1,23 @@
--- Harvest built-in Oracle SQL function metadata as one JSON document.
+-- Harvest built-in Oracle SQL function metadata from V$SQLFN_METADATA.
 --
--- Usage (from repo root, SQL*Plus or SQLcl):
---   sqlplus -s user/pass@db @catalog/harvest/oracle.sql > catalog/functions/oracle12.json
+-- SQL*Plus truncates/wraps a single huge JSON CLOB at LINESIZE, so this script
+-- emits one tab-separated line per row instead:
+--   BANNER<TAB><oracle banner>
+--   FN<TAB>name<TAB>minargs<TAB>maxargs<TAB>datatype<TAB>analytic<TAB>aggregate
 --
--- Notes:
---   * V$SQLFN_METADATA lists built-in SQL functions with min/max arg counts.
---   * JSON_ARRAYAGG over ~1000 rows can exceed VARCHAR2 limits on old versions;
---     JSON_OBJECT ... RETURNING CLOB is supported on 12.2+. On 12.1 / 11g export
---     from a newer client or dump rows and convert.
---   * The script labels the snapshot dialect as "oracle12". For an 11g server,
---     change 'dialect' to 'oracle11' in the output file (same function set for
---     builder purposes).
-SET LONG 10000000
-SET LINESIZE 32767
-SET PAGESIZE 0
-SET FEEDBACK OFF
-SET HEADING OFF
-SELECT JSON_OBJECT(
-  'dialect' VALUE 'oracle12',
-  'source' VALUE 'V$SQLFN_METADATA',
-  'harvested_at' VALUE TO_CHAR(SYSDATE, 'YYYY-MM-DD'),
-  'server_version' VALUE (SELECT banner FROM v$version WHERE ROWNUM = 1),
-  'functions' VALUE JSON_ARRAYAGG(
-      JSON_OBJECT('name' VALUE name, 'min_args' VALUE minargs, 'max_args' VALUE maxargs)
-      RETURNING CLOB
-  )
-  RETURNING CLOB
-)
-FROM v$sqlfn_metadata;
-EXIT;
+-- Usage (example with the gvenzl/oracle-free container):
+--   docker exec -i squill-oracle sqlplus -S "/ as sysdba" < catalog/harvest/oracle.sql > oracle_dump.tsv
+--
+-- Then convert the TSV rows into catalog/functions/oracle12.json:
+--   {"dialect":"oracle12","source":"V$SQLFN_METADATA","harvested_at":"YYYY-MM-DD",
+--    "server_version":"<banner>","functions":[
+--      {"name":"ABS","min_args":1,"max_args":1,"datatype":"NUMERIC",
+--       "analytic":"NO","aggregate":"NO"}, ...]}
+--
+-- The committed oracle12.json was harvested from Oracle AI Database 26ai Free
+-- Release 23.26.4.0.0 (1462 rows). oracle11 remains "not harvested" until run
+-- against an actual 11g instance (its function set differs).
+set heading off feedback off pagesize 0 linesize 1000 trimspool on verify off echo off
+select 'BANNER' || CHR(9) || banner from v$version where rownum = 1;
+select 'FN' || CHR(9) || name || CHR(9) || minargs || CHR(9) || maxargs || CHR(9) || datatype || CHR(9) || analytic || CHR(9) || aggregate from v$sqlfn_metadata order by name, minargs, maxargs;
+exit;
