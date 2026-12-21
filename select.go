@@ -1,5 +1,7 @@
 package squill
 
+import "errors"
+
 // DB is a dialect-bound query factory (think jOOQ's DSLContext without the
 // executor). Create it once with New(dialect) and build every query from it.
 type DB struct {
@@ -28,21 +30,40 @@ type joinClause struct {
 	on     Expr // may be nil
 }
 
+type lockMode int
+
+const (
+	lockNone lockMode = iota
+	lockForUpdate
+	lockForShare
+)
+
+type lockWaitMode int
+
+const (
+	lockWaitNone lockWaitMode = iota
+	lockSkipLocked
+	lockNoWait
+)
+
 // SelectBuilder builds a SELECT statement. Methods mutate the builder and
 // return it, so queries can be assembled conditionally.
 type SelectBuilder struct {
-	db       *DB
-	with     []*CTE
-	distinct bool
-	cols     []Expr
-	from     []Expr
-	joins    []*joinClause
-	where    []Expr
-	groupBy  []Expr
-	having   []Expr
-	orderBy  []Expr
-	limit    *uint64
-	offset   *uint64
+	db         *DB
+	with       []*CTE
+	distinct   bool
+	distinctOn []Expr
+	cols       []Expr
+	from       []Expr
+	joins      []*joinClause
+	where      []Expr
+	groupBy    []Expr
+	having     []Expr
+	orderBy    []Expr
+	limit      *uint64
+	offset     *uint64
+	lockMode   lockMode
+	lockWait   lockWaitMode
 }
 
 // Select starts a SELECT with the given projections. Projections may be Field,
@@ -81,6 +102,39 @@ func (s *SelectBuilder) Columns(cols ...any) *SelectBuilder {
 // Distinct adds DISTINCT.
 func (s *SelectBuilder) Distinct() *SelectBuilder {
 	s.distinct = true
+	return s
+}
+
+// DistinctOn adds DISTINCT ON (exprs...). Native on PostgreSQL only; other
+// dialects return *UnsupportedError. Cannot be combined with Distinct().
+func (s *SelectBuilder) DistinctOn(exprs ...any) *SelectBuilder {
+	s.distinctOn = appendExprs(s.distinctOn, exprs...)
+	return s
+}
+
+// ForUpdate appends FOR UPDATE after pagination (PostgreSQL, MySQL, Oracle;
+// SQLite returns *UnsupportedError).
+func (s *SelectBuilder) ForUpdate() *SelectBuilder {
+	s.lockMode = lockForUpdate
+	return s
+}
+
+// ForShare appends FOR SHARE (PostgreSQL, MySQL; Oracle/SQLite return
+// *UnsupportedError).
+func (s *SelectBuilder) ForShare() *SelectBuilder {
+	s.lockMode = lockForShare
+	return s
+}
+
+// SkipLocked appends SKIP LOCKED after FOR UPDATE / FOR SHARE.
+func (s *SelectBuilder) SkipLocked() *SelectBuilder {
+	s.lockWait = lockSkipLocked
+	return s
+}
+
+// NoWait appends NOWAIT after FOR UPDATE / FOR SHARE.
+func (s *SelectBuilder) NoWait() *SelectBuilder {
+	s.lockWait = lockNoWait
 	return s
 }
 
@@ -200,13 +254,67 @@ func (s *SelectBuilder) ToSQL() (string, []any, error) {
 
 func (s *SelectBuilder) writeSQL(c *ctx) {
 	c.writePaginated(s.limit, s.offset, s.writeCore)
+	if c.err == nil {
+		s.writeLock(c)
+	}
+}
+
+// writeLock appends row-locking keywords after pagination (LIMIT/OFFSET/FETCH
+// come before FOR UPDATE in PostgreSQL, MySQL and Oracle).
+func (s *SelectBuilder) writeLock(c *ctx) {
+	if s.lockMode == lockNone {
+		if s.lockWait != lockWaitNone {
+			c.fail(errors.New("squill: SkipLocked()/NoWait() require ForUpdate() or ForShare()"))
+		}
+		return
+	}
+	switch s.lockMode {
+	case lockForUpdate:
+		if !c.d.Supports(FeatureForUpdate) {
+			c.unsupported(FeatureForUpdate)
+			return
+		}
+		c.write(" FOR UPDATE")
+	case lockForShare:
+		if !c.d.Supports(FeatureForShare) {
+			c.unsupported(FeatureForShare)
+			return
+		}
+		c.write(" FOR SHARE")
+	}
+	switch s.lockWait {
+	case lockSkipLocked:
+		if !c.d.Supports(FeatureSkipLocked) {
+			c.unsupported(FeatureSkipLocked)
+			return
+		}
+		c.write(" SKIP LOCKED")
+	case lockNoWait:
+		if !c.d.Supports(FeatureNoWait) {
+			c.unsupported(FeatureNoWait)
+			return
+		}
+		c.write(" NOWAIT")
+	}
 }
 
 func (s *SelectBuilder) writeCore(c *ctx) {
 	writeWith(c, s.with)
 
 	c.write("SELECT ")
-	if s.distinct {
+	if len(s.distinctOn) > 0 {
+		if s.distinct {
+			c.fail(errors.New("squill: Select cannot combine Distinct() and DistinctOn()"))
+			return
+		}
+		if !c.d.Supports(FeatureDistinctOn) {
+			c.unsupported(FeatureDistinctOn)
+			return
+		}
+		c.write("DISTINCT ON (")
+		writeExprList(c, s.distinctOn)
+		c.write(") ")
+	} else if s.distinct {
 		c.write("DISTINCT ")
 	}
 	if len(s.cols) == 0 {

@@ -5,10 +5,11 @@ package squill
 //	active := db.With("active_users", db.Select(UsersID).From(Users).Where(UsersActive.Eq(true)))
 //	q := db.Select(...).From(active.Ref()).With(active)
 type CTE struct {
-	name      string
-	cols      []string
-	query     Expr
-	recursive bool
+	name         string
+	cols         []string
+	query        Expr
+	recursive    bool
+	materialized *bool
 }
 
 // With declares a common table expression. It is attached to a query with the
@@ -41,6 +42,22 @@ func (cte *CTE) Columns(cols ...string) *CTE {
 // declares this CTE.
 func (cte *CTE) Ref() *Table { return T(cte.name) }
 
+// Materialized renders AS MATERIALIZED (...). Native on PostgreSQL and SQLite;
+// other dialects return *UnsupportedError (FeatureCTEMaterialized).
+func (cte *CTE) Materialized() *CTE {
+	v := true
+	cte.materialized = &v
+	return cte
+}
+
+// NotMaterialized renders AS NOT MATERIALIZED (...). Native on PostgreSQL and
+// SQLite; other dialects return *UnsupportedError.
+func (cte *CTE) NotMaterialized() *CTE {
+	v := false
+	cte.materialized = &v
+	return cte
+}
+
 // Name returns the CTE name.
 func (cte *CTE) Name() string { return cte.name }
 
@@ -56,7 +73,19 @@ func (cte *CTE) writeSQL(c *ctx) {
 		}
 		c.writeByte(')')
 	}
-	c.write(" AS (")
+	if cte.materialized != nil {
+		if !c.d.Supports(FeatureCTEMaterialized) {
+			c.unsupported(FeatureCTEMaterialized)
+			return
+		}
+		if *cte.materialized {
+			c.write(" AS MATERIALIZED (")
+		} else {
+			c.write(" AS NOT MATERIALIZED (")
+		}
+	} else {
+		c.write(" AS (")
+	}
 	cte.query.writeSQL(c)
 	c.writeByte(')')
 }

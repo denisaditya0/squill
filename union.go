@@ -21,17 +21,9 @@ type UnionBuilder struct {
 }
 
 func newUnion(db *DB, first any, rest []any, op string) *UnionBuilder {
-	q := toExpr(first)
-	if q == nil {
-		q = invalidExpr{first}
-	}
-	u := &UnionBuilder{db: db, parts: []unionPart{{q: q}}}
+	u := &UnionBuilder{db: db, parts: []unionPart{{q: exprOrInvalid(first)}}}
 	for _, r := range rest {
-		if op == "UNION ALL" {
-			u.UnionAll(r)
-		} else {
-			u.Union(r)
-		}
+		u.parts = append(u.parts, unionPart{op: op, q: exprOrInvalid(r)})
 	}
 	return u
 }
@@ -46,15 +38,37 @@ func (db *DB) UnionAll(first any, rest ...any) *UnionBuilder {
 	return newUnion(db, first, rest, "UNION ALL")
 }
 
+// Intersect combines queries with INTERSECT (MySQL 8.0.31+, SQLite 3.39+).
+func (db *DB) Intersect(first any, rest ...any) *UnionBuilder {
+	return newUnion(db, first, rest, "INTERSECT")
+}
+
+// Except combines queries with EXCEPT (MySQL 8.0.31+, SQLite 3.39+).
+func (db *DB) Except(first any, rest ...any) *UnionBuilder {
+	return newUnion(db, first, rest, "EXCEPT")
+}
+
 // Union appends another query with UNION.
 func (u *UnionBuilder) Union(q any) *UnionBuilder {
-	u.parts = append(u.parts, unionPart{op: "UNION", q: toExpr(q)})
+	u.parts = append(u.parts, unionPart{op: "UNION", q: exprOrInvalid(q)})
 	return u
 }
 
 // UnionAll appends another query with UNION ALL.
 func (u *UnionBuilder) UnionAll(q any) *UnionBuilder {
-	u.parts = append(u.parts, unionPart{op: "UNION ALL", q: toExpr(q)})
+	u.parts = append(u.parts, unionPart{op: "UNION ALL", q: exprOrInvalid(q)})
+	return u
+}
+
+// Intersect appends another query with INTERSECT.
+func (u *UnionBuilder) Intersect(q any) *UnionBuilder {
+	u.parts = append(u.parts, unionPart{op: "INTERSECT", q: exprOrInvalid(q)})
+	return u
+}
+
+// Except appends another query with EXCEPT.
+func (u *UnionBuilder) Except(q any) *UnionBuilder {
+	u.parts = append(u.parts, unionPart{op: "EXCEPT", q: exprOrInvalid(q)})
 	return u
 }
 

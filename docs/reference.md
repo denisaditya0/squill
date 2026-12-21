@@ -39,11 +39,13 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | `INSERT` | `db.InsertInto(t)` | ✅ | `.Columns(...)`, `.Values(...)` (repeatable), `.OnConflict(...)` upsert, `.Returning(...)`, `.With(...)` |
 | `UPDATE` | `db.Update(t)` | ✅ | `.Set(col, val)`, `.Where(...)`, `.Returning(...)`, `.With(...)` |
 | `DELETE` | `db.DeleteFrom(t)` | ✅ | `.Where(...)`, `.Returning(...)`, `.With(...)` |
-| `UNION` / `UNION ALL` | `db.Union(first, rest...)` / `db.UnionAll(...)` | ✅ | `.Union/.UnionAll`, `.OrderBy`, `.Limit`, `.Offset`, `.With` |
+| `UNION` / `UNION ALL` / `INTERSECT` / `EXCEPT` | `db.Union`, `db.UnionAll`, `db.Intersect`, `db.Except` (+ chaining) | ✅ | `.OrderBy`, `.Limit`, `.Offset`, `.With`; MySQL 8.0.31+/SQLite 3.39+ for `INTERSECT`/`EXCEPT` |
 | Raw SQL command | `db.RawSQL(sql, args...)` / `pg.RawSQL(...)` | ✅ | `?` placeholders rewritten per dialect; `??` literal `?` |
-| `WITH` / `WITH RECURSIVE` | `db.With(name, q)` / `db.WithRecursive(name, q)` + `.With(ctes...)` on any statement | ✅ | `.Columns(...)`, `.Ref()` for FROM; Oracle omits `RECURSIVE` |
+| `WITH` / `WITH RECURSIVE` | `db.With(name, q)` / `db.WithRecursive(name, q)` + `.With(ctes...)` on any statement | ✅ | `.Columns(...)`, `.Ref()` for FROM; `.Materialized()`/`.NotMaterialized()` on PG/SQLite; Oracle omits `RECURSIVE` |
 | `CREATE TABLE` (basic) | `db.CreateTable(t)` | ✅ | columns with logical `Type`, inline `NotNull/PrimaryKey/Unique/Default/DefaultExpr/Identity`, `IfNotExists`; no FK/table constraints yet |
-| `CREATE INDEX` / `ALTER TABLE` / `DROP` / `TRUNCATE` | — | 🧭 planned | use `RawSQL` meanwhile |
+| `CREATE INDEX` (basic) | `db.CreateIndex(name).On(table).Columns(cols...).Unique()` | ✅ | plain/unique index; no partial/expression/IF NOT EXISTS yet |
+| `DROP TABLE` / `TRUNCATE` | `db.DropTable(t).IfExists()`, `db.Truncate(t)` | ✅ | `DROP TABLE IF EXISTS` PG/MySQL/SQLite (Oracle unsupported); `TRUNCATE` PG/MySQL/Oracle (SQLite unsupported) |
+| `ALTER TABLE` | — | 🧭 planned | use `RawSQL` meanwhile |
 | Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()` | ✅ | PG/SQLite `ON CONFLICT`; MySQL `ON DUPLICATE KEY UPDATE`; Oracle rewritten to `MERGE` (emulated) |
 | Transaction control (`BEGIN`, `COMMIT`, ...) | not AST — `squill/exec` | ✅ | `exec.WithTx`; savepoints via `Tx.Savepoint/RollbackTo` |
 
@@ -61,8 +63,9 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | `HAVING` | `Having(conds...)` | ✅ | ANDed, `nil` skipped |
 | `ORDER BY` | `OrderBy(terms...)` | ✅ | `Asc/Desc(...)`, `.NullsFirst()`, `.NullsLast()` (emulated on MySQL) |
 | `LIMIT` / `OFFSET` | `Limit(n)`, `Offset(n)` | ✅ | `uint64`; dialect pagination rules (Oracle 11g ROWNUM wrap) |
-| Locking (`FOR UPDATE` / `FOR SHARE`) | — | 🧭 planned | |
-| `QUALIFY`, `FETCH FIRST`, `LATERAL` | — | 🧭 planned | |
+| `DISTINCT ON` | `DistinctOn(exprs...)` | ✅ PG only | other dialects → `*UnsupportedError`; cannot combine with `Distinct()` |
+| Row locking | `ForUpdate()`, `ForShare()`, `.SkipLocked()`, `.NoWait()` | ✅ | appended after LIMIT/OFFSET/FETCH; `FOR UPDATE` PG/MySQL/Oracle (SQLite unsupported); `FOR SHARE` PG/MySQL only; `SkipLocked`/`NoWait` require `ForUpdate`/`ForShare` |
+| `QUALIFY`, `LATERAL`, grouping sets | — | 🧭 planned | |
 
 ### INSERT / UPDATE / DELETE
 | Clause | Method(s) | Status | Notes |
@@ -72,6 +75,10 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | Values | `Insert.Values(...)` | ✅ | non-Expr = bound value; `Raw(...)` for expressions |
 | Assignments | `Update.Set(col, val)` | ✅ | non-Expr = bound; `Raw("credits + ?", 1)` for expressions |
 | Conditions | `Update.Where`, `Delete.Where` | ✅ | ANDed, `nil` skipped |
+| Insert from select | `Insert.FromSelect(q)` | ✅ | `INSERT INTO t (cols) SELECT ...`; cannot combine with `Values`/`OnConflict` |
+| Default values | `Insert.DefaultValues()` | ✅ | PG/SQLite `DEFAULT VALUES`; MySQL emulated `() VALUES ()`; Oracle → `*UnsupportedError` |
+| `UPDATE ... FROM` | `Update.From(tables...)` | ✅ | PostgreSQL/SQLite only; others `*UnsupportedError` |
+| `DELETE ... USING` | `Delete.Using(tables...)` | ✅ | PostgreSQL only; others `*UnsupportedError` |
 | Output | `.Returning(exprs...)` | ✅ / 🧭 | PG + SQLite native; MySQL/Oracle → `*UnsupportedError`; renders columns unqualified (`RETURNING "id"`) |
 | Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()` | ✅ | see upsert notes below |
 | Multi-row insert | repeat `.Values(...)` | ✅ | native on PG/MySQL/SQLite; Oracle emulated as `INSERT ALL ... SELECT 1 FROM DUAL` |
@@ -117,7 +124,9 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Mod` (generic over `Number`) | ✅ | renders parenthesised `(a + b)`; pass `Val(...)` for constants |
 | `CASE` | `NewCase[T](operand any)` → `.When(cond, result)`, `.Else(v)` | ✅ | nil operand = searched CASE; embeds `Value[T]` (pass `.Value` to helpers like `Sum`) |
 | `CAST` | `Cast[T](expr, "numeric(10,2)")`, `CastType[T](expr, squill.Decimal(10, 2))` | ✅ | raw type text validated against a strict type-name pattern; `CastType` renders a logical `Type` per dialect |
-| `IS DISTINCT FROM`, `IS TRUE/FALSE`, `ANY/ALL`, row values | — | 🧭 planned | need new Feature cells for emulation |
+| NULL-safe compare | `IsDistinctFrom(v)`, `IsNotDistinctFrom(v)`, `IsDistinctFromField(o)`, `IsNotDistinctFromField(o)` | ✅ | native PG/SQLite (SQLite 3.39+); emulated with NULL checks MySQL/Oracle (bound args repeat in SQL) |
+| Boolean tests | `IsTrue(Value[bool])`, `IsFalse(Value[bool])` | ✅ | native PG/MySQL/SQLite; Oracle emulated `= 1` / `= 0` |
+| `ANY/ALL`, row values | — | 🧭 planned | |
 
 ### Column types (`Type`) and basic `CREATE TABLE`
 
@@ -251,7 +260,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go` |
+| Unit / golden SQL per dialect | expected SQL + args for each node | `squill_test.go`, `rawsql_test.go`, `agg_window_test.go`, `types_test.go`, `create_test.go`, `upsert_test.go`, `statement_extra_test.go` |
 | Feature matrix completeness | every dialect × every `Feature` declared | `features_internal_test.go` |
 | Feature behavior | rendered output matches `native`/`emulated`/`unsupported` for all 5 dialects × every `Feature` | `features_test.go` |
 | Dialect pagination matrix | limit / offset / both across 5 dialects (and Oracle 11g ROWNUM wrap) | `TestPaginationPerDialect` |

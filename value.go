@@ -167,6 +167,109 @@ func (v Value[T]) InQuery(q Expr) Expr { return inQueryExpr{lhs: v, q: q} }
 // NotInQuery renders value NOT IN (subquery).
 func (v Value[T]) NotInQuery(q Expr) Expr { return inQueryExpr{lhs: v, q: q, not: true} }
 
+// ---------- null-safe comparisons and boolean tests ----------
+
+// IsDistinctFrom renders a NULL-safe inequality: value IS DISTINCT FROM x.
+// Native on PostgreSQL and SQLite; emulated with explicit NULL checks on
+// MySQL and Oracle (note: the emulation renders x several times, so bound
+// arguments are repeated).
+func (v Value[T]) IsDistinctFrom(x T) Expr {
+	return distinctExpr{lhs: v, rhs: bindVal{any(x)}}
+}
+
+// IsNotDistinctFrom renders a NULL-safe equality: value IS NOT DISTINCT FROM x.
+// Native on PostgreSQL and SQLite; emulated on MySQL and Oracle.
+func (v Value[T]) IsNotDistinctFrom(x T) Expr {
+	return distinctExpr{lhs: v, rhs: bindVal{any(x)}, not: true}
+}
+
+// IsDistinctFromField is IsDistinctFrom against another typed expression
+// (column-to-column comparison without bound values).
+func (v Value[T]) IsDistinctFromField(o Value[T]) Expr {
+	return distinctExpr{lhs: v, rhs: o}
+}
+
+// IsNotDistinctFromField is IsNotDistinctFrom against another typed expression.
+func (v Value[T]) IsNotDistinctFromField(o Value[T]) Expr {
+	return distinctExpr{lhs: v, rhs: o, not: true}
+}
+
+type distinctExpr struct {
+	lhs, rhs Expr
+	not      bool
+}
+
+func (d distinctExpr) writeSQL(c *ctx) {
+	if c.d.Supports(FeatureIsDistinctFrom) {
+		d.lhs.writeSQL(c)
+		if d.not {
+			c.write(" IS NOT DISTINCT FROM ")
+		} else {
+			c.write(" IS DISTINCT FROM ")
+		}
+		d.rhs.writeSQL(c)
+		return
+	}
+	if d.not {
+		// (lhs = rhs OR (lhs IS NULL AND rhs IS NULL))
+		c.writeByte('(')
+		d.lhs.writeSQL(c)
+		c.write(" = ")
+		d.rhs.writeSQL(c)
+		c.write(" OR (")
+		d.lhs.writeSQL(c)
+		c.write(" IS NULL AND ")
+		d.rhs.writeSQL(c)
+		c.write(" IS NULL))")
+		return
+	}
+	// (lhs <> rhs OR (lhs IS NULL AND rhs IS NOT NULL) OR (lhs IS NOT NULL AND rhs IS NULL))
+	c.writeByte('(')
+	d.lhs.writeSQL(c)
+	c.write(" <> ")
+	d.rhs.writeSQL(c)
+	c.write(" OR (")
+	d.lhs.writeSQL(c)
+	c.write(" IS NULL AND ")
+	d.rhs.writeSQL(c)
+	c.write(" IS NOT NULL) OR (")
+	d.lhs.writeSQL(c)
+	c.write(" IS NOT NULL AND ")
+	d.rhs.writeSQL(c)
+	c.write(" IS NULL))")
+}
+
+type boolTestExpr struct {
+	x        Expr
+	wantTrue bool
+}
+
+// IsTrue renders v IS TRUE. Native on PostgreSQL, MySQL and SQLite; on Oracle
+// it is emulated as v = 1 (NULL yields unknown rather than false in projections;
+// identical behaviour in WHERE/HAVING).
+func IsTrue(v Value[bool]) Expr { return boolTestExpr{x: v, wantTrue: true} }
+
+// IsFalse renders v IS FALSE. Native on PostgreSQL, MySQL and SQLite; on Oracle
+// it is emulated as v = 0.
+func IsFalse(v Value[bool]) Expr { return boolTestExpr{x: v, wantTrue: false} }
+
+func (e boolTestExpr) writeSQL(c *ctx) {
+	e.x.writeSQL(c)
+	if c.d.Supports(FeatureIsTrue) {
+		if e.wantTrue {
+			c.write(" IS TRUE")
+		} else {
+			c.write(" IS FALSE")
+		}
+		return
+	}
+	if e.wantTrue {
+		c.write(" = 1")
+	} else {
+		c.write(" = 0")
+	}
+}
+
 // ---------- arithmetic ----------
 
 // Number is the value constraint accepted by arithmetic helpers.

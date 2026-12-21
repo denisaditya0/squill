@@ -224,6 +224,97 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native:   contains("), ("),
 			emulated: contains("INSERT ALL"),
 		},
+		{
+			feature: squill.FeatureIsDistinctFrom,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Where(usersName.IsDistinctFrom("x"))
+			},
+			native: contains("IS DISTINCT FROM"),
+			emulated: func(sql string) bool {
+				return strings.Contains(sql, "IS NULL") && !strings.Contains(sql, "IS DISTINCT FROM")
+			},
+		},
+		{
+			feature: squill.FeatureIsTrue,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Where(squill.IsTrue(usersActive))
+			},
+			native:   contains(" IS TRUE"),
+			emulated: contains(" = 1"),
+		},
+		{
+			feature: squill.FeatureDropIfExists,
+			build: func(f *squill.DB) query {
+				return f.DropTable("t").IfExists()
+			},
+			native:   contains("IF EXISTS"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureTruncate,
+			build: func(f *squill.DB) query {
+				return f.Truncate("t")
+			},
+			native:   contains("TRUNCATE TABLE"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureDefaultValues,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).DefaultValues()
+			},
+			native:   contains("DEFAULT VALUES"),
+			emulated: contains("() VALUES ()"),
+		},
+		{
+			feature: squill.FeatureUpdateFrom,
+			build: func(f *squill.DB) query {
+				return f.Update(users).Set("name", "x").From(orders).Where(ordersUserID.EqField(usersID))
+			},
+			native:   contains(" FROM "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureDeleteUsing,
+			build: func(f *squill.DB) query {
+				return f.DeleteFrom(users).Using(orders).Where(ordersUserID.EqField(usersID))
+			},
+			native:   contains(" USING "),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureCTEMaterialized,
+			build: func(f *squill.DB) query {
+				cte := f.With("x", f.Select(squill.Raw("1 AS n"))).Materialized()
+				return f.Select(squill.Raw("n")).From(cte.Ref()).With(cte)
+			},
+			native:   contains("AS MATERIALIZED ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureDistinctOn,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).DistinctOn(usersName).From(users)
+			},
+			native:   contains("DISTINCT ON ("),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureForUpdate,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).ForUpdate()
+			},
+			native:   contains("FOR UPDATE"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureForShare,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).ForShare()
+			},
+			native:   contains("FOR SHARE"),
+			emulated: func(string) bool { return true },
+		},
 	}
 
 	for _, tc := range cases {

@@ -13,6 +13,9 @@ var (
 	_ Statement = (*DeleteBuilder)(nil)
 	_ Statement = (*UnionBuilder)(nil)
 	_ Statement = (*CreateTableBuilder)(nil)
+	_ Statement = (*DropTableBuilder)(nil)
+	_ Statement = (*TruncateBuilder)(nil)
+	_ Statement = (*CreateIndexBuilder)(nil)
 	_ Statement = (*rawStatement)(nil)
 )
 

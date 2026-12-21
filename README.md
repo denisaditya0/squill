@@ -95,6 +95,19 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | upsert (ON CONFLICT / ON DUPLICATE KEY / MERGE) | native | native | native | emulated | emulated |
 | upsert DO NOTHING | native | unsupported | native | unsupported | unsupported |
 | multi-row INSERT VALUES (...), (...) | native | native | native | emulated | emulated |
+| IS DISTINCT FROM | native | emulated | native | emulated | emulated |
+| IS TRUE / IS FALSE | native | native | native | emulated | emulated |
+| DROP TABLE IF EXISTS | native | native | native | unsupported | unsupported |
+| TRUNCATE TABLE | native | native | unsupported | native | native |
+| INSERT DEFAULT VALUES | native | emulated | native | unsupported | unsupported |
+| UPDATE ... FROM | native | unsupported | native | unsupported | unsupported |
+| DELETE ... USING | native | unsupported | unsupported | unsupported | unsupported |
+| CTE MATERIALIZED hint | native | unsupported | native | unsupported | unsupported |
+| DISTINCT ON | native | unsupported | unsupported | unsupported | unsupported |
+| SELECT ... FOR UPDATE | native | native | unsupported | native | native |
+| SELECT ... FOR SHARE | native | native | unsupported | unsupported | unsupported |
+| SKIP LOCKED | native | native | unsupported | native | native |
+| NOWAIT | native | native | unsupported | native | native |
 <!-- support-matrix:end -->
 
 Notes:
@@ -161,12 +174,9 @@ tiny in-test fake `database/sql/driver`, so there are no external dependencies.
   DDL mode later; generated row structs and scan plans.
 - `Fetch[T]` / struct scanning helpers and batch execution in `squill/exec`.
 - Remaining SQL nodes: conditional upsert (`DO UPDATE ... WHERE`), `ON CONSTRAINT`
-  targets, `LATERAL`, `DISTINCT ON`, grouping sets/rollup/cube, `INSERT ... SELECT`,
-  `DEFAULT VALUES`, `UPDATE ... FROM` / MySQL update join, `DELETE ... USING`,
-  `INTERSECT`/`EXCEPT`, parenthesized set-op branches, `VALUES` statement,
-  locking (`FOR UPDATE`/`SKIP LOCKED`), `StringAgg`.
-- Remaining predicates/expressions: `IS DISTINCT FROM`, `IS TRUE/FALSE`,
-  `ANY/ALL`, row values.
-- DDL extras: `CREATE INDEX`, `ALTER TABLE`, `DROP`, `TRUNCATE`.
+  targets, `LATERAL`, grouping sets/rollup/cube, MySQL multi-table `UPDATE ... JOIN`,
+  parenthesized set-op branches, `VALUES` statement, `StringAgg`, `ALTER TABLE`.
+- Remaining predicates/expressions: `ANY/ALL`, row values.
+- Exec helpers: `Fetch[T]` / scan helpers, batch execution.
 
 Run `go test ./...` from this directory.

@@ -10,13 +10,15 @@ import (
 // InsertBuilder builds INSERT INTO ... VALUES ..., with optional WITH prefix,
 // upsert clause (OnConflict) and RETURNING clause.
 type InsertBuilder struct {
-	db        *DB
-	with      []*CTE
-	into      Expr
-	cols      []string
-	rows      [][]Expr
-	returning []Expr
-	upsert    *upsertClause
+	db            *DB
+	with          []*CTE
+	into          Expr
+	cols          []string
+	rows          [][]Expr
+	returning     []Expr
+	upsert        *upsertClause
+	fromSelect    Expr
+	defaultValues bool
 }
 
 // InsertInto starts an INSERT INTO t.
@@ -42,6 +44,27 @@ func (b *InsertBuilder) Values(vals ...any) *InsertBuilder {
 		row[i] = toValueExpr(v)
 	}
 	b.rows = append(b.rows, row)
+	return b
+}
+
+// FromSelect renders INSERT INTO t [(cols)] SELECT ... instead of VALUES(...).
+// Cannot be combined with Values() or OnConflict().
+func (b *InsertBuilder) FromSelect(q any) *InsertBuilder {
+	e := toExpr(q)
+	if e == nil {
+		e = invalidExpr{q}
+	}
+	b.fromSelect = e
+	return b
+}
+
+// DefaultValues renders INSERT INTO t DEFAULT VALUES (all columns get their
+// defaults). Native on PostgreSQL/SQLite, emulated on MySQL as
+// INSERT INTO t () VALUES (); Oracle returns *UnsupportedError
+// (FeatureDefaultValues). Cannot be combined with Columns, Values, FromSelect
+// or OnConflict.
+func (b *InsertBuilder) DefaultValues() *InsertBuilder {
+	b.defaultValues = true
 	return b
 }
 
@@ -75,6 +98,56 @@ func (b *InsertBuilder) ToSQL() (string, []any, error) {
 }
 
 func (b *InsertBuilder) writeSQL(c *ctx) {
+	if b.defaultValues {
+		if len(b.rows) > 0 || len(b.cols) > 0 || b.fromSelect != nil || b.upsert != nil {
+			c.fail(errors.New("squill: DefaultValues cannot be combined with Columns, Values, FromSelect or OnConflict"))
+			return
+		}
+		if c.d.Support(FeatureDefaultValues) == SupportNone {
+			c.unsupported(FeatureDefaultValues)
+			return
+		}
+		writeWith(c, b.with)
+		c.write("INSERT INTO ")
+		b.into.writeSQL(c)
+		if c.d.Support(FeatureDefaultValues) == SupportEmulated {
+			c.write(" () VALUES ()")
+		} else {
+			c.write(" DEFAULT VALUES")
+		}
+		if c.err != nil {
+			return
+		}
+		writeReturning(c, b.returning)
+		return
+	}
+
+	if b.fromSelect != nil {
+		if len(b.rows) > 0 {
+			c.fail(errors.New("squill: Insert cannot combine Values() and FromSelect()"))
+			return
+		}
+		if b.upsert != nil {
+			c.fail(errors.New("squill: upsert with FromSelect() is not supported"))
+			return
+		}
+		writeWith(c, b.with)
+		c.write("INSERT INTO ")
+		b.into.writeSQL(c)
+		if len(b.cols) > 0 {
+			c.write(" (")
+			writeIdentList(c, b.cols)
+			c.writeByte(')')
+		}
+		c.writeByte(' ')
+		b.fromSelect.writeSQL(c)
+		if c.err != nil {
+			return
+		}
+		writeReturning(c, b.returning)
+		return
+	}
+
 	if len(b.rows) == 0 {
 		c.fail(errors.New("squill: INSERT requires at least one Values row"))
 		return
@@ -192,6 +265,7 @@ type UpdateBuilder struct {
 	with      []*CTE
 	table     Expr
 	sets      []assignment
+	from      []Expr
 	where     []Expr
 	returning []Expr
 }
@@ -209,6 +283,13 @@ func (db *DB) Update(t any) *UpdateBuilder {
 // for expressions such as credits + 1.
 func (b *UpdateBuilder) Set(col string, val any) *UpdateBuilder {
 	b.sets = append(b.sets, assignment{col: col, val: toValueExpr(val)})
+	return b
+}
+
+// From adds UPDATE ... FROM tables (PostgreSQL, SQLite). MySQL and Oracle
+// return *UnsupportedError (FeatureUpdateFrom).
+func (b *UpdateBuilder) From(tables ...any) *UpdateBuilder {
+	b.from = appendExprs(b.from, tables...)
 	return b
 }
 
@@ -263,6 +344,14 @@ func (b *UpdateBuilder) writeSQL(c *ctx) {
 		c.write(" = ")
 		s.val.writeSQL(c)
 	}
+	if len(b.from) > 0 {
+		if !c.d.Supports(FeatureUpdateFrom) {
+			c.unsupported(FeatureUpdateFrom)
+			return
+		}
+		c.write(" FROM ")
+		writeExprList(c, b.from)
+	}
 	if len(b.where) > 0 {
 		c.write(" WHERE ")
 		writeCondList(c, b.where)
@@ -278,6 +367,7 @@ type DeleteBuilder struct {
 	db        *DB
 	with      []*CTE
 	from      Expr
+	using     []Expr
 	where     []Expr
 	returning []Expr
 }
@@ -289,6 +379,13 @@ func (db *DB) DeleteFrom(t any) *DeleteBuilder {
 		e = invalidExpr{t}
 	}
 	return &DeleteBuilder{db: db, from: e}
+}
+
+// Using adds DELETE ... USING tables (PostgreSQL only; other dialects return
+// *UnsupportedError, FeatureDeleteUsing).
+func (b *DeleteBuilder) Using(tables ...any) *DeleteBuilder {
+	b.using = appendExprs(b.using, tables...)
+	return b
 }
 
 // Where adds conditions (ANDed, nil skipped).
@@ -329,6 +426,14 @@ func (b *DeleteBuilder) writeSQL(c *ctx) {
 	writeWith(c, b.with)
 	c.write("DELETE FROM ")
 	b.from.writeSQL(c)
+	if len(b.using) > 0 {
+		if !c.d.Supports(FeatureDeleteUsing) {
+			c.unsupported(FeatureDeleteUsing)
+			return
+		}
+		c.write(" USING ")
+		writeExprList(c, b.using)
+	}
 	if len(b.where) > 0 {
 		c.write(" WHERE ")
 		writeCondList(c, b.where)

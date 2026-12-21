@@ -27,6 +27,20 @@ const (
 	FeatureUpsert          Feature = "upsert (ON CONFLICT / ON DUPLICATE KEY / MERGE)"
 	FeatureUpsertDoNothing Feature = "upsert DO NOTHING"
 	FeatureMultiRowInsert  Feature = "multi-row INSERT VALUES (...), (...)"
+
+	FeatureIsDistinctFrom  Feature = "IS DISTINCT FROM"
+	FeatureIsTrue          Feature = "IS TRUE / IS FALSE"
+	FeatureDropIfExists    Feature = "DROP TABLE IF EXISTS"
+	FeatureTruncate        Feature = "TRUNCATE TABLE"
+	FeatureDefaultValues   Feature = "INSERT DEFAULT VALUES"
+	FeatureUpdateFrom      Feature = "UPDATE ... FROM"
+	FeatureDeleteUsing     Feature = "DELETE ... USING"
+	FeatureCTEMaterialized Feature = "CTE MATERIALIZED hint"
+	FeatureDistinctOn      Feature = "DISTINCT ON"
+	FeatureForUpdate       Feature = "SELECT ... FOR UPDATE"
+	FeatureForShare        Feature = "SELECT ... FOR SHARE"
+	FeatureSkipLocked      Feature = "SKIP LOCKED"
+	FeatureNoWait          Feature = "NOWAIT"
 )
 
 // AllFeatures lists every Feature in stable order for docs and matrices.
@@ -49,6 +63,19 @@ var AllFeatures = []Feature{
 	FeatureUpsert,
 	FeatureUpsertDoNothing,
 	FeatureMultiRowInsert,
+	FeatureIsDistinctFrom,
+	FeatureIsTrue,
+	FeatureDropIfExists,
+	FeatureTruncate,
+	FeatureDefaultValues,
+	FeatureUpdateFrom,
+	FeatureDeleteUsing,
+	FeatureCTEMaterialized,
+	FeatureDistinctOn,
+	FeatureForUpdate,
+	FeatureForShare,
+	FeatureSkipLocked,
+	FeatureNoWait,
 }
 
 // SupportLevel says how a dialect handles a Feature.
@@ -111,6 +138,19 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureUpsert:            SupportNative,
 		FeatureUpsertDoNothing:   SupportNative,
 		FeatureMultiRowInsert:    SupportNative,
+		FeatureIsDistinctFrom:    SupportNative,
+		FeatureIsTrue:            SupportNative,
+		FeatureDropIfExists:      SupportNative,
+		FeatureTruncate:          SupportNative,
+		FeatureDefaultValues:     SupportNative,
+		FeatureUpdateFrom:        SupportNative,
+		FeatureDeleteUsing:       SupportNative,
+		FeatureCTEMaterialized:   SupportNative,
+		FeatureDistinctOn:        SupportNative,
+		FeatureForUpdate:         SupportNative,
+		FeatureForShare:          SupportNative,
+		FeatureSkipLocked:        SupportNative,
+		FeatureNoWait:            SupportNative,
 	},
 	idMySQL: {
 		FeatureILike:             SupportEmulated,
@@ -131,6 +171,19 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureUpsert:            SupportNative,
 		FeatureUpsertDoNothing:   SupportNone,
 		FeatureMultiRowInsert:    SupportNative,
+		FeatureIsDistinctFrom:    SupportEmulated,
+		FeatureIsTrue:            SupportNative,
+		FeatureDropIfExists:      SupportNative,
+		FeatureTruncate:          SupportNative,
+		FeatureDefaultValues:     SupportEmulated,
+		FeatureUpdateFrom:        SupportNone,
+		FeatureDeleteUsing:       SupportNone,
+		FeatureCTEMaterialized:   SupportNone,
+		FeatureDistinctOn:        SupportNone,
+		FeatureForUpdate:         SupportNative,
+		FeatureForShare:          SupportNative,
+		FeatureSkipLocked:        SupportNative,
+		FeatureNoWait:            SupportNative,
 	},
 	idSQLite: {
 		FeatureILike:             SupportEmulated,
@@ -151,6 +204,19 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureUpsert:            SupportNative,
 		FeatureUpsertDoNothing:   SupportNative,
 		FeatureMultiRowInsert:    SupportNative,
+		FeatureIsDistinctFrom:    SupportNative,
+		FeatureIsTrue:            SupportNative,
+		FeatureDropIfExists:      SupportNative,
+		FeatureTruncate:          SupportNone,
+		FeatureDefaultValues:     SupportNative,
+		FeatureUpdateFrom:        SupportNative,
+		FeatureDeleteUsing:       SupportNone,
+		FeatureCTEMaterialized:   SupportNative,
+		FeatureDistinctOn:        SupportNone,
+		FeatureForUpdate:         SupportNone,
+		FeatureForShare:          SupportNone,
+		FeatureSkipLocked:        SupportNone,
+		FeatureNoWait:            SupportNone,
 	},
 	idOracle12: {
 		FeatureILike:             SupportEmulated,
@@ -171,6 +237,19 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureUpsert:            SupportEmulated,
 		FeatureUpsertDoNothing:   SupportNone,
 		FeatureMultiRowInsert:    SupportEmulated,
+		FeatureIsDistinctFrom:    SupportEmulated,
+		FeatureIsTrue:            SupportEmulated,
+		FeatureDropIfExists:      SupportNone,
+		FeatureTruncate:          SupportNative,
+		FeatureDefaultValues:     SupportNone,
+		FeatureUpdateFrom:        SupportNone,
+		FeatureDeleteUsing:       SupportNone,
+		FeatureCTEMaterialized:   SupportNone,
+		FeatureDistinctOn:        SupportNone,
+		FeatureForUpdate:         SupportNative,
+		FeatureForShare:          SupportNone,
+		FeatureSkipLocked:        SupportNative,
+		FeatureNoWait:            SupportNative,
 	},
 	idOracle11: {
 		FeatureILike:             SupportEmulated,
@@ -191,6 +270,19 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureUpsert:            SupportEmulated,
 		FeatureUpsertDoNothing:   SupportNone,
 		FeatureMultiRowInsert:    SupportEmulated,
+		FeatureIsDistinctFrom:    SupportEmulated,
+		FeatureIsTrue:            SupportEmulated,
+		FeatureDropIfExists:      SupportNone,
+		FeatureTruncate:          SupportNative,
+		FeatureDefaultValues:     SupportNone,
+		FeatureUpdateFrom:        SupportNone,
+		FeatureDeleteUsing:       SupportNone,
+		FeatureCTEMaterialized:   SupportNone,
+		FeatureDistinctOn:        SupportNone,
+		FeatureForUpdate:         SupportNative,
+		FeatureForShare:          SupportNone,
+		FeatureSkipLocked:        SupportNative,
+		FeatureNoWait:            SupportNative,
 	},
 }
 
