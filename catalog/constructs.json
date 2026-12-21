@@ -46,9 +46,9 @@
     { "id": "insert.with", "area": "insert", "kind": "clause", "node": "InsertBuilder.With", "status": "implemented", "dialects": "all" },
     { "id": "insert.from_select", "area": "insert", "kind": "statement", "node": "InsertFromSelect", "status": "planned", "dialects": "all" },
     { "id": "insert.default_values", "area": "insert", "kind": "clause", "node": "DefaultValues", "status": "planned", "dialects": ["postgresql", "mysql", "sqlite"] },
-    { "id": "insert.on_conflict", "area": "insert", "kind": "clause", "node": "OnConflict (DO NOTHING / DO UPDATE)", "status": "planned", "dialects": ["postgresql", "sqlite"] },
-    { "id": "insert.on_duplicate_key", "area": "insert", "kind": "clause", "node": "OnDuplicateKeyUpdate", "status": "planned", "dialects": ["mysql"] },
-    { "id": "insert.merge", "area": "insert", "kind": "statement", "node": "Merge", "status": "planned", "dialects": ["oracle12", "oracle11"] },
+    { "id": "insert.on_conflict", "area": "insert", "kind": "clause", "node": "OnConflict (DO NOTHING / DO UPDATE)", "status": "implemented", "dialects": ["postgresql", "sqlite"] },
+    { "id": "insert.on_duplicate_key", "area": "insert", "kind": "clause", "node": "OnDuplicateKeyUpdate", "status": "implemented", "dialects": ["mysql"] },
+    { "id": "insert.merge", "area": "insert", "kind": "statement", "node": "Merge", "status": "implemented", "dialects": ["oracle12", "oracle11"] },
 
     { "id": "update.basic", "area": "update", "kind": "statement", "node": "DB.Update", "status": "implemented", "dialects": "all" },
     { "id": "update.set", "area": "update", "kind": "clause", "node": "UpdateBuilder.Set", "status": "implemented", "dialects": "all" },

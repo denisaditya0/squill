@@ -1,11 +1,14 @@
 package squill
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // ---------- INSERT ----------
 
-// InsertBuilder builds INSERT INTO ... VALUES ..., with optional WITH prefix
-// and RETURNING clause.
+// InsertBuilder builds INSERT INTO ... VALUES ..., with optional WITH prefix,
+// upsert clause (OnConflict) and RETURNING clause.
 type InsertBuilder struct {
 	db        *DB
 	with      []*CTE
@@ -13,6 +16,7 @@ type InsertBuilder struct {
 	cols      []string
 	rows      [][]Expr
 	returning []Expr
+	upsert    *upsertClause
 }
 
 // InsertInto starts an INSERT INTO t.
@@ -71,22 +75,92 @@ func (b *InsertBuilder) ToSQL() (string, []any, error) {
 }
 
 func (b *InsertBuilder) writeSQL(c *ctx) {
+	if len(b.rows) == 0 {
+		c.fail(errors.New("squill: INSERT requires at least one Values row"))
+		return
+	}
+	if len(b.cols) > 0 {
+		for i, row := range b.rows {
+			if len(row) != len(b.cols) {
+				c.fail(fmt.Errorf("squill: INSERT row %d has %d values but %d columns", i+1, len(row), len(b.cols)))
+				return
+			}
+		}
+	}
+
+	if b.upsert != nil {
+		u := b.upsert
+		if c.d.Support(FeatureUpsert) == SupportNone {
+			c.unsupported(FeatureUpsert)
+			return
+		}
+		if u.doNothing && !c.d.Supports(FeatureUpsertDoNothing) {
+			c.unsupported(FeatureUpsertDoNothing)
+			return
+		}
+		if !u.doNothing && len(u.assignments) == 0 {
+			c.fail(errors.New("squill: upsert DoUpdate requires at least one column or assignment"))
+			return
+		}
+		switch c.d.UpsertStyle() {
+		case UpsertStyleOnConflict:
+			writeWith(c, b.with)
+			b.writeInsertHead(c)
+			if c.err != nil {
+				return
+			}
+			b.writeUpsertTailOnConflict(c)
+		case UpsertStyleOnDuplicateKey:
+			writeWith(c, b.with)
+			b.writeInsertHead(c)
+			if c.err != nil {
+				return
+			}
+			b.writeUpsertTailMySQL(c)
+		case UpsertStyleMerge:
+			b.writeUpsertMerge(c)
+		default:
+			c.unsupported(FeatureUpsert)
+			return
+		}
+		if c.err != nil {
+			return
+		}
+		writeReturning(c, b.returning)
+		return
+	}
+
+	if len(b.rows) > 1 {
+		switch c.d.Support(FeatureMultiRowInsert) {
+		case SupportNone:
+			c.unsupported(FeatureMultiRowInsert)
+			return
+		case SupportEmulated:
+			b.writeInsertAll(c)
+			if c.err != nil {
+				return
+			}
+			writeReturning(c, b.returning)
+			return
+		}
+	}
+
 	writeWith(c, b.with)
+	b.writeInsertHead(c)
+	if c.err != nil {
+		return
+	}
+	writeReturning(c, b.returning)
+}
+
+// writeInsertHead renders INSERT INTO table [(cols)] VALUES (...), (...).
+func (b *InsertBuilder) writeInsertHead(c *ctx) {
 	c.write("INSERT INTO ")
 	b.into.writeSQL(c)
 	if len(b.cols) > 0 {
 		c.write(" (")
-		for i, col := range b.cols {
-			if i > 0 {
-				c.write(", ")
-			}
-			c.ident(col)
-		}
+		writeIdentList(c, b.cols)
 		c.writeByte(')')
-	}
-	if len(b.rows) == 0 {
-		c.fail(errors.New("squill: INSERT requires at least one Values row"))
-		return
 	}
 	c.write(" VALUES ")
 	for i, row := range b.rows {
@@ -102,7 +176,6 @@ func (b *InsertBuilder) writeSQL(c *ctx) {
 		}
 		c.writeByte(')')
 	}
-	writeReturning(c, b.returning)
 }
 
 // ---------- UPDATE ----------

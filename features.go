@@ -23,6 +23,10 @@ const (
 	FeatureIdentity          Feature = "IDENTITY / AUTO_INCREMENT columns"
 	FeatureCreateIfNotExists Feature = "CREATE TABLE IF NOT EXISTS"
 	FeatureBoolLiteral       Feature = "boolean literals"
+
+	FeatureUpsert          Feature = "upsert (ON CONFLICT / ON DUPLICATE KEY / MERGE)"
+	FeatureUpsertDoNothing Feature = "upsert DO NOTHING"
+	FeatureMultiRowInsert  Feature = "multi-row INSERT VALUES (...), (...)"
 )
 
 // AllFeatures lists every Feature in stable order for docs and matrices.
@@ -42,6 +46,9 @@ var AllFeatures = []Feature{
 	FeatureIdentity,
 	FeatureCreateIfNotExists,
 	FeatureBoolLiteral,
+	FeatureUpsert,
+	FeatureUpsertDoNothing,
+	FeatureMultiRowInsert,
 }
 
 // SupportLevel says how a dialect handles a Feature.
@@ -101,6 +108,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:          SupportNative,
 		FeatureCreateIfNotExists: SupportNative,
 		FeatureBoolLiteral:       SupportNative,
+		FeatureUpsert:            SupportNative,
+		FeatureUpsertDoNothing:   SupportNative,
+		FeatureMultiRowInsert:    SupportNative,
 	},
 	idMySQL: {
 		FeatureILike:             SupportEmulated,
@@ -118,6 +128,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:          SupportNative,
 		FeatureCreateIfNotExists: SupportNative,
 		FeatureBoolLiteral:       SupportNative,
+		FeatureUpsert:            SupportNative,
+		FeatureUpsertDoNothing:   SupportNone,
+		FeatureMultiRowInsert:    SupportNative,
 	},
 	idSQLite: {
 		FeatureILike:             SupportEmulated,
@@ -135,6 +148,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:          SupportEmulated,
 		FeatureCreateIfNotExists: SupportNative,
 		FeatureBoolLiteral:       SupportNative,
+		FeatureUpsert:            SupportNative,
+		FeatureUpsertDoNothing:   SupportNative,
+		FeatureMultiRowInsert:    SupportNative,
 	},
 	idOracle12: {
 		FeatureILike:             SupportEmulated,
@@ -152,6 +168,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:          SupportNative,
 		FeatureCreateIfNotExists: SupportNone,
 		FeatureBoolLiteral:       SupportEmulated,
+		FeatureUpsert:            SupportEmulated,
+		FeatureUpsertDoNothing:   SupportNone,
+		FeatureMultiRowInsert:    SupportEmulated,
 	},
 	idOracle11: {
 		FeatureILike:             SupportEmulated,
@@ -169,6 +188,9 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureIdentity:          SupportNone,
 		FeatureCreateIfNotExists: SupportNone,
 		FeatureBoolLiteral:       SupportEmulated,
+		FeatureUpsert:            SupportEmulated,
+		FeatureUpsertDoNothing:   SupportNone,
+		FeatureMultiRowInsert:    SupportEmulated,
 	},
 }
 

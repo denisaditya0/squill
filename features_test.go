@@ -196,6 +196,34 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native:   contains("DEFAULT TRUE"),
 			emulated: contains("DEFAULT 1"),
 		},
+		{
+			feature: squill.FeatureUpsert,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("email", "name").Values("a@x", "A").
+					OnConflict("email").DoUpdate("name")
+			},
+			native: func(sql string) bool {
+				return strings.Contains(sql, "ON CONFLICT") || strings.Contains(sql, "ON DUPLICATE KEY UPDATE")
+			},
+			emulated: contains("MERGE INTO"),
+		},
+		{
+			feature: squill.FeatureUpsertDoNothing,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("email").Values("a@x").
+					OnConflict("email").DoNothing()
+			},
+			native:   contains("DO NOTHING"),
+			emulated: func(string) bool { return true },
+		},
+		{
+			feature: squill.FeatureMultiRowInsert,
+			build: func(f *squill.DB) query {
+				return f.InsertInto(users).Columns("name").Values("a").Values("b")
+			},
+			native:   contains("), ("),
+			emulated: contains("INSERT ALL"),
+		},
 	}
 
 	for _, tc := range cases {

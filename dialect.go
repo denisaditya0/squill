@@ -45,6 +45,8 @@ type Dialect interface {
 	RenderType(t Type) (string, error)
 	// IdentityStyle reports how this dialect renders Identity columns.
 	IdentityStyle() IdentityStyle
+	// UpsertStyle reports which upsert syntax the dialect uses.
+	UpsertStyle() UpsertStyle
 }
 
 type paginateFunc func(stmt string, limit, offset *uint64) (string, error)
@@ -56,9 +58,11 @@ type dialect struct {
 	placeholder func(int) string
 	paginate    paginateFunc
 	identity    IdentityStyle
+	upsertStyle UpsertStyle
 }
 
 func (d *dialect) IdentityStyle() IdentityStyle { return d.identity }
+func (d *dialect) UpsertStyle() UpsertStyle     { return d.upsertStyle }
 
 func (d *dialect) Name() string              { return d.name }
 func (d *dialect) Quote(ident string) string { return d.quote(ident) }
@@ -153,6 +157,7 @@ var (
 		placeholder: dollarPlaceholder,
 		paginate:    pagPostgres,
 		identity:    IdentityGenerated,
+		upsertStyle: UpsertStyleOnConflict,
 	}
 
 	MySQL Dialect = &dialect{
@@ -162,6 +167,7 @@ var (
 		placeholder: questionPlaceholder,
 		paginate:    pagMySQL,
 		identity:    IdentityAutoIncrement,
+		upsertStyle: UpsertStyleOnDuplicateKey,
 	}
 
 	SQLite Dialect = &dialect{
@@ -171,6 +177,7 @@ var (
 		placeholder: questionPlaceholder,
 		paginate:    pagSQLite,
 		identity:    IdentitySQLite,
+		upsertStyle: UpsertStyleOnConflict,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -181,6 +188,7 @@ var (
 		placeholder: colonPlaceholder,
 		paginate:    pagOracle12,
 		identity:    IdentityGenerated,
+		upsertStyle: UpsertStyleMerge,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -191,6 +199,7 @@ var (
 		placeholder: colonPlaceholder,
 		paginate:    pagOracle11,
 		identity:    IdentityNone,
+		upsertStyle: UpsertStyleMerge,
 	}
 
 	// Oracle is an alias for Oracle12.

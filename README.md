@@ -92,6 +92,9 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | IDENTITY / AUTO_INCREMENT columns | native | native | emulated | native | unsupported |
 | CREATE TABLE IF NOT EXISTS | native | native | native | unsupported | unsupported |
 | boolean literals | native | native | native | emulated | emulated |
+| upsert (ON CONFLICT / ON DUPLICATE KEY / MERGE) | native | native | native | emulated | emulated |
+| upsert DO NOTHING | native | unsupported | native | unsupported | unsupported |
+| multi-row INSERT VALUES (...), (...) | native | native | native | emulated | emulated |
 <!-- support-matrix:end -->
 
 Notes:
@@ -155,10 +158,15 @@ tiny in-test fake `database/sql/driver`, so there are no external dependencies.
 
 - `cmd/squill-gen`: jOOQ-style schema codegen from a DSN
   (`-dialect postgres -dsn ... -pkg dbschema -out schema_gen.go`), plus offline
-  DDL mode later.
-- Generated row structs and scan plans.
+  DDL mode later; generated row structs and scan plans.
 - `Fetch[T]` / struct scanning helpers and batch execution in `squill/exec`.
-- More nodes: window functions, upsert (`ON CONFLICT` / `ON DUPLICATE KEY` /
-  `MERGE`), `LATERAL`, set-operation branches with parentheses, `CREATE TABLE`.
+- Remaining SQL nodes: conditional upsert (`DO UPDATE ... WHERE`), `ON CONSTRAINT`
+  targets, `LATERAL`, `DISTINCT ON`, grouping sets/rollup/cube, `INSERT ... SELECT`,
+  `DEFAULT VALUES`, `UPDATE ... FROM` / MySQL update join, `DELETE ... USING`,
+  `INTERSECT`/`EXCEPT`, parenthesized set-op branches, `VALUES` statement,
+  locking (`FOR UPDATE`/`SKIP LOCKED`), `StringAgg`.
+- Remaining predicates/expressions: `IS DISTINCT FROM`, `IS TRUE/FALSE`,
+  `ANY/ALL`, row values.
+- DDL extras: `CREATE INDEX`, `ALTER TABLE`, `DROP`, `TRUNCATE`.
 
 Run `go test ./...` from this directory.
