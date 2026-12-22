@@ -214,6 +214,26 @@ func (v Value[T]) In(vals ...T) Expr {
 	return inExpr{lhs: v, vals: vs}
 }
 
+// InChunked renders value IN (v1, v2, ...) split to the dialect's IN-list
+// budget: on Oracle (1,000 expressions per list) 2,500 values render as
+// `("id" IN (:1, ...) OR "id" IN (...) OR "id" IN (...))`, on a dialect with no
+// list budget it renders exactly like In. Every value is still bound and
+// counted once, so the statement's bind budget applies as usual.
+//
+// Use it for a request-sized set; for a table-sized set, iterate in the caller
+// instead. InChunked refuses to emit more than eight lists (a single Oracle
+// statement is capped at 64 KB of SQL text) and fails closed instead.
+func (v Value[T]) InChunked(vals ...T) Expr {
+	if len(vals) == 0 {
+		return rawExpr{s: "1 = 0"}
+	}
+	vs := make([]any, len(vals))
+	for i, x := range vals {
+		vs[i] = x
+	}
+	return inChunkedExpr{lhs: v, vals: vs}
+}
+
 // NotIn renders value NOT IN (v1, v2, ...). With no values it renders 1 = 1
 // (always true, the logical complement of an empty IN).
 func (v Value[T]) NotIn(vals ...T) Expr {

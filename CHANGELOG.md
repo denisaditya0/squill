@@ -9,80 +9,39 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.4.0` (parameter budgets, chunking and real-engine conformance) is next and is
-**additive** - no signature changes. See
+`0.4.0` (parameter budgets, chunking and real-engine conformance) is in progress
+and **additive** - no signature changes. See
 [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
 
 ### Added
 
-- `.NeExpr`, `.GtExpr`, `.GteExpr`, `.LtExpr`, `.LteExpr` - the comparison methods had value/column forms (`EqField`, `EqExpr`) but an expression on the right needed `squill.Op(col, "<=", expr)`. `updatedAt.LtExpr(pg.Now())` now reads like the intent.
-- `squill.C(name)` — an unqualified, dialect-quoted column. It is the missing
-  half of the set-returning-function shape: `As(Func(...), "scenario_name")` is
-  a valid `From` operand, but the output column belongs to no table, and
-  `Table.Col` qualified it as `"scenario_name"."scenario_name"`.
-- `squill.NewUnqualifiedField[T](name)` - a typed column that renders without a table qualifier (`"updated_at"`, not `"t"."updated_at"`), keeping typed comparisons (`Eq`/`Lt`/`In`/`IsNull`). For single-table UPDATE/DELETE and upsert tails; a multi-table statement makes it ambiguous and the server rejects it. `C(name)` remains the untyped form.
-- `docs/sql-corpus.md` + `testdata/sql/corpus/*.sql` - the raw statements from
-  the two evaluating services, one line per construct with a status
-  (`typed`, `fragment`, `raw`). Doubles as parser input for `0.6.0`.
-- `pg.AnyOf(col, vals)` - `("col" = ANY($1))` with **one** array bind, the shape
-  a "changed only" probe wants. PostgreSQL only, and the driver must encode the
-  slice (pgx does; `lib/pq` needs `pq.Array`; a JSON transport that flattens
-  params cannot, so use `Field.In(...)` there). This closes the last planned
-  catalog row: 230/230 implemented.
-- `oracle.ToDate(v, "YYYY-MM-DD")` - `TO_DATE(:1, 'YYYY-MM-DD')`, value bound and
-  format inlined through an allowlist (`ValidDateFormat`); an unsafe model fails
-  closed at render.
-- `sqlite.Ago(n, unit)` - `datetime('now', '-35 minutes')`; SQLite ignores an
-  unknown modifier silently, so an unknown unit fails closed instead of turning
-  a window into "never".
-- `pg.WasInserted()` - `(xmax = 0)` for `RETURNING`, so one upsert reports
-  insert-vs-update.
-- `squill.Err(err)` - an expression whose render fails with a fixed error, so a
-  dialect helper can validate arguments when it builds a node and still surface
-  the problem from `ToSQL`.
-- `pg.Ago` / `oracle.Ago` / `mysql.Ago` - "n <unit> in the past" as an
-  expression: `updatedAt.LtExpr(pg.Ago(35, squill.IntervalMinute))` renders
-  `"updated_at" < (now() - INTERVAL '35' MINUTE)`. MySQL uses its own unquoted
-  form (`INTERVAL 35 MINUTE`, inlined, as jOOQ does); an unknown unit fails
-  closed. Replaces the `Sprintf` + `Raw` reclaim windows in a real port.
-- `squill.SubInterval(anchor, n, unit)` - the same arithmetic with an explicit
-  anchor, because `now()` is only one clock: PostgreSQL's `now()` is the
-  **transaction** start, so a reclaim loop that must see time move uses
-  `SubInterval(pg.ClockTimestamp(), ...)`. `pg.ClockTimestamp`,
-  `pg.StatementTimestamp` and `pg.LocalTimestamp` are new anchors; on MySQL the
-  infix `INTERVAL 35 MINUTE` form is why an arithmetic node (not an interval
-  value) is the portable shape, and SQLite fails closed.
+- **Parameter budgets** - every built-in dialect now declares the server's hard
+  limits through an optional `paramBudget` interface (external `Dialect`
+  implementations keep compiling and are treated as uncapped): PostgreSQL and
+  MySQL 65,535 bound parameters, SQLite 32,766, Oracle 65,535 plus 1,000
+  expressions per `IN` list. `ToSQL` rejects an over-budget statement with the
+  limit, the count and the remedy, instead of letting the server fail after a
+  successful build. It fails closed - no statement is split or rewritten
+  silently.
+- `Value.InChunked(vals...)` - `IN` split at the dialect's list budget and ORed:
+  2,500 values render as three lists on Oracle and one everywhere else. It
+  refuses more than eight lists, because a single Oracle statement is capped at
+  64 KB of SQL text.
+- `InsertBuilder.Chunked(rowsPerChunk)` - a multi-row INSERT split into
+  `[]Statement` that fit the bind budget and share the column list;
+  `rowsPerChunk <= 0` derives the size from the budget and fails closed on a
+  dialect that declares none. `RETURNING`, `WITH`, `FromSelect` and
+  `DefaultValues` are refused: their meaning does not survive the split.
+- `exec.ExecBatch` documents that it executes rendered statements and never
+  splits one to fit a budget.
 
 ### Internal
 
-- Catalog is back to 230/230 implemented (100%), 0 planned: it gained
-  `expr.col_unqualified`, `expr.interval_arithmetic`, `expr.current_timestamp`,
-  `expr.array_subscript`, `expr.any_array_value`, `expr.upsert_inserted_probe`,
-  `fn.to_date` and `fn.sqlite_datetime`, and the one tracked gap
-  (`expr.any_array_param`) is closed by `pg.AnyOf`.
-- `docs/sql-corpus.md` separates the two axes a verdict can be misread on:
-  `typed` answers "did I write SQL text", while "bound" is a different question.
-  A new *Binding: literal vs bound* section lists every position squill inlines
-  by design (`LIMIT`/`OFFSET`/`FETCH`, interval counts, SQLite date modifiers,
-  `TO_DATE` models, window frame bounds, sequence DDL) and says why, so a
-  "bind everything" audit and a `typed` row no longer look like a contradiction.
-- `corpus_test.go`: the statement corpus is local-only now (`testdata/sql/corpus/`
-  is ignored - it held application SQL), so the tag tests skip when it is
-  absent; a new check pins the verdict vocabulary (`typed`/`weird`/`fragment`/
-  `raw`) so a `typed` row cannot quietly become a guess.
-- `cmd/sqlcorpus` + `internal/sqlcorpus` (internal, never shipped): harvests the
-  PostgreSQL, SQLite and MySQL regression suites into a gitignored local corpus
-  and writes two reports - `gap-report.md` (catalog constructs the engines
-  actually exercise, `planned` ones ranked by frequency) and `reference.md` (one
-  engine-tested statement per construct and dialect). Each suite gets its own
-  pre-pass (psql meta-commands and `COPY ... stdin` payloads, TCL brace blocks,
-  mysqltest directives with a changing `delimiter`), then statements are split
-  with the engine's quoting rules, whitespace-normalized and deduped by shape.
-  The curated 117-file set yields 24,546 unique statements. Nothing it produces
-  is committed: MySQL's suite is GPL-2.0 and the rest is regenerable.
-
+- `budget_test.go` pins the limits per dialect, `InChunked` ordering and the
+  eight-list ceiling, and `Chunked` split/refusal semantics; `docs/security.md`
+  §9 records the fail-closed rule.
 ## [0.3.11] - 2026-12-22
 
 Follow-through from two real ports: every statement those services hand-wrote
@@ -117,6 +76,14 @@ are closed. No breaking change; `0.4.0` stays additive.
   *Binding: literal vs bound* section, and the verdict vocabulary
   (`typed`/`weird`/`fragment`/`raw`) is enforced by a test.
 - Catalog: 230/230 implemented, 0 planned.
+
+### Internal
+
+- `cmd/sqlcorpus` + `internal/sqlcorpus` (internal, never shipped): harvests the
+  PostgreSQL, SQLite and MySQL regression suites into a gitignored local corpus
+  plus `gap-report.md` (constructs the engines exercise, ranked) and
+  `reference.md` (one engine-tested statement per construct). Nothing it
+  produces is committed: MySQL's suite is GPL-2.0, the rest is regenerable.
 
 ## [0.3.10] - 2026-12-22
 

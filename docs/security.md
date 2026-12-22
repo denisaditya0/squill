@@ -194,6 +194,9 @@ explicit design decision.
 
 - `WithTx` / `WithTxOptions` roll back on returned errors and panics (panic is
   re-raised after rollback). Commit is explicit.
+- `ExecBatch` executes rendered statements only: it never splits one to fit a
+  bind budget. Produce statements that already fit with `InsertBuilder.Chunked`
+  / `Value.InChunked`, then pass them.
 - Use context timeouts and least-privilege database roles at call sites.
 - Driver-level `Tx.ExecContext` etc. are exposed for raw commands: same
   constants-only rule applies to their query strings.
@@ -240,6 +243,28 @@ explicit design decision.
     cannot corrupt the tag.
   - Introspection queries must stay read-only and schema-scoped (`-schema`).
 
+### 9. Parameter budgets fail closed
+
+- Server bind limits are enforced by `ToSQL`, not discovered after a successful
+  build: PostgreSQL/MySQL 65,535 parameters, SQLite 32,766, Oracle 65,535 plus
+  1,000 expressions per `IN` list. The check runs once on the finished
+  statement, so every bind counts (nested subqueries, emulated NULL-safe
+  comparisons, upsert tails, `Raw` arguments).
+- Over budget is an error naming the limit and the remedy (`InChunked`,
+  `InsertBuilder.Chunked`). The builders never split, clamp or rewrite a
+  statement on their own: a silent `IN` → `OR` rewrite would change the plan,
+  and splitting rows would silently make a partial batch look complete.
+- `InChunked` refuses more than eight lists (Oracle caps SQL text at 64 KB) and
+  `Insert.Chunked` refuses shapes whose meaning does not survive the split
+  (`RETURNING`, `WITH`, `FromSelect`, `DefaultValues`).
+- Budgets describe server behaviour, not query syntax, so they are not
+  `features.go` cells; an external `Dialect` without the optional
+  `paramBudget` interface is treated as uncapped. Do not emulate a cap in a
+  node.
+- Tuple lists (`Row(...).In(tuples...)`) get no separate check: Oracle is the
+  only capped dialect and rejects row values outright (`FeatureRowValues`),
+  while PostgreSQL/MySQL/SQLite have no list cap.
+
 ## Test expectations for security-relevant changes
 
 - `security_test.go` covers: dialect-safe string literal escaping (MySQL
@@ -247,6 +272,10 @@ explicit design decision.
   `StringAgg` separator escaping, identifiers/aliases with embedded quote
   characters, the custom-`Dialect` fallback path, and `Raw` placeholder/arg
   mismatch errors.
+- `budget_test.go` covers the fail-closed parameter budgets: the per-list limit
+  (Oracle 1,000), statement-wide counts, `InChunked` chunk ordering and
+  numbering, the eight-list ceiling, `Insert.Chunked` derived/explicit splits,
+  and the shapes it refuses.
 - New literal/identifier sinks have positive escaping tests:
   `operators_test.go` (`COLLATE` quote doubling, `AT TIME ZONE` literal
   escaping, `INTERVAL` unit rejection, `Using` method validation),

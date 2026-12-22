@@ -11,7 +11,7 @@ does not relax any rule there.
 | Item | State |
 |---|---|
 | Latest release | `v0.3.11` (tag + GitHub Release), all `v0.3.0`–`v0.3.11` published |
-| In progress | `0.4.0` — W1 parameter budget/chunking (additive) |
+| In progress | `0.4.0` — W1 landed (parameter budgets + chunking, additive); W3 conformance waits on the driver/nested-module approval gate |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
@@ -72,8 +72,9 @@ Non-goals (do not absorb):
 
 ### W1 — Parameter budget and chunking (additive API, one behaviour change)
 
-Design is fixed in [`roadmap.md`](roadmap.md): an **optional** dialect interface
-so external `NewDialect` implementations keep compiling.
+**Landed on `main`.** Design is fixed in [`roadmap.md`](roadmap.md): an
+**optional** dialect interface so external `NewDialect` implementations keep
+compiling.
 
 ```go
 // dialect.go (new optional interface; same pattern as tiesPaginator)
@@ -86,24 +87,29 @@ type paramBudget interface {
 Reference values: PostgreSQL 65,535 binds; MySQL 65,535; SQLite 32,766
 (999 before 3.32); Oracle 65,535 binds but **1,000 expressions per `IN` list**.
 
-Tasks:
+Decision actually shipped: the budget is **not** a `features.go` cell — it is
+server behaviour, not query syntax, so no rendering path branches on it. The
+enforcement points are `render()` (statement-wide count, checked after rendering
+because only then is the argument count final) and `inExpr.writeSQL` (per-list
+count). Both fail closed with the limit, the actual count and the remedy; a
+custom dialect without `paramBudget` is uncapped.
 
-- `features.go`: no new cells needed unless a cap becomes dialect-specific data;
-  if it does, add cells for all five dialects.
-- `select.go` / `predicates_extra.go`: `In(...)`/`InQuery` preflight against
-  `maxInList`; `InChunked` helper that splits into `OR`ed lists with a documented
-  upper bound. Over-budget fails closed with an error naming the limit and
-  `InChunked` — **never** silently rewrite to `OR`.
-- `dml.go`: `InsertBuilder.Chunked(rowsPerChunk int)` (or equivalent) that renders
-  N statements sharing the same column list; `exec.ExecBatch` stays sequential
-  and must document that it does not split.
-- Count placeholders **after** rendering (the ctx knows the arg count); the check
-  must not tie to a specific dialect name.
-- Tests: caps hit/exceeded per dialect, `InChunked` equivalence, `OR` ordering,
-  `RETURNING` interaction (chunked INSERT with `RETURNING` is a design decision —
-  document it, likely unsupported or requires `ExecBatch` semantics).
-- Docs: `reference.md` entries + a section in `security.md`/`README` about
-  fail-closed budgets.
+| Piece | Where | Behaviour |
+|---|---|---|
+| `paramBudget` + caps | `dialect.go` | PG/MySQL 65535, SQLite 32766, Oracle 65535 + 1000 |
+| Statement budget | `context.go` `render` | over budget -> error naming limit, count, `Chunked`/`InChunked` |
+| `In`/`NotIn` list budget | `expr.go` `inExpr` | over the list cap -> error naming the cap and `InChunked` |
+| `Value.InChunked` | `value.go` + `inChunkedExpr` | splits at the list cap, `OR`ed and parenthesised; refuses > 8 lists (Oracle SQL text is 64 KB) |
+| `InsertBuilder.Chunked` | `dml.go` | `[]Statement` sharing the column list; derives the size from the budget when `<= 0`; refuses `RETURNING`/`WITH`/`FromSelect`/`DefaultValues` and over-budget explicit chunks |
+| `exec.ExecBatch` | `exec/batch.go` | documented as "does not split" |
+
+Decided: a chunked `INSERT ... RETURNING` is **unsupported** — each chunk would
+report only its own rows, which reads like a complete result but is not; the
+error says to render and execute each chunk. Upsert/Ignore/Replace remain
+allowed per chunk, with the documentation stating that a conflict spanning
+chunks is no longer a single-statement error and that atomicity needs a
+transaction. Tests live in `budget_test.go`; the fail-closed rule is recorded in
+[`security.md`](security.md) §9 and the API in [`reference.md`](reference.md).
 
 ### W2 — Typed conditions (`...Expr`) — **not scheduled**
 
@@ -196,8 +202,8 @@ contains a breaking change.
 2. **CI batch**: dedupe workflows, Pages token scoping, `-race` in unit CI,
    nightly fuzz. (No API change.)
 3. ~~`cmd/catalog` tests + coverage floors~~ — landed in `0.3.10` (97.6%, floors in CI).
-4. **W1 parameter budget** (feature/no breaking semantics; chunking API is
-   additive).
+4. ~~**W1 parameter budget**~~ — landed on `main` (feature/no breaking
+   semantics; chunking API is additive). See §4 W1 for the shipped decisions.
 5. **W3 conformance module + workflow** (drivers isolate; approval gate).
 6. **Docs/release prep**, then tag `v0.4.0` only with approval.
 
@@ -266,8 +272,10 @@ on alternate ports:
 
 ## 8. Definition of done for `0.4.0`
 
-- [ ] W1: `MaxParams`/`MaxInList` optional interface, `InChunked`,
-      `InsertBuilder.Chunked`, fail-closed errors, per-dialect tests + docs.
+- [x] W1: `paramBudget` (PG/MySQL 65,535, SQLite 32,766, Oracle 65,535 + 1,000
+      per `IN` list), `InChunked`, `InsertBuilder.Chunked`, fail-closed errors,
+      per-dialect tests (`budget_test.go`) + docs. Chunked `RETURNING` is
+      unsupported by decision (see §4 W1).
 - [ ] **No signature changes**: `git diff` of exported functions contains
       additions only; the migration guide holds with `0.3.x` code unchanged.
 - [ ] W3: nested conformance module, PR/nightly tiers, approval recorded.

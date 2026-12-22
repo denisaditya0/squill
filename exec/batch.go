@@ -13,6 +13,11 @@ import (
 // statement runs individually. Wrap it in WithTx (or use Tx.ExecBatch) when
 // the batch must be atomic. Execution stops at the first render or execution
 // error; the returned error names the failing statement index.
+//
+// ExecBatch never splits a statement to fit a dialect's bind budget - it only
+// sees rendered statements, and silently rewriting one would change its meaning.
+// Use squill's InsertBuilder.Chunked / Value.InChunked to produce statements
+// that already fit, then pass them here.
 func ExecBatch(ctx context.Context, r Runner, stmts ...squill.Statement) ([]sql.Result, error) {
 	results := make([]sql.Result, 0, len(stmts))
 	for i, stmt := range stmts {

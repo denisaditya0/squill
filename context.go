@@ -2,6 +2,7 @@ package squill
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -63,6 +64,24 @@ func (c *ctx) unsupported(f Feature) {
 	c.fail(&UnsupportedError{Dialect: c.d.Name(), Feature: f})
 }
 
+// maxParams is the dialect's statement-wide bind budget, or 0 when the dialect
+// declares none (an external Dialect implementation, or a server with no limit).
+func (c *ctx) maxParams() int {
+	if b, ok := c.d.(paramBudget); ok {
+		return b.maxParams()
+	}
+	return 0
+}
+
+// maxInList is the dialect's limit on expressions in one IN (...) list, or 0.
+// A subquery in IN is not an expression list and is never limited by this.
+func (c *ctx) maxInList() int {
+	if b, ok := c.d.(paramBudget); ok {
+		return b.maxInList()
+	}
+	return 0
+}
+
 // writeDDLExpr renders an expression inside DDL (CHECK constraint, partial
 // index predicate, DEFAULT expression). DDL statements cannot bind parameters,
 // so an expression that adds bound arguments is rejected with a clear error
@@ -118,6 +137,15 @@ func render(d Dialect, n Expr) (string, []any, error) {
 	n.writeSQL(c)
 	if c.err != nil {
 		return "", nil, c.err
+	}
+	// The bind budget is checked after rendering because only then is the
+	// statement's argument count known: a nested subquery, an emulated
+	// predicate and an upsert tail all contribute binds. It fails closed rather
+	// than splitting, because a partial rewrite would change the statement's
+	// meaning (an INSERT would become several).
+	if max := c.maxParams(); max > 0 && len(c.args) > max {
+		return "", nil, fmt.Errorf("squill: %s rejects a statement with more than %d bound parameters (this statement has %d); split it with InsertBuilder.Chunked or InChunked",
+			d.Name(), max, len(c.args))
 	}
 	return string(c.buf), c.args, nil
 }

@@ -446,6 +446,14 @@ type inExpr struct {
 }
 
 func (in inExpr) writeSQL(c *ctx) {
+	// An IN list is an expression list, so the per-list budget applies (Oracle:
+	// 1,000). It fails closed with a pointer to the chunked form; rewriting to
+	// OR here would change the statement without the caller asking.
+	if max := c.maxInList(); max > 0 && len(in.vals) > max {
+		c.fail(fmt.Errorf("squill: %s allows at most %d expressions in one IN list (this one has %d); use InChunked",
+			c.d.Name(), max, len(in.vals)))
+		return
+	}
 	in.lhs.writeSQL(c)
 	if in.not {
 		c.write(" NOT IN (")
@@ -458,6 +466,56 @@ func (in inExpr) writeSQL(c *ctx) {
 			c.write(", ")
 		}
 		c.bind(v)
+	}
+	c.writeByte(')')
+}
+
+// chunkedInMaxChunks bounds how many ORed lists InChunked may emit. Oracle caps
+// SQL text at 64 KB and a 1,000-expression list costs roughly 7 KB with colon
+// placeholders, so a larger split belongs in the caller's batch loop rather than
+// in one statement.
+const chunkedInMaxChunks = 8
+
+// inChunkedExpr renders the IN-list budget as ORed lists of at most maxInList
+// values. The chunk size comes from the dialect at render time, so the same
+// expression is one list on PostgreSQL and three on Oracle.
+type inChunkedExpr struct {
+	lhs  Expr
+	vals []any
+}
+
+func (e inChunkedExpr) writeSQL(c *ctx) {
+	max := c.maxInList()
+	if len(e.vals) == 0 {
+		inExpr{lhs: e.lhs}.writeSQL(c)
+		return
+	}
+	chunks := 1
+	if max > 0 {
+		// Written as (n-1)/max+1, not (n+max-1)/max, so a huge list cannot
+		// overflow int before the ceiling check below.
+		chunks = (len(e.vals)-1)/max + 1
+	}
+	if chunks > chunkedInMaxChunks {
+		c.fail(fmt.Errorf("squill: InChunked would split %d values into %d lists, over the %d-list ceiling; split the work into several statements instead",
+			len(e.vals), chunks, chunkedInMaxChunks))
+		return
+	}
+	if chunks <= 1 {
+		inExpr{lhs: e.lhs, vals: e.vals}.writeSQL(c)
+		return
+	}
+	c.writeByte('(')
+	for i := 0; i < chunks; i++ {
+		if i > 0 {
+			c.write(" OR ")
+		}
+		lo := i * max
+		hi := min(lo+max, len(e.vals))
+		inExpr{lhs: e.lhs, vals: e.vals[lo:hi]}.writeSQL(c)
+		if c.err != nil {
+			return
+		}
 	}
 	c.writeByte(')')
 }

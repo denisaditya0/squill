@@ -55,6 +55,20 @@ type tiesPaginator interface {
 	CompilePaginationTies(stmt string, limit, offset *uint64) (string, error)
 }
 
+// paramBudget is implemented by dialects whose server rejects a statement over
+// a bind or IN-list count. 0 means no cap. It is optional so external Dialect
+// implementations keep compiling; without it a dialect is treated as uncapped
+// and the builders leave the statement as written.
+//
+// The limits are server behaviour, not query syntax, so they are not
+// featureSupport cells: no rendering path branches on them. They are enforced
+// fail-closed (an over-budget statement returns an error instead of being split
+// or silently rewritten).
+type paramBudget interface {
+	maxParams() int // statement-wide binds, 0 = no cap
+	maxInList() int // expressions in one IN (...) list, 0 = no cap
+}
+
 // lockOfStyle describes what FOR UPDATE OF takes: table names/aliases
 // (PostgreSQL, MySQL) or columns (Oracle). It is dialect data, not a node
 // check, so nodes never branch on a dialect name.
@@ -262,7 +276,12 @@ type dialect struct {
 	row                    map[Feature]SupportLevel // built-in capability row, resolved once
 	typeMap                map[typeKind]string      // custom type names
 	useFuncPlaceholder     bool                     // append placeholders via placeholder func
+	maxParamsCap           int                      // bind budget, 0 = no cap
+	maxInListCap           int                      // IN-list budget, 0 = no cap
 }
+
+func (d *dialect) maxParams() int { return d.maxParamsCap }
+func (d *dialect) maxInList() int { return d.maxInListCap }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
 func (d *dialect) regexImplementation() regexStyle { return d.rxStyle }
@@ -557,6 +576,9 @@ var (
 		alter:                  alterStylePostgres,
 		tempKeyword:            "TEMPORARY",
 		generatedStored:        true,
+		// PostgreSQL rejects a statement with more than 65,535 bind
+		// parameters. There is no separate IN-list limit.
+		maxParamsCap: 65535,
 	}
 
 	MySQL Dialect = &dialect{
@@ -587,6 +609,9 @@ var (
 		indexExprParens:  true,
 		ignorePrefix:     "INSERT IGNORE INTO",
 		replacePrefix:    "REPLACE INTO",
+		// MySQL rejects a prepared statement over 65,535 placeholders; its
+		// packet limit is a separate, deployment-specific ceiling.
+		maxParamsCap: 65535,
 	}
 
 	SQLite Dialect = &dialect{
@@ -607,6 +632,9 @@ var (
 		generatedStored: true,
 		ignorePrefix:    "INSERT OR IGNORE INTO",
 		replacePrefix:   "INSERT OR REPLACE INTO",
+		// SQLite's SQLITE_MAX_VARIABLE_NUMBER is 32,766 since 3.32 (999
+		// before). There is no separate IN-list limit.
+		maxParamsCap: 32766,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -632,6 +660,10 @@ var (
 		lockOf:           lockOfColumns,
 		interval:         intervalStandard,
 		jsonAgg:          "JSON_ARRAYAGG",
+		// Oracle rejects a statement over 65,535 binds, and a single IN list
+		// over 1,000 expressions (a subquery in IN is not limited).
+		maxParamsCap: 65535,
+		maxInListCap: 1000,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -655,6 +687,9 @@ var (
 		rxStyle:          regexFunc,
 		lockOf:           lockOfColumns,
 		interval:         intervalStandard,
+		// Same server limits as 12c; pagination differs only.
+		maxParamsCap: 65535,
+		maxInListCap: 1000,
 	}
 
 	// Oracle is an alias for Oracle12.

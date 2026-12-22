@@ -123,6 +123,93 @@ func (b *InsertBuilder) With(ctes ...*CTE) *InsertBuilder {
 	return b
 }
 
+// Chunked splits a multi-row INSERT into independent statements of at most
+// rowsPerChunk rows, each repeating the same column list, so a server bind
+// budget can never turn a batch into a rejected statement:
+//
+//	stmts, err := pg.Default.InsertInto(users).Columns("id", "name").
+//		Values(row1, row2).Chunked(500)
+//	if err != nil { ... }
+//	_, err = exec.ExecBatch(ctx, db, stmts...) // wrap in a transaction to stay atomic
+//
+// rowsPerChunk <= 0 derives the chunk from the dialect's bind budget
+// (maxParams / values per row) and fails closed on a dialect that declares no
+// budget, rather than pretending the statement fits. An explicit chunk that
+// would exceed the budget is an error naming the maximum, never a silent clamp.
+// Derivation counts one bind per value, so an expression that binds more than
+// one parameter (`Raw` with args, an emulated NULL-safe comparison) can still
+// exceed the budget; that then fails closed at render.
+//
+// Every chunk is a complete statement, so Ignore/ReplaceInto/OnConflict apply
+// per chunk: a conflict spanning two chunks is no longer the server's "a row
+// cannot be affected twice by one statement" error, and all-or-nothing needs a
+// transaction around ExecBatch. Shapes whose meaning does not survive the split
+// fail closed: FromSelect and DefaultValues have no row list, a WITH clause
+// would run once per chunk (a data-modifying CTE would run N times), and
+// RETURNING would report only the rows of whichever chunk was executed.
+func (b *InsertBuilder) Chunked(rowsPerChunk int) ([]Statement, error) {
+	switch {
+	case b.defaultValues:
+		return nil, errors.New("squill: Chunked cannot split DefaultValues (there is no row list)")
+	case b.fromSelect != nil:
+		return nil, errors.New("squill: Chunked cannot split FromSelect (INSERT ... SELECT has no row list)")
+	case len(b.with) > 0:
+		return nil, errors.New("squill: Chunked cannot repeat a WITH clause per chunk; stage the CTE result yourself")
+	case len(b.returning) > 0:
+		return nil, errors.New("squill: Chunked cannot carry RETURNING across chunks; render and execute each chunk to collect the rows")
+	case len(b.rows) == 0:
+		return nil, errors.New("squill: Chunked requires at least one Values row")
+	}
+	width := len(b.rows[0])
+	if len(b.cols) > 0 && width != len(b.cols) {
+		return nil, fmt.Errorf("squill: INSERT row 1 has %d values but %d columns", width, len(b.cols))
+	}
+	for i, row := range b.rows {
+		if len(row) != width {
+			return nil, fmt.Errorf("squill: INSERT row %d has %d values but row 1 has %d", i+1, len(row), width)
+		}
+	}
+	if width == 0 {
+		return nil, errors.New("squill: Chunked requires at least one value per row")
+	}
+	maxParams := 0
+	if pb, ok := b.db.d.(paramBudget); ok {
+		maxParams = pb.maxParams()
+	}
+	// limit is the largest chunk the dialect accepts, 0 when it declares no
+	// budget at all.
+	limit := 0
+	if maxParams > 0 {
+		limit = maxParams / width
+		if limit < 1 {
+			return nil, fmt.Errorf("squill: one row binds %d parameters, over the %s limit of %d", width, b.db.d.Name(), maxParams)
+		}
+	}
+	switch {
+	case rowsPerChunk <= 0 && limit == 0:
+		return nil, fmt.Errorf("squill: %s declares no bind budget; pass an explicit rowsPerChunk", b.db.d.Name())
+	case rowsPerChunk <= 0:
+		rowsPerChunk = limit
+	case limit > 0 && rowsPerChunk > limit:
+		return nil, fmt.Errorf("squill: %d rows per statement would bind more than the %s limit of %d parameters; pass rowsPerChunk <= %d",
+			rowsPerChunk, b.db.d.Name(), maxParams, limit)
+	}
+	out := make([]Statement, 0, (len(b.rows)-1)/rowsPerChunk+1)
+	for lo := 0; lo < len(b.rows); {
+		hi := lo + rowsPerChunk
+		// A caller-supplied rowsPerChunk may exceed the int headroom; clamp
+		// instead of overflowing, and advance by hi so the loop cannot wrap.
+		if hi > len(b.rows) || hi < lo {
+			hi = len(b.rows)
+		}
+		chunk := *b
+		chunk.rows = b.rows[lo:hi]
+		out = append(out, &chunk)
+		lo = hi
+	}
+	return out, nil
+}
+
 // ToSQL renders the statement for the factory's dialect.
 func (b *InsertBuilder) ToSQL() (string, []any, error) {
 	return render(b.db.d, b)

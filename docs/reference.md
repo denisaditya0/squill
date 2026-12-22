@@ -93,6 +93,8 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 | Output | `.Returning(exprs...)` | ✅ / 🧭 | PG + SQLite native; MySQL/Oracle → `*UnsupportedError`; renders columns unqualified (`RETURNING "id"`) |
 | Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()` | ✅ | see upsert notes below |
 | Multi-row insert | repeat `.Values(...)` | ✅ | native on PG/MySQL/SQLite; Oracle emulated as `INSERT ALL ... SELECT 1 FROM DUAL` |
+| Batching | `Insert.Chunked(rowsPerChunk)` | ✅ | splits a multi-row INSERT into statements that fit the dialect bind budget, repeating the column list; `rowsPerChunk <= 0` derives it from the budget; refuses `RETURNING`, `WITH`, `FromSelect`, `DefaultValues` |
+| Bind budget | enforced at `ToSQL` | ✅ | over-budget statements fail closed with the limit and the remedy (`Chunked`, `InChunked`); see *Parameter budgets* below |
 
 Upsert notes (`upsert.go`):
 
@@ -106,6 +108,25 @@ Upsert notes (`upsert.go`):
 - `OnConflict("email").TargetWhere(pred)` adds the partial-index predicate: `ON CONFLICT ("email") WHERE pred DO ...` (PostgreSQL, SQLite; `FeatureUpsertTargetWhere`). Conditions are ANDed and bound; cannot be combined with `OnConstraint`; MySQL/Oracle return `*UnsupportedError`.
 - `FeatureUpsert`: native PG/MySQL/SQLite, emulated Oracle; `FeatureUpsertDoNothing`: PG/SQLite native only.
 - INSERT rows must match the `Columns` count (`row N has X values but Y columns` error).
+
+#### Parameter budgets and chunking
+
+A server rejects an over-budget statement *after* a successful build, which is
+the worst moment to find out. Every built-in dialect declares its limits through
+the optional `paramBudget` interface in `dialect.go`: PostgreSQL and MySQL
+65,535 bound parameters, SQLite 32,766, Oracle 65,535 plus **1,000 expressions
+per `IN` list**. A dialect built with `NewDialect` declares none, so nothing is
+blocked.
+
+- `ToSQL` checks the finished statement and fails closed with the limit, the
+  actual count and the remedy. It never splits or rewrites a statement: silent
+  `IN` → `OR` or row splitting would change the statement the caller asked for.
+- `Value.InChunked(vals...)` splits at the list budget: 2,500 values render as
+  three `OR`ed lists on Oracle and as one list on the other dialects. It refuses
+  more than eight lists, because a single Oracle statement is capped at 64 KB.
+- `Insert.Chunked(rowsPerChunk)` splits at the statement budget and returns
+  `[]Statement` for `exec.ExecBatch`; wrap it in a transaction for atomicity.
+- `exec.ExecBatch` executes rendered statements only and does not split them.
 
 ### UNION
 | Clause | Method | Status |
@@ -129,7 +150,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Range | `Between(lo, hi)`, `NotBetween(lo, hi)` | ✅ | both bounds bound |
 | Nullability | `IsNull`, `IsNotNull` | ✅ | |
 | Pattern | `Like`, `NotLike`, `ILike`, `NotILike`, `LikeEscape`, `NotLikeEscape`, `ILikeEscape`, `NotILikeEscape` | ✅ | `ILIKE` native on PG, `LOWER() ... LIKE LOWER()` elsewhere. `*Escape` appends `ESCAPE '\'` (dialect-safe literal: `'\\'` on MySQL); build patterns with `EscapeLike(input)` to escape `\`, `%`, `_` |
-| Sets | `In(vals...)`, `NotIn(vals...)`, `InQuery(q)`, `NotInQuery(q)` | ✅ | empty `In` → `1 = 0`; empty `NotIn` → `1 = 1` |
+| Sets | `In(vals...)`, `NotIn(vals...)`, `InChunked(vals...)`, `InQuery(q)`, `NotInQuery(q)` | ✅ | empty `In` → `1 = 0`; empty `NotIn` → `1 = 1`; over the dialect's `IN`-list budget `In` fails closed and `InChunked` splits into `OR`ed lists |
 | Subqueries | `Exists(q)`, `NotExists(q)`, `Subquery(q, alias)` | ✅ | `Subquery` for `FROM`/`JOIN` (alias optional); nil subqueries fail at ToSQL with clear errors |
 | Scalar subquery | `Scalar[T](q)` | ✅ | rendered `(SELECT ...)` as a typed `Value[T]`: usable in projections (`As(Scalar[int64](q), "n")`), predicates/arithmetic (`Scalar[int64](q).Gt(5)`, `EqExpr`), `Update.Set`, `Insert.Values`/`RowVals`, `RETURNING`. Correlated subqueries reference outer `Field`s normally |
 | Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; an `Or` group is parenthesised wherever it sits inside an `AND` chain (WHERE, HAVING, DML `Where`, upsert predicate, partial-index predicate); `Not` always parenthesises its operand |
