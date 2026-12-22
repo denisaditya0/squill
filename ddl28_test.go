@@ -127,6 +127,8 @@ func TestIndexUsingAndConcurrently(t *testing.T) {
 	}
 	expectErrContains(t, "index invalid method", pg.Default.CreateIndex("i").On("users").
 		Columns("id").Using("b tree"), "invalid index method")
+	expectErrContains(t, "index dotted method", pg.Default.CreateIndex("i").On("users").
+		Columns("id").Using("btree.extra"), "invalid index method")
 }
 
 func TestViewCheckOption(t *testing.T) {

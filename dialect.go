@@ -73,6 +73,10 @@ const (
 	lockOfColumns
 )
 
+type likeEscapeWriter interface {
+	likeEscapeLiteral() string
+}
+
 type lockOfStyler interface {
 	lockOfTargetStyle() lockOfStyle
 }
@@ -228,37 +232,42 @@ type regexImplementer interface {
 }
 
 type dialect struct {
-	id               dialectID
-	name             string
-	quote            func(string) string
-	placeholder      func(int) string
-	paginate         paginateFunc
-	paginateTies     paginateFunc // nil when FETCH ... WITH TIES is unavailable
-	identity         IdentityStyle
-	upsertStyle      UpsertStyle
-	stringAgg        StringAggStyle
-	quoteChar        byte
-	ph               placeholderStyle
-	backslashEscapes bool       // MySQL-style backslash escaping in string literals
-	nullSafeEq       bool       // MySQL <=> null-safe equality operator
-	dropIndexOn      bool       // DROP INDEX name ON table (MySQL)
-	rxStyle          regexStyle // regex match syntax when supported
-	lockOf           lockOfStyle
-	interval         intervalStyle
-	jsonAgg          string
-	bitXor           string
-	alter            alterStyle
-	tempKeyword      string
-	generatedStored  bool // STORED generated columns (false = VIRTUAL only)
-	indexExprParens  bool // expression indexes need extra parentheses (MySQL)
-	seqCycleNeedsMax bool // CYCLE requires an explicit MAXVALUE (Oracle)
-	ignorePrefix     string
-	replacePrefix    string
-	cascade          string
-	restrict         string
-	indexUsing       indexUsingPlace
-	seqValue         sequenceValueStyle
-	cycleUsing       bool
+	id                     dialectID
+	name                   string
+	quote                  func(string) string
+	placeholder            func(int) string
+	paginate               paginateFunc
+	paginateTies           paginateFunc // nil when FETCH ... WITH TIES is unavailable
+	identity               IdentityStyle
+	upsertStyle            UpsertStyle
+	stringAgg              StringAggStyle
+	quoteChar              byte
+	ph                     placeholderStyle
+	backslashEscapes       bool       // MySQL-style backslash escaping in string literals
+	literalBackslashUnsafe bool       // reject backslash in inline literals (PostgreSQL standard_conforming_strings)
+	nullSafeEq             bool       // MySQL <=> null-safe equality operator
+	dropIndexOn            bool       // DROP INDEX name ON table (MySQL)
+	rxStyle                regexStyle // regex match syntax when supported
+	lockOf                 lockOfStyle
+	interval               intervalStyle
+	jsonAgg                string
+	bitXor                 string
+	alter                  alterStyle
+	tempKeyword            string
+	generatedStored        bool // STORED generated columns (false = VIRTUAL only)
+	indexExprParens        bool // expression indexes need extra parentheses (MySQL)
+	seqCycleNeedsMax       bool // CYCLE requires an explicit MAXVALUE (Oracle)
+	ignorePrefix           string
+	replacePrefix          string
+	cascade                string
+	restrict               string
+	likeEscape             string // literal appended after ESCAPE (PostgreSQL E'\\')
+	indexUsing             indexUsingPlace
+	seqValue               sequenceValueStyle
+	cycleUsing             bool
+	features               map[Feature]SupportLevel // custom dialect cells
+	typeMap                map[typeKind]string      // custom type names
+	useFuncPlaceholder     bool                     // append placeholders via placeholder func
 }
 
 func (d *dialect) dropIndexNeedsTable() bool       { return d.dropIndexOn }
@@ -280,6 +289,9 @@ func (d *dialect) appendQuoted(dst []byte, s string) []byte {
 }
 
 func (d *dialect) appendPlaceholder(dst []byte, n int) []byte {
+	if d.useFuncPlaceholder {
+		return append(dst, d.placeholder(n)...)
+	}
 	switch d.ph {
 	case placeholderDollar:
 		dst = append(dst, '$')
@@ -304,6 +316,18 @@ func (d *dialect) writeStringLiteral(c *ctx, s string) {
 		if s[i] == 0 {
 			c.fail(errors.New("squill: string literal contains a NUL byte"))
 			return
+		}
+	}
+	if d.literalBackslashUnsafe {
+		// PostgreSQL only treats backslash literally when
+		// standard_conforming_strings is on (the default since 9.1, but the
+		// server setting is unknown to the builder). Reject instead of risking
+		// "\'" escaping the closing quote on legacy settings.
+		for i := 0; i < len(s); i++ {
+			if s[i] == '\\' {
+				c.fail(errors.New("squill: PostgreSQL string literals cannot contain a backslash (standard_conforming_strings may be off); use a bound value"))
+				return
+			}
 		}
 	}
 	if d.backslashEscapes {
@@ -352,6 +376,12 @@ func (d *dialect) Name() string              { return d.name }
 func (d *dialect) Quote(ident string) string { return d.quote(ident) }
 func (d *dialect) Placeholder(n int) string  { return d.placeholder(n) }
 func (d *dialect) Support(f Feature) SupportLevel {
+	if d.features != nil {
+		if lvl, ok := d.features[f]; ok {
+			return lvl
+		}
+		return SupportNone
+	}
 	return featureSupport[d.id][f]
 }
 func (d *dialect) Supports(f Feature) bool { return d.Support(f) == SupportNative }
@@ -389,6 +419,8 @@ func (d *dialect) sequenceCycleNeedsMax() bool { return d.seqCycleNeedsMax }
 func (d *dialect) cascadeKeyword() string { return d.cascade }
 
 func (d *dialect) restrictKeyword() string { return d.restrict }
+
+func (d *dialect) likeEscapeLiteral() string { return d.likeEscape }
 
 func (d *dialect) indexUsingPlacement() indexUsingPlace { return d.indexUsing }
 
@@ -493,30 +525,32 @@ func pagOracle11(stmt string, limit, offset *uint64) (string, error) {
 // Built-in dialects.
 var (
 	Postgres Dialect = &dialect{
-		id:              idPostgres,
-		name:            "postgresql",
-		quote:           quoteDouble,
-		placeholder:     dollarPlaceholder,
-		paginate:        pagPostgres,
-		paginateTies:    pagFetchWithTies,
-		identity:        IdentityGenerated,
-		upsertStyle:     UpsertStyleOnConflict,
-		stringAgg:       StringAggPostgres,
-		quoteChar:       '"',
-		ph:              placeholderDollar,
-		rxStyle:         regexTilde,
-		lockOf:          lockOfTables,
-		interval:        intervalStandard,
-		jsonAgg:         "JSON_AGG",
-		bitXor:          "#",
-		cascade:         "CASCADE",
-		indexUsing:      indexUsingAfterTable,
-		restrict:        "RESTRICT",
-		seqValue:        sequenceValueFunction,
-		cycleUsing:      true,
-		alter:           alterStylePostgres,
-		tempKeyword:     "TEMPORARY",
-		generatedStored: true,
+		id:                     idPostgres,
+		name:                   "postgresql",
+		quote:                  quoteDouble,
+		placeholder:            dollarPlaceholder,
+		paginate:               pagPostgres,
+		paginateTies:           pagFetchWithTies,
+		identity:               IdentityGenerated,
+		upsertStyle:            UpsertStyleOnConflict,
+		stringAgg:              StringAggPostgres,
+		quoteChar:              '"',
+		ph:                     placeholderDollar,
+		rxStyle:                regexTilde,
+		lockOf:                 lockOfTables,
+		interval:               intervalStandard,
+		jsonAgg:                "JSON_AGG",
+		bitXor:                 "#",
+		cascade:                "CASCADE",
+		indexUsing:             indexUsingAfterTable,
+		restrict:               "RESTRICT",
+		literalBackslashUnsafe: true,
+		likeEscape:             "E'\\\\'",
+		seqValue:               sequenceValueFunction,
+		cycleUsing:             true,
+		alter:                  alterStylePostgres,
+		tempKeyword:            "TEMPORARY",
+		generatedStored:        true,
 	}
 
 	MySQL Dialect = &dialect{

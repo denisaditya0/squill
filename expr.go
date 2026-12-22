@@ -347,9 +347,17 @@ func (e likeExpr) writeSQL(c *ctx) {
 }
 
 // writeLikeEscape writes ESCAPE followed by a dialect-safe literal backslash
-// (MySQL needs '\\' under backslash escaping; other dialects use '\').
+// (MySQL needs '\\' under backslash escaping; PostgreSQL uses an explicit
+// E'\\' escape-string literal so it does not depend on
+// standard_conforming_strings; other dialects use '\').
 func writeLikeEscape(c *ctx) {
 	c.write(" ESCAPE ")
+	if d, ok := c.d.(likeEscapeWriter); ok {
+		if s := d.likeEscapeLiteral(); s != "" {
+			c.write(s)
+			return
+		}
+	}
 	writeSQLStringLiteral(c, `\`)
 }
 

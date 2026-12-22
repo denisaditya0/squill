@@ -60,7 +60,7 @@ func TestLikeEscape(t *testing.T) {
 	pat := `%a\%b_c%`
 
 	check(t, "like escape pg", pg.Default.Select(usersID).From(users).Where(usersName.LikeEscape(pat)),
-		`SELECT "users"."id" FROM "users" WHERE "users"."name" LIKE $1 ESCAPE '\'`, []any{pat})
+		`SELECT "users"."id" FROM "users" WHERE "users"."name" LIKE $1 ESCAPE E'\\'`, []any{pat})
 	check(t, "like escape mysql", mysql.Default.Select(usersID).From(users).Where(usersName.LikeEscape(pat)),
 		"SELECT `users`.`id` FROM `users` WHERE `users`.`name` LIKE ? ESCAPE '\\\\'", []any{pat})
 	check(t, "like escape sqlite", sqlite.Default.Select(usersID).From(users).Where(usersName.LikeEscape(pat)),
@@ -71,11 +71,11 @@ func TestLikeEscape(t *testing.T) {
 		`SELECT "users"."id" FROM "users" WHERE "users"."name" LIKE :1 ESCAPE '\'`, []any{pat})
 
 	check(t, "not like escape pg", pg.Default.Select(usersID).From(users).Where(usersName.NotLikeEscape(pat)),
-		`SELECT "users"."id" FROM "users" WHERE "users"."name" NOT LIKE $1 ESCAPE '\'`, []any{pat})
+		`SELECT "users"."id" FROM "users" WHERE "users"."name" NOT LIKE $1 ESCAPE E'\\'`, []any{pat})
 
 	// Native ILIKE on PG carries the same ESCAPE clause.
 	check(t, "ilike escape pg", pg.Default.Select(usersID).From(users).Where(usersName.ILikeEscape(pat)),
-		`SELECT "users"."id" FROM "users" WHERE "users"."name" ILIKE $1 ESCAPE '\'`, []any{pat})
+		`SELECT "users"."id" FROM "users" WHERE "users"."name" ILIKE $1 ESCAPE E'\\'`, []any{pat})
 
 	// Emulated ILIKE appends ESCAPE after LOWER(...) with dialect-safe literal.
 	check(t, "ilike escape mysql", mysql.Default.Select(usersID).From(users).Where(usersName.ILikeEscape(pat)),

@@ -23,10 +23,15 @@ func TestStringLiteralEscapingDDLDefault(t *testing.T) {
 		return squill.New(d).CreateTable("notes").Column("body", squill.Text).Default(breakoutPayload)
 	}
 
-	// PostgreSQL (standard_conforming_strings=on), SQLite and Oracle treat
-	// backslash literally, so only single quotes are doubled.
+	// SQLite and Oracle treat backslash literally, so only single quotes are
+	// doubled. PostgreSQL inline literals reject backslash outright: with
+	// standard_conforming_strings=off the closing quote could be escaped, and
+	// the builder cannot know the server setting.
+	pgSafeSQL := `CREATE TABLE "notes" ("body" TEXT DEFAULT 'x''y')`
+	check(t, "pg string default", squill.New(squill.Postgres).
+		CreateTable("notes").Column("body", squill.Text).Default("x'y"), pgSafeSQL, nil)
+	expectErrContains(t, "pg backslash literal rejected", dbt(squill.Postgres), "backslash")
 	pgSQL := `CREATE TABLE "notes" ("body" TEXT DEFAULT '\''; DROP TABLE users; -- ')`
-	check(t, "pg string default", dbt(squill.Postgres), pgSQL, nil)
 	check(t, "sqlite string default", dbt(squill.SQLite), pgSQL, nil)
 	oracleSQL := `CREATE TABLE "notes" ("body" CLOB DEFAULT '\''; DROP TABLE users; -- ')`
 	check(t, "oracle12 string default", dbt(squill.Oracle12), oracleSQL, nil)
@@ -37,8 +42,8 @@ func TestStringLiteralEscapingDDLDefault(t *testing.T) {
 	check(t, "mysql string default", dbt(squill.MySQL), mysqlSQL, nil)
 
 	// A trailing backslash must not escape the closing quote.
-	check(t, "pg trailing backslash", pg.Default.CreateTable("notes").Column("body", squill.Text).Default(`abc\`),
-		`CREATE TABLE "notes" ("body" TEXT DEFAULT 'abc\')`, nil)
+	expectErrContains(t, "pg trailing backslash", pg.Default.CreateTable("notes").Column("body", squill.Text).Default(`abc\`),
+		"backslash")
 	check(t, "mysql trailing backslash", mysql.Default.CreateTable("notes").Column("body", squill.Text).Default(`abc\`),
 		"CREATE TABLE `notes` (`body` LONGTEXT DEFAULT 'abc\\\\')", nil)
 }

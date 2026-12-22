@@ -100,6 +100,10 @@ Future helpers that fit here: a generic whitelist lookup (map key → typed
   (`MySQL string literals must be ASCII`). Put non-ASCII text in **bound
   values** instead. Other dialects use SQL-standard quote doubling only, which
   is multibyte-safe, and keep accepting Unicode literals.
+- **PostgreSQL inline literals reject backslash too**: with
+  `standard_conforming_strings=off` a trailing `\` could escape the closing
+  quote, and the builder cannot read the server setting. `LIKE ... ESCAPE` uses
+  an explicit `E''` literal, so it is unaffected by the legacy setting.
 - Later features added more inline **literal/identifier sinks**, all documented
   as code-constant-only and all escaped/quoted by the builder:
   `AtTimeZone(zone)` (Oracle only accepts a literal zone),

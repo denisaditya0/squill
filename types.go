@@ -243,9 +243,13 @@ func (d *dialect) RenderType(t Type) (string, error) {
 	if t.kind == typeNative {
 		return t.raw, nil
 	}
-	names, ok := typeNames[d.id]
-	if !ok {
-		return "", fmt.Errorf("squill: dialect %s has no column type mapping", d.name)
+	names := d.typeMap
+	if names == nil {
+		var ok bool
+		names, ok = typeNames[d.id]
+		if !ok {
+			return "", fmt.Errorf("squill: dialect %s has no column type mapping", d.name)
+		}
 	}
 	name, ok := names[t.kind]
 	if !ok {

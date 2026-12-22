@@ -13,6 +13,16 @@ tag versions both (see *Versioning* at the bottom).
 and `0.2.x` hardening (race and multibyte reviews done; benchmarks stay
 local/internal, no comparison dependencies committed).
 
+### Added
+
+- **Custom dialect builder**: `squill.NewDialect(name)` + chained `Quote`,
+  `Placeholder`, `Pagination`, `Features`, `Types`, `Identity`, `Upsert`,
+  `StringAgg` and capability setters (`LockOf*`, `Interval*`, `JSONAgg`,
+  `BitXorOperator`, `TemporaryTable`, `GeneratedStored`, `IndexUsing*`,
+  `SequenceValue*`, `CycleRequiresUsing`, `AlterAs*`, `InsertModifiers`,
+  `Cascade`, `LikeEscape`, `BackslashEscapes`) validated in `Build()`;
+  incomplete feature cells, unknown features, unmapped types and omitted
+  required functions fail closed. Caller maps are copied.
 ### Security
 
 - **MySQL inline literals are ASCII-only**: legacy client charsets (GBK/SJIS)
@@ -22,6 +32,12 @@ local/internal, no comparison dependencies committed).
   default or `StringAgg` separator now fails with
   `MySQL string literals must be ASCII`; non-ASCII data belongs in bound values.
   Other dialects keep SQL-standard quote doubling and accept Unicode literals.
+- **PostgreSQL inline literals reject backslash**: with
+  `standard_conforming_strings=off` a trailing `\` could escape the closing
+  quote. `LIKE ... ESCAPE` now renders an explicit `E'\\'` literal, so it is
+  safe regardless of the server setting.
+- **Index access methods** (`CreateIndex.Using`) must be a single identifier
+  (dots/spaces rejected), not a dotted path.
 
 ### Changed
 
@@ -67,7 +83,12 @@ local/internal, no comparison dependencies committed).
   `StmtCache` use); `go test -race ./...` passes for every package.
 - **Multibyte legacy review**: `mysql_multibyte_test.go` covers GBK/SJIS byte
   pairs ending in `0x5c`/`0x27`, any non-ASCII MySQL literal, unchanged ASCII
-  escaping, and PostgreSQL Unicode literals.
+  escaping, and PostgreSQL Unicode literals (PostgreSQL additionally rejects
+  backslash literals; `LIKE ... ESCAPE` uses `E'\\'`).
+- **Custom dialects**: `custom_dialect_test.go` builds a bracket-quoted
+  `@pN` dialect, renders SELECT/DDL through it, exercises optional capability
+  setters (JSON aggregate, XOR, `OF` lock, interval frames), and pins Build
+  validation (missing/unknown features, required functions, map copying).
 
 ## [0.2.9] - 2026-12-22
 

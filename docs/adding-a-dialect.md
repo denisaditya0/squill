@@ -153,6 +153,34 @@ Document new optional hooks here and in the reference when you add one; extend
   `features.go`, `catalog/` and `coverage.out`.
 - `docs/reference.md`: mention dialect-specific notes (if any)
 
+## Custom dialects without editing the repo
+
+`NewDialect(name)` builds a `Dialect` from configuration when you do not want to
+add a built-in:
+
+```go
+d, err := squill.NewDialect("mssqllike").
+    Quote(func(s string) string { return "[" + strings.ReplaceAll(s, "]", "]]") + "]" }).
+    Placeholder(func(n int) string { return fmt.Sprintf("@p%d", n) }).
+    Pagination(func(stmt string, limit, offset *uint64) (string, error) { /* LIMIT/OFFSET */ }).
+    Features(featureMap).   // one cell per squill.AllFeatures
+    Types(typeMap).         // logical Type -> SQL type name (may contain %d)
+    Build()
+```
+
+Required: `Quote`, `Placeholder`, `Pagination`, `Features` (complete; unknown
+features rejected) — `Build` fails with the missing cells listed. Optional
+setters mirror the built-in capability hooks: `Identity`, `Upsert`,
+`StringAgg`, `LockOfTables`/`LockOfColumns`, `IntervalStandard`/`IntervalMySQL`,
+`JSONAgg`, `BitXorOperator`, `TemporaryTable`, `GeneratedStored`,
+`IndexUsingAfterTable`/`AfterColumns`, `IndexExpressionParens`,
+`SequenceValueFunction`/`Dot`, `SequenceCycleNeedsMax`, `CycleRequiresUsing`,
+`AlterAsAlterColumn`/`ModifyColumn`/`ModifyParen`, `InsertModifiers`,
+`Cascade`, `LikeEscape`, `BackslashEscapes`. Anything left unset fails closed
+with `*UnsupportedError`; `Types` entries missing a logical kind also fail
+closed. Built configurations copy the caller's maps, so later mutation cannot
+change a running dialect.
+
 ## Checklist
 
 - [ ] `dialectID` + complete `featureSupport` row (test enforces completeness)

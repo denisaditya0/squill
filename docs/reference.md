@@ -26,6 +26,7 @@ Legend: ✅ available today · 🧭 planned / designed, not implemented.
 | Builtin list: `squill.BuiltinDialects()` | `features.go` | ✅ |
 | Per-dialect shortcuts: `pg.Default`, `mysql.Default`, `sqlite.Default`, `oracle.Default`/`V12`, `oracle.V11` + package-level `Select/SelectFrom/InsertInto/Update/DeleteFrom/Union/UnionAll/With/WithRecursive/RawSQL` | `squill/pg`, `/mysql`, `/sqlite`, `/oracle` | ✅ |
 | Dialect introspection: `d.Name()`, `d.Quote`, `d.Placeholder`, `d.Support(f)`, `d.Supports(f)`, `d.CompilePagination` | `Dialect` interface | ✅ |
+| Custom dialect builder: `NewDialect(name).Quote/Placeholder/Pagination/Features/Types/...`.Build() | `custom.go` | ✅ | validated configuration; missing feature cells or unmapped types fail closed; optional capability setters mirror the built-in hooks |
 | Capability matrix: `squill.SupportMatrix()`, `SupportMatrixMarkdown()`, `AllFeatures` | `features.go` | ✅ |
 
 ## 2. Statements (top-level builders — the "outside")

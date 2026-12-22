@@ -176,7 +176,7 @@ func (b *CreateIndexBuilder) writeSQL(c *ctx) {
 		return
 	}
 	if b.using != "" {
-		if !sqlNameRe.MatchString(b.using) {
+		if !validSimpleIdent(b.using) {
 			c.fail(fmt.Errorf("squill: Using: invalid index method %q", b.using))
 			return
 		}
@@ -320,4 +320,22 @@ func (b *DropIndexBuilder) writeSQL(c *ctx) {
 		return
 	}
 	writeQualifiedIdent(c, b.name)
+}
+
+// validSimpleIdent accepts a single SQL identifier word (no dots): index
+// access-method tokens such as btree/gin are identifiers, not dotted paths.
+func validSimpleIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '_', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case i > 0 && c >= '0' && c <= '9':
+		default:
+			return false
+		}
+	}
+	return true
 }
