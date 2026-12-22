@@ -9,10 +9,16 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.7` (hardening) is implemented on `main`; tag pending. `0.4.0` (pre-1.0 API
-hardening) is next; see [`docs/roadmap.md`](docs/roadmap.md).
+`0.4.0` (interop + pre-1.0 API hardening, the last breaking-change window) is
+next; see [`docs/roadmap.md`](docs/roadmap.md).
 
-### Added - `0.3.7`
+## [0.3.7] - 2026-12-22
+
+Codegen slice 8: hardening - fuzz coverage for every parser, DSN redaction, a
+live workflow spanning PostgreSQL/MySQL/SQLite, and a generated codegen section
+on the Pages site. No public Go API changes. This completes the `0.3.x` line.
+
+### Added
 
 - **Fuzz targets for every parser**: `FuzzParseDDL`, `FuzzParseSchemaJSON`,
   `FuzzParseHarvest`. A successful DDL parse must be valid *and* deterministic;

@@ -1,8 +1,7 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.6` released** (`v0.3.0`-`v0.3.6`); **`0.3.7`** (hardening)
-implemented on `main`, tag pending. The `0.3.x` codegen line is complete; next is
-`0.4.0` (pre-1.0 API hardening). Companion to
+Status: **`0.3.0`-`0.3.7` released** (`v0.3.0`-`v0.3.7`). The `0.3.x` codegen
+line is complete; next is `0.4.0` (pre-1.0 API hardening). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
