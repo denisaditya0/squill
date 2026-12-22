@@ -9,7 +9,14 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-No unreleased changes yet - `0.3.0` (`cmd/squill-gen` codegen) is next.
+`0.2.11` candidate - final `0.2.x` maintenance: require Go 1.27 (no API
+changes; v0.2.10 remains the feature release).
+
+### Changed
+
+- `go.mod` now requires **Go 1.27** (was 1.24). CI and Pages read
+  `go-version-file: go.mod`, so they follow automatically; zero dependencies
+  and no public API changes.
 
 ## [0.2.10] - 2026-12-22
 
@@ -778,9 +785,9 @@ missing benchmarks.
   batches (42 per-dialect examples). `0.2.10`: final example layers (59
   per-dialect examples incl. `exec`), custom-dialect builder, and the
   SQLite/PostgreSQL/MySQL literal and multibyte hardening. With `0.2.x`
-  complete, the next slice is `0.3.0` codegen (`cmd/squill-gen`).
-  Each `0.2.x` candidate is handed off for explicit approval before it is
-  released.
+  complete, the next slice is `0.3.0` codegen (`cmd/squill-gen`). `0.2.11`
+  (maintenance) requires Go 1.27; no API changes. Each `0.2.x` candidate is
+  handed off for explicit approval before it is released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so

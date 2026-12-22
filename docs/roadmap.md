@@ -103,13 +103,14 @@ for explicit approval before its tag is pushed.
 | `0.2.8` | **DDL completion + CTE/SELECT extras**: the 9 planned catalog forms (named constraints in `CREATE TABLE`, `AddColumn` NOT NULL/DEFAULT/IF NOT EXISTS, `DROP COLUMN IF EXISTS`, MySQL `DROP CHECK`/`DROP FOREIGN KEY`/`DROP INDEX`, `DROP TABLE CASCADE/RESTRICT`, `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`, `CREATE/DROP SCHEMA`); CTE `SEARCH`/`CYCLE` (`CYCLE ... USING` on PG), `SELECT ... INTO`; catalog now 221/221 | released (`v0.2.8`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
 | `0.2.9` | **Final `0.2.x` slice**: joins to `join.go`, conditions to `conditions.go`, DDL split (`index.go`/`alter.go`), call-order/interchange tests; examples expansion batches 1-2 (42 examples, every one printing all five dialects, auto-published to `examples.html`) | released (`v0.2.9`) |
 | `0.2.10` | **Remaining example layers + hardening**: 59 per-dialect examples incl. `exec` fake driver; security/dialect-extension docs; `Raw` fuzz; race/concurrency tests; MySQL/PostgreSQL literal + multibyte hardening; custom-dialect builder (`NewDialect`) | released (`v0.2.10`) |
+| `0.2.11` | **Final `0.2.x` maintenance**: require Go 1.27 (`go.mod`; CI/Pages follow `go-version-file`); no API changes - v0.2.10 remains the feature release | **prepared - awaiting tag approval** |
 | `0.2.x` hardening | Benchmarks remain **local/internal only** (no comparison dependencies committed); `Clone`/`StmtCache` race tests (done); `Raw`/`RawSQL` fuzz (done); MySQL legacy-multibyte review (done); custom dialect helper (done) | done / internal |
 | `0.3.0` | Codegen: `cmd/squill-gen` — offline DDL + live DSN introspection → generated `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions`; optional SQL-first parsing | later |
 | `0.4.0` | Migration tools: cross-dialect portability checks, schema and row copy using generated rows | later |
-| `0.5.0` | **Dialect expansion (after `0.3.0`/`0.4.0`)**: SQL Server / MariaDB / DuckDB study and implementation via the custom dialect builder; not before migration tools finish | planned |
+| `0.5.0` | **SQL-first import/advisor (after `0.3.0`/`0.4.0`)**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser, Go 1.26+) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
+| `0.6.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder (moved after SQL-first import) | planned |
 
 Rules: catalog stays 100% implemented (221/221); every dialect-specific
 behavior is a `features.go` cell with
-a `features.go` cell with
 behavior tests; README matrix is regenerated; security/trust-boundary docs are
 updated with any new raw/literal sink; no tags or releases without approval.
