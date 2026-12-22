@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/format"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -28,7 +29,8 @@ type Config struct {
 	Schema    []string // namespace patterns (path.Match)
 	Tables    []string // table patterns (path.Match; may be schema-qualified)
 	Exclude   []string // excluded table patterns
-	Rows      bool     // emit row structs (not implemented in 0.3.0)
+	Rows      bool     // emit row structs for exec.StructScan
+	RowSuffix string   // struct name suffix (default "Row")
 	NullStyle string   // NullStylePointer | NullStyleSQL
 	Strict    bool     // unknown SQL types are errors instead of warnings
 	TypeMap   *TypeMap // required
@@ -50,14 +52,17 @@ type generator struct {
 type tableOut struct {
 	ns      string
 	varName string
+	rowName string
 	table   Table
 	fields  []fieldOut
 }
 
 type fieldOut struct {
-	name   string
-	column string
-	goType string
+	name     string // table-prefixed field var name (schema.go)
+	rowField string // struct field name (rows.go)
+	column   string // SQL column name, used for the db tag
+	goType   string
+	imports  []string
 }
 
 // Generate renders the schema as generated Go source. It returns file name ->
@@ -72,7 +77,12 @@ func Generate(s Schema, cfg Config) (map[string][]byte, []string, error) {
 		return nil, nil, err
 	}
 	if cfg.Rows {
-		return nil, nil, fmt.Errorf("codegen: row structs are not implemented yet (planned for 0.3.2)")
+		if cfg.RowSuffix == "" {
+			cfg.RowSuffix = "Row"
+		}
+		if !validRowSuffix(cfg.RowSuffix) {
+			return nil, nil, fmt.Errorf("codegen: invalid row struct suffix %q", cfg.RowSuffix)
+		}
 	}
 	if cfg.Dialect == "" {
 		return nil, nil, fmt.Errorf("codegen: missing dialect")
@@ -125,7 +135,15 @@ func Generate(s Schema, cfg Config) (map[string][]byte, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return map[string][]byte{"schema.go": src}, warnings, nil
+	files := map[string][]byte{"schema.go": src}
+	if g.cfg.Rows {
+		rows, err := g.renderRows(tables)
+		if err != nil {
+			return nil, nil, err
+		}
+		files["rows.go"] = rows
+	}
+	return files, warnings, nil
 }
 
 // filter keeps matching namespaces/tables in deterministic order.
@@ -162,7 +180,14 @@ func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []
 		return tableOut{}, nil, err
 	}
 	out := tableOut{ns: ns, varName: varName, table: t, fields: make([]fieldOut, 0, len(t.Columns))}
+	if g.cfg.Rows {
+		out.rowName = varName + g.cfg.RowSuffix
+		if err := g.reserve(out.rowName, fmt.Sprintf("row struct for table %s.%s", ns, t.Name)); err != nil {
+			return tableOut{}, nil, err
+		}
+	}
 	var warnings []string
+	rowIDs := map[string]bool{}
 	for _, col := range t.Columns {
 		fieldName := varName + GoName(col.Name)
 		if fieldName == varName {
@@ -171,55 +196,67 @@ func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []
 		if err := g.reserve(fieldName, fmt.Sprintf("column %s.%s.%s", ns, t.Name, col.Name)); err != nil {
 			return tableOut{}, nil, err
 		}
-		goType, warn, err := g.columnType(ns, t.Name, col)
+		goType, imports, warn, err := g.columnType(ns, t.Name, col)
 		if err != nil {
 			return tableOut{}, nil, err
 		}
 		if warn != "" {
 			warnings = append(warnings, warn)
 		}
-		out.fields = append(out.fields, fieldOut{name: fieldName, column: col.Name, goType: goType})
+		for _, imp := range imports {
+			g.imports[imp] = true
+		}
+		field := fieldOut{name: fieldName, column: col.Name, goType: goType, imports: imports}
+		if g.cfg.Rows {
+			field.rowField = GoName(col.Name)
+			if field.rowField == "" {
+				return tableOut{}, nil, fmt.Errorf("codegen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
+			}
+			if rowIDs[field.rowField] {
+				return tableOut{}, nil, fmt.Errorf("codegen: %s.%s: field name %q collides with another column", ns, t.Name, field.rowField)
+			}
+			rowIDs[field.rowField] = true
+		}
+		out.fields = append(out.fields, field)
 	}
 	return out, warnings, nil
 }
 
-func (g *generator) columnType(ns, table string, col Column) (string, string, error) {
+func (g *generator) columnType(ns, table string, col Column) (string, []string, string, error) {
 	if goType, imps, ok := g.tm.Lookup(col.SQLType); ok {
-		for _, imp := range imps {
-			g.imports[imp] = true
-		}
-		return g.wrapNullable(goType, col.Nullable), "", nil
+		goType, wrapImports := g.wrapNullable(goType, col.Nullable)
+		return goType, append(append([]string(nil), imps...), wrapImports...), "", nil
 	}
 	if g.cfg.Strict {
-		return "", "", fmt.Errorf("codegen: unknown SQL type %q for %s.%s.%s (strict mode)", col.SQLType, ns, table, col.Name)
+		return "", nil, "", fmt.Errorf("codegen: unknown SQL type %q for %s.%s.%s (strict mode)", col.SQLType, ns, table, col.Name)
 	}
 	goType, alias := g.tm.Unknown(col.SQLType)
 	if alias != "" {
 		base := stripArraySuffix(strings.TrimSpace(col.SQLType))
 		if prev, ok := g.aliases[alias]; ok {
 			if prev != base {
-				return "", "", fmt.Errorf("codegen: SQL types %q and %q both map to alias %q", prev, base, alias)
+				return "", nil, "", fmt.Errorf("codegen: SQL types %q and %q both map to alias %q", prev, base, alias)
 			}
 		} else {
 			if err := g.reserve(alias, "type alias for SQL type "+base); err != nil {
-				return "", "", err
+				return "", nil, "", err
 			}
 			g.aliases[alias] = base
 		}
 	}
 	warn := fmt.Sprintf("unknown SQL type %q for %s.%s.%s (generated as %s)", col.SQLType, ns, table, col.Name, goType)
-	return g.wrapNullable(goType, col.Nullable), warn, nil
+	goType, wrapImports := g.wrapNullable(goType, col.Nullable)
+	return goType, wrapImports, warn, nil
 }
 
-func (g *generator) wrapNullable(goType string, nullable bool) string {
+func (g *generator) wrapNullable(goType string, nullable bool) (string, []string) {
 	if !nullable || isNilable(goType) {
-		return goType
+		return goType, nil
 	}
 	if g.cfg.NullStyle == NullStyleSQL {
-		g.imports["database/sql"] = true
-		return "sql.Null[" + goType + "]"
+		return "sql.Null[" + goType + "]", []string{"database/sql"}
 	}
-	return "*" + goType
+	return "*" + goType, nil
 }
 
 func (g *generator) reserve(name, desc string) error {
@@ -367,4 +404,72 @@ var goKeywords = map[string]bool{
 	"func": true, "go": true, "goto": true, "if": true, "import": true,
 	"interface": true, "map": true, "package": true, "range": true, "return": true,
 	"select": true, "struct": true, "switch": true, "type": true, "var": true,
+}
+
+// renderRows emits rows.go: one struct per table with `db` tags matching
+// exec.StructScan's contract (`db:"column"` name matching).
+func (g *generator) renderRows(tables []tableOut) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString("// Code generated by squill-gen. DO NOT EDIT.\n\n")
+	fmt.Fprintf(&b, "package %s\n\n", g.cfg.Package)
+
+	imports := map[string]bool{}
+	for _, t := range tables {
+		for _, f := range t.fields {
+			for _, imp := range f.imports {
+				imports[imp] = true
+			}
+		}
+	}
+	if len(imports) > 0 {
+		names := make([]string, 0, len(imports))
+		for imp := range imports {
+			names = append(names, imp)
+		}
+		sort.Strings(names)
+		b.WriteString("import (\n")
+		for _, imp := range names {
+			fmt.Fprintf(&b, "\t%q\n", imp)
+		}
+		b.WriteString(")\n\n")
+	}
+
+	for _, t := range tables {
+		qualified := t.ns + "." + t.table.Name
+		fmt.Fprintf(&b, "// %s is a row of %q.\n", t.rowName, qualified)
+		fmt.Fprintf(&b, "type %s struct {\n", t.rowName)
+		for _, f := range t.fields {
+			fmt.Fprintf(&b, "\t%s %s %s\n", f.rowField, f.goType, tagLiteral(`db:"`+f.column+`"`))
+		}
+		b.WriteString("}\n\n")
+	}
+
+	out, err := format.Source(b.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("codegen: generated invalid Go: %w", err)
+	}
+	return out, nil
+}
+
+// tagLiteral renders a struct tag. Backquoted raw literals are the convention;
+// a column name containing a backtick falls back to an interpreted literal so
+// the tag stays valid Go.
+func tagLiteral(tag string) string {
+	if strings.ContainsRune(tag, '`') {
+		return strconv.Quote(tag)
+	}
+	return "`" + tag + "`"
+}
+
+// validRowSuffix accepts letters, digits and underscores, since the suffix is
+// appended to an exported CamelCase identifier.
+func validRowSuffix(s string) bool {
+	for _, r := range s {
+		switch {
+		case r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9':
+		default:
+			return false
+		}
+	}
+	return true
 }

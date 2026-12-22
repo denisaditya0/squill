@@ -16,7 +16,7 @@ import (
 	"github.com/denisaditya0/squill/internal/codegen"
 )
 
-const version = "0.3.1"
+const version = "0.3.2"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -46,7 +46,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		out       = fs.String("out", "", "output directory")
 		types     = fs.String("types", "", "type map file (default catalog/codegen/<dialect>.json)")
 		nullStyle = fs.String("null-style", codegen.NullStylePointer, "nullable rendering: pointer or sql")
-		rows      = fs.Bool("rows", false, "emit row structs (not implemented in 0.3.0)")
+		rowSuffix = fs.String("row-suffix", "Row", "suffix for row struct names when -rows is set")
+		rows      = fs.Bool("rows", false, "also emit row structs with db tags")
 		strict    = fs.Bool("strict", false, "unknown SQL types are errors")
 		showVer   = fs.Bool("version", false, "print version and exit")
 	)
@@ -91,9 +92,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *dsn != "" {
 		return fail(stderr, fmt.Errorf("-dsn: not implemented in %s (planned for 0.3.4)", version))
-	}
-	if *rows {
-		return fail(stderr, fmt.Errorf("-rows: not implemented in %s (planned for 0.3.2)", version))
 	}
 	if *pkg == "" || *out == "" {
 		fmt.Fprintln(stderr, "squill-gen: -pkg and -out are required")
@@ -155,6 +153,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		Schema:    schemas,
 		Tables:    tables,
 		Exclude:   exclude,
+		Rows:      *rows,
+		RowSuffix: *rowSuffix,
 		NullStyle: *nullStyle,
 		Strict:    *strict,
 		TypeMap:   tm,

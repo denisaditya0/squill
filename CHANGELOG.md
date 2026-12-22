@@ -9,7 +9,26 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.2` (row structs) is next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.2` (row structs) is implemented on `main`; tag pending. `0.3.3`
+(`harvest`) is next; see [`docs/codegen.md`](docs/codegen.md).
+
+### Added - `0.3.2`
+
+- **`-rows`**: emits `rows.go` with one struct per table for
+  `exec.StructAll`/`exec.StructScan` - `db:"<column>"` tags, fields in column
+  order, nullable columns rendered by `-null-style` (`*T` or `sql.Null[T]`),
+  aliases reused from `schema.go`, and no `squill` import.
+- **`-row-suffix`** (default `Row`): struct names are `<TableVar><Suffix>`
+  (`UsersRow`, `PublicUsersRow` with multiple namespaces). No singularization:
+  mechanical naming avoids `status` -> `Statu`.
+- **Name collisions fail closed**: a struct name clashing with a table var,
+  alias or another struct is an error with both sources named; two columns
+  mapping to one struct field is an error too.
+- Tests: committed `rows.go` golden, plus a compile-and-run test that reflects
+  every generated struct and asserts its `db` tags/field names; CLI tests cover
+  `-rows`, `-null-style sql`, `-row-suffix` and the collision failure.
+- `ExampleGenerate_rows` publishes the row-struct output on the Pages examples
+  page (asserted `// Output:`, like every other site snippet).
 
 ## [0.3.1] - 2026-12-22
 

@@ -39,7 +39,6 @@ func TestRunUnimplementedSlices(t *testing.T) {
 		want string
 	}{
 		{"dsn", []string{"-dsn", "env:DB"}, "not implemented"},
-		{"rows", []string{"-json", fixtureSchema, "-rows"}, "not implemented"},
 	}
 	for _, c := range cases {
 		args := append(c.args, "-pkg", "p", "-out", t.TempDir())
@@ -150,18 +149,90 @@ func readGenerated(t *testing.T, dir string) []byte {
 func TestRunDDLEquivalentToJSON(t *testing.T) {
 	fromJSON := t.TempDir()
 	if code, _, stderr := runGen(t,
-		"-json", fixtureSchema, "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromJSON,
+		"-json", fixtureSchema, "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromJSON, "-rows",
 	); code != 0 {
 		t.Fatalf("json run: code=%d stderr=%s", code, stderr)
 	}
 	fromDDL := t.TempDir()
 	if code, _, stderr := runGen(t,
-		"-ddl", fixtureDDL, "-dialect", "postgresql", "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromDDL,
+		"-ddl", fixtureDDL, "-dialect", "postgresql", "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromDDL, "-rows",
 	); code != 0 {
 		t.Fatalf("ddl run: code=%d stderr=%s", code, stderr)
 	}
-	if got, want := readGenerated(t, fromDDL), readGenerated(t, fromJSON); !bytes.Equal(got, want) {
-		t.Errorf("DDL and JSON pipelines disagree.\n--- ddl ---\n%s\n--- json ---\n%s", got, want)
+	for _, name := range []string{"schema.go", "rows.go"} {
+		got, err := os.ReadFile(filepath.Join(fromDDL, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := os.ReadFile(filepath.Join(fromJSON, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("DDL and JSON pipelines disagree on %s.\n--- ddl ---\n%s\n--- json ---\n%s", name, got, want)
+		}
+	}
+}
+
+func TestRunRows(t *testing.T) {
+	out := t.TempDir()
+	code, _, stderr := runGen(t,
+		"-json", fixtureSchema, "-types", fixtureTypes, "-pkg", "dbschema", "-out", out, "-rows",
+	)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	src, err := os.ReadFile(filepath.Join(out, "rows.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"type UsersRow struct {",
+		"`db:\"email\"`",
+		"`db:\"display_name\"`",
+		"type DocumentsRow struct {",
+	} {
+		if !bytes.Contains(src, []byte(want)) {
+			t.Errorf("rows.go missing %q:\n%s", want, src)
+		}
+	}
+
+	// Null style and suffix flags reach the generator.
+	out = t.TempDir()
+	if code, _, stderr := runGen(t,
+		"-json", fixtureSchema, "-types", fixtureTypes, "-pkg", "dbschema", "-out", out,
+		"-rows", "-null-style", "sql", "-row-suffix", "Record",
+	); code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	src, err = os.ReadFile(filepath.Join(out, "rows.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"type UsersRecord struct {",
+		"sql.Null[string]",
+		`"database/sql"`,
+	} {
+		if !bytes.Contains(src, []byte(want)) {
+			t.Errorf("rows.go missing %q:\n%s", want, src)
+		}
+	}
+}
+
+func TestRunRowsSuffixCollision(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "schema.json")
+	doc := `{"format":"squill-schema/1","dialect":"postgresql","namespaces":[{"name":"public","tables":[
+		{"name":"users","columns":[{"name":"id","type":"bigint","nullable":false}]},
+		{"name":"users_row","columns":[{"name":"id","type":"bigint","nullable":false}]}]}]}`
+	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runGen(t,
+		"-json", path, "-types", fixtureTypes, "-pkg", "dbschema", "-out", t.TempDir(), "-rows",
+	)
+	if code != 1 || !strings.Contains(stderr, "collides") {
+		t.Fatalf("code=%d stderr=%q, want collision", code, stderr)
 	}
 }
 

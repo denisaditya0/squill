@@ -6,6 +6,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,7 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files")
 
 const goldenPath = "../../testdata/codegen/golden/schema.go"
+const goldenRowsPath = "../../testdata/codegen/golden/rows.go"
 
 func baseConfig(t *testing.T) (Schema, Config) {
 	t.Helper()
@@ -38,6 +40,7 @@ func baseConfig(t *testing.T) (Schema, Config) {
 
 func TestGenerateGolden(t *testing.T) {
 	s, cfg := baseConfig(t)
+	cfg.Rows = true
 	files, warnings, err := Generate(s, cfg)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -45,24 +48,33 @@ func TestGenerateGolden(t *testing.T) {
 	if len(warnings) != 1 || !strings.Contains(warnings[0], `unknown SQL type "ltree"`) {
 		t.Fatalf("warnings = %v", warnings)
 	}
-	got, ok := files["schema.go"]
-	if !ok || len(files) != 1 {
-		t.Fatalf("files = %v", keys(files))
+	if len(files) != 2 {
+		t.Fatalf("files = %v, want schema.go and rows.go", keys(files))
 	}
-	if *update {
-		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
-			t.Fatal(err)
+	for _, name := range []string{"schema.go", "rows.go"} {
+		got, ok := files[name]
+		if !ok {
+			t.Fatalf("files = %v, missing %s", keys(files), name)
 		}
-		if err := os.WriteFile(goldenPath, got, 0o644); err != nil {
-			t.Fatal(err)
+		path := goldenPath
+		if name == "rows.go" {
+			path = goldenRowsPath
 		}
-	}
-	want, err := os.ReadFile(goldenPath)
-	if err != nil {
-		t.Fatalf("golden: %v (run go test ./internal/codegen -update)", err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("generated schema.go differs from golden.\n--- got ---\n%s\n--- want ---\n%s", got, want)
+		if *update {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, got, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("golden: %v (run go test ./internal/codegen -update)", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("generated %s differs from golden.\n--- got ---\n%s\n--- want ---\n%s", name, got, want)
+		}
 	}
 }
 
@@ -202,11 +214,11 @@ func TestGenerateRejects(t *testing.T) {
 	}{
 		{"bad package", func(c *Config) { c.Package = "squill" }, "shadow"},
 		{"empty package", func(c *Config) { c.Package = "" }, "package name"},
-		{"rows", func(c *Config) { c.Rows = true }, "row structs"},
 		{"nil map", func(c *Config) { c.TypeMap = nil }, "type map"},
 		{"dialect mismatch", func(c *Config) { c.Dialect = "mysql" }, "dialect"},
 		{"bad null style", func(c *Config) { c.NullStyle = "magic" }, "null style"},
 		{"no match", func(c *Config) { c.Exclude = []string{"*"} }, "no tables matched"},
+		{"bad row suffix", func(c *Config) { c.Rows = true; c.RowSuffix = "bad suffix" }, "row struct suffix"},
 	}
 	for _, c := range cases {
 		_, _, err := Generate(s, func() Config { cc := cfg; c.mutate(&cc); return cc }())
@@ -235,4 +247,67 @@ func keys(m map[string][]byte) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+func TestGenerateRows(t *testing.T) {
+	s, cfg := baseConfig(t)
+	cfg.Rows = true
+	files, _, err := Generate(s, cfg)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	rows := string(files["rows.go"])
+	if strings.Contains(rows, "github.com/denisaditya0/squill") {
+		t.Error("rows.go must not import squill")
+	}
+	for _, pattern := range []string{
+		`(?m)^type UsersRow struct \{$`,
+		`(?m)^\s+DisplayName \*string\s+` + "`db:\"display_name\"`" + `$`,
+		`(?m)^\s+Path\s+Ltree\s+` + "`db:\"path\"`" + `$`,
+		`(?m)^\s+Tags\s+\[\]string\s+` + "`db:\"tags\"`" + `$`,
+		`(?m)^\s+UserID\s+int64\s+` + "`db:\"user_id\"`" + `$`,
+		`(?m)^\s+Payload\s+json\.RawMessage\s+` + "`db:\"payload\"`" + `$`,
+	} {
+		if !regexp.MustCompile(pattern).MatchString(rows) {
+			t.Errorf("rows.go missing %s:\n%s", pattern, rows)
+		}
+	}
+
+	// sql null style uses sql.Null[T] and imports database/sql.
+	cfg.NullStyle = NullStyleSQL
+	files, _, err = Generate(s, cfg)
+	if err != nil {
+		t.Fatalf("Generate(sql): %v", err)
+	}
+	rows = string(files["rows.go"])
+	if !regexp.MustCompile(`DisplayName\s+sql\.Null\[string\]`).MatchString(rows) {
+		t.Errorf("sql style missing sql.Null[string]:\n%s", rows)
+	}
+	if !strings.Contains(rows, `"database/sql"`) {
+		t.Errorf("sql style missing database/sql import:\n%s", rows)
+	}
+
+	// Custom suffix.
+	cfg.NullStyle = NullStylePointer
+	cfg.RowSuffix = "Record"
+	files, _, err = Generate(s, cfg)
+	if err != nil {
+		t.Fatalf("Generate(suffix): %v", err)
+	}
+	if !strings.Contains(string(files["rows.go"]), "type UsersRecord struct {") {
+		t.Errorf("custom suffix not applied:\n%s", files["rows.go"])
+	}
+
+	// A row struct name colliding with a table var is an error, not a rename.
+	cfg = Config{Dialect: "postgresql", Package: "p", Rows: true, TypeMap: mustParseTypeMap(t, testTypeMap)}
+	collide := Schema{Dialect: "postgresql", Names: []Namespace{{
+		Name: "public",
+		Tables: []Table{
+			{Name: "users", Columns: []Column{{Name: "id", SQLType: "bigint"}}},
+			{Name: "users_row", Columns: []Column{{Name: "id", SQLType: "bigint"}}},
+		},
+	}}}
+	if _, _, err := Generate(collide, cfg); err == nil || !strings.Contains(err.Error(), "collides") {
+		t.Fatalf("collision err = %v", err)
+	}
 }

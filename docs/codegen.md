@@ -1,8 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0` and `0.3.1` released** (`v0.3.0`, `v0.3.1`) - `-json`
-pipeline plus the PostgreSQL `-ddl` parser. Remaining slices
-`0.3.2`-`0.3.6` (see [Slices](#slices)). Companion to
+Status: **`0.3.0`/`0.3.1` released** (`v0.3.0`, `v0.3.1`); **`0.3.2`** (row
+structs) implemented on `main`, tag pending. Remaining slices
+`0.3.3`-`0.3.6` (see [Slices](#slices)). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -80,6 +80,7 @@ type Config struct {
     Tables    []string      // optional include list (Go-agnostic SQL names)
     Exclude   []string      // optional exclude list
     Rows      bool          // emit row structs with `db` tags
+    RowSuffix string        // struct name suffix (default "Row")
     NullStyle string        // "pointer" (default) | "sql"
     Strict    bool          // unknown SQL types are errors instead of warnings
     Driver    string        // database/sql driver name; -dsn only
@@ -119,7 +120,8 @@ never silently ignored.
 | `-version` | `0.3.0` | print version |
 | `-ddl PATH` | `0.3.1` | DDL file; repeatable, applied in order |
 | `harvest` (subcommand) | `0.3.3` | print introspection SQL for a dialect |
-| `-rows` | `0.3.2` | also emit row structs |
+| `-rows` | `0.3.2` | also emit `rows.go` with `db:"column"` tags for `exec.StructScan` |
+| `-row-suffix` | `0.3.2` | struct name suffix, default `Row` (`users` → `UsersRow`) |
 | `-dsn env:NAME` | `0.3.4` | live introspection; literal DSN rejected |
 | `-driver NAME` | `0.3.4` | `database/sql` driver name (must be linked by the caller) |
 | `-timeout` | `0.3.4` | live introspection deadline |
@@ -414,6 +416,46 @@ Rules:
 - No build tags, no `init()`, no `func` bodies. Generated files contain data
   declarations only.
 
+### Row structs (`rows.go`)
+
+With `-rows`, a second file carries one struct per table for
+`exec.StructScan`:
+
+```go
+// UsersRow is a row of "public.users".
+type UsersRow struct {
+    ID          int64           `db:"id"`
+    DisplayName *string         `db:"display_name"`
+    CreatedAt   time.Time       `db:"created_at"`
+    Meta        json.RawMessage `db:"meta"`
+}
+```
+
+```go
+users, err := exec.StructAll[UsersRow](ctx, db,
+    squill.Select(Users.ID, Users.DisplayName, Users.CreatedAt, Users.Meta))
+```
+
+Rules:
+
+- Struct name is the table's Go name plus `-row-suffix` (default `Row`):
+  `UsersRow`, or `AuditOrdersRow` when multiple namespaces are rendered. There
+  is **no singularization** - `status` would become `Statu`, so naming stays
+  mechanical and predictable; an override file can arrive later.
+- Fields drop the table prefix (`ID`, `Email`) and carry `db:"<column>"`, the
+  contract `exec.StructScan` matches (`exec/scan.go`): unknown columns are an
+  error there, so tags must stay exact.
+- Fields follow column order; nullable columns use the `-null-style` rendering
+  (`*T` default, `sql.Null[T]` with `-null-style sql`). Slices, `json.RawMessage`
+  and aliases stay bare.
+- A struct name colliding with any generated identifier (for example a table
+  literally named `users_row` when `users` also exists) is an error, not a
+  rename.
+- A column name containing a backtick falls back to an interpreted tag literal
+  so the tag remains valid Go.
+- `rows.go` imports only `time`, `encoding/json` and/or `database/sql`; it
+  never imports `squill` and reuses aliases declared in `schema.go`.
+
 ## Type mapping
 
 Mapping data lives in **`catalog/codegen/<dialect>.json`** - not in
@@ -534,7 +576,7 @@ README matrix sync).
 |---|---|---|
 | `0.3.0` | **shipped** - `internal/codegen` model + generator, `-json` (v1) → `schema.go`, `catalog/codegen/<dialect>.json` maps for all 5 dialects, alias fallback, `-strict`, name/filter rules, `catalog` validation | golden output, regenerate-twice-diff-empty, `go/format` idempotence, `go build` of generated code in a temp module, per-case error tests |
 | `0.3.1` | **implemented** - PostgreSQL `-ddl` parser (positioned lexer, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, `MergeSchemas` for multiple files) | DDL fixture generates the identical `schema.go` as the JSON pipeline; one error test per rejected form; CLI equivalence test |
-| `0.3.2` | Row structs (`-rows`), `db` tags, singularization decision | generated structs round-trip through `exec.StructScan` |
+| `0.3.2` | **implemented** - `rows.go`: one struct per table, `db:"column"` tags, pointer/`sql.Null[T]` nullable fields, `-row-suffix` (no singularization) | golden `rows.go`; compile+run test reflects every tag; CLI tests for suffix/null-style and collision failure |
 | `0.3.3` | `harvest` subcommand (JSON, Oracle 11g TSV), pipeline docs | L2 docker job green; `-json` accepts harvest output |
 | `0.3.4` | `-dsn` via `database/sql`, public `squill/gen`, `go tool`/`go:generate` recipe, `internal/fakedriver` extraction | L0 tests for the full live path; L3 parity recorded in release notes |
 | `0.3.5` | MySQL, SQLite, Oracle DDL | per-dialect DDL corpora and goldens; identical struct/tag behaviour across dialects |
@@ -545,10 +587,9 @@ additionally needs sign-off on promoting `internal/codegen` to a public API.
 
 ## Open questions
 
-1. **Singularization for row structs** - `-rows` needs a struct name per table
-   (`users` → `User`?). A naive `-s` strip is wrong often enough to be
-   annoying; options are an explicit `-structs` override file or "use the
-   CamelCased table name" (`Users`). Decide before `0.3.2`.
+1. **Singularization for row structs** - resolved for `0.3.2`: mechanical
+   `<TableVar>Row` naming, no singularization (a `-s` strip turns `status` into
+   `Statu`). An explicit override file remains a possible later addition.
 2. **Numeric as `string`** - correct but ergonomically blunt. A `decimal`
    helper type would need core support; defer unless users ask.
 3. **Multiple packages / multiple schemas in one run** - v1 emits one package
