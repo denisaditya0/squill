@@ -21,6 +21,7 @@ tag versions both (see *Versioning* at the bottom).
   half of the set-returning-function shape: `As(Func(...), "scenario_name")` is
   a valid `From` operand, but the output column belongs to no table, and
   `Table.Col` qualified it as `"scenario_name"."scenario_name"`.
+- `squill.NewUnqualifiedField[T](name)` - a typed column that renders without a table qualifier (`"updated_at"`, not `"t"."updated_at"`), keeping typed comparisons (`Eq`/`Lt`/`In`/`IsNull`). For single-table UPDATE/DELETE and upsert tails; a multi-table statement makes it ambiguous and the server rejects it. `C(name)` remains the untyped form.
 - `docs/sql-corpus.md` + `testdata/sql/corpus/*.sql` — the raw statements from
   the two evaluating services, one line per construct with a status
   (`typed`, `fragment`, `raw`). Doubles as parser input for `0.6.0`.

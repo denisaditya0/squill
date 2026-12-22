@@ -152,6 +152,27 @@ func NewField[T any](t *Table, name string) Field[T] {
 	return NewValue[T](columnNode{table: t, name: name})
 }
 
+// NewUnqualifiedField returns a typed column reference that renders without a
+// table qualifier: `"updated_at"`, not `"t"."updated_at"`.
+//
+// Use it where a statement has exactly one table (single-table UPDATE/DELETE,
+// an INSERT upsert tail) and the qualified form is noise or breaks a consumer
+// that inspects the SQL text. The identifier is still quoted per dialect, and
+// comparisons stay typed:
+//
+//	updatedAt := squill.NewUnqualifiedField[time.Time]("updated_at")
+//	db.Update(users).Set("status", "x").Where(updatedAt.Lt(cutoff))
+//
+// It does not remove ambiguity: in a statement with more than one table
+// (UPDATE ... FROM, UPDATE ... JOIN, a correlated subquery, a self-join) an
+// unqualified column is ambiguous, and PostgreSQL rejects it at execution time
+// rather than picking one. Prefer NewField there. Raw is the only escape when
+// the column does not exist in the builder's model at all; C covers the
+// untyped case.
+func NewUnqualifiedField[T any](name string) Field[T] {
+	return NewValue[T](columnNode{name: name})
+}
+
 // ---------- low-level nodes ----------
 
 // bindVal renders as a placeholder and appends the value to the args.
