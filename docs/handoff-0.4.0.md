@@ -256,6 +256,12 @@ on alternate ports:
 - Do not round-trip release notes through the PowerShell console /
   `Set-Content` with non-ASCII: it mangled `İ` once. Use
   `[IO.File]::ReadAllText/WriteAllText` with `UTF8Encoding($false)`.
+- Verify the published body by **bytes**, not by piping `gh` into the console:
+  `gh api ... | ConvertFrom-Json` (or `gh release view | Set-Content`) decodes
+  stdout with the console codepage, so `…` comes back as `ÔÇª`/`.` and a correct
+  release looks corrupted. Fetch the JSON with `curl.exe -o <file>`, parse it
+  with `[IO.File]::ReadAllText`, and compare UTF-8 bytes against the notes file.
+  A false "body differs" has already cost a debugging round.
 - Never move a pushed tag for a docs typo; fix the file on `main` and note it.
 
 ## 8. Definition of done for `0.4.0`
