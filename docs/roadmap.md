@@ -124,7 +124,7 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.7` | Codegen slice 8: fuzz targets for all parsers, DSN redaction, `Codegen live` workflow for PostgreSQL/MySQL/SQLite, generated Pages codegen section | released (`v0.3.7`; DDL fuzz ~79k inputs clean) |
 | `0.3.8` | Post-audit codegen hardening: harvest header/literal injection fixes, Go type-expression validation, Oracle read-only transaction, atomic writes, DSN/caps/tag fixes, O(n²) removals, wide-catalog benchmarks | released (`v0.3.8`; see [`audit-0.3.7.md`](audit-0.3.7.md)) |
 | `0.3.9` | **Post-audit `exec` hardening** (non-breaking): `StructScan`/`StructAll` cache the column→field plan per result-set shape and reuse one destination slice (219 -> 22 allocations per 100 rows); `StmtCache` prepares outside the lock, adds `NewStmtCacheLimit`/`Len`, and stops caching failed prepares | released (`v0.3.9`) |
-| `0.4.0` | **Pre-1.0 API hardening + conformance** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
+| `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`/`InChunked`, real-engine conformance tests. See the handoff below | planned |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -149,19 +149,24 @@ constraints:
   (`Table`/`Field` only, never interpolated SQL).
 - **Approval gates**: any DB driver dependency; each release tag. `0.3.0` is not
   tagged until the codegen definition of done is green and reviewed.
-- **Later**: `0.4.0` pre-1.0 API hardening + conformance (handoff below), then
+- **Later**: `0.4.0` parameter budgets + conformance (additive; handoff below),
+  then
   `0.5.x` migration/portability (own-AST analyzer, retargeting design),
   `0.6.0` SQL-first import/advisor (separate module), `0.7.0` dialect expansion.
 
-### Handoff to `0.4.0` (pre-1.0 API hardening + conformance)
+### Handoff to `0.4.0` (parameter budgets + conformance, additive)
 
 The operative kickoff document - scope, workstreams, deferred audit backlog,
 verification recipes and release mechanics - is
 [`handoff-0.4.0.md`](handoff-0.4.0.md). The summary below is the design
 rationale.
 
-`0.4.0` is the **last** window for breaking changes; every item here is an API
-decision that only gets more expensive after `v1.0.0`.
+`0.4.0` is **additive**: no public signature changes. The `...Expr` tightening
+of the condition methods (item 2 below) was the planned break and is now
+**not scheduled** - the guide
+[`migrating-from-go-sqlbuilder.md`](migrating-from-go-sqlbuilder.md) recommends
+writing conditions as `Expr` anyway, so a future tightening would be a no-op for
+call sites that follow it.
 
 Non-goals: renaming `DB` (churn for cosmetics; add
 `func (db *DB) Supports(f Feature) bool` instead, which is patch-sized and
@@ -180,20 +185,16 @@ belongs in `0.3.x`), and `DB.Interpolate` (deferred — see takeaway 6 above).
    documents that it does not split. An over-budget `In(...)` fails closed with
    an error naming the limit and `InChunked`, never a silent `OR` rewrite.
 
-2. **Typed conditions**: `Where`/`Having`/`Update.Where`/`Delete.Where`/
-   `Insert.Where` take `...Expr` so a request-derived string is a compile error
-   instead of raw SQL (`expr.go` `toExpr`). `Raw` is already the escape hatch.
-   `Select`/`From`/`GroupBy`/`OrderBy` keep `...any` (SQL-first ergonomics).
-   Two mechanical breaks to document: `Where(conds...)` over a `[]any` stops
-   compiling (use `[]squill.Expr`), and `Where("deleted_at IS NULL")` becomes
-   `Where(squill.Raw("deleted_at IS NULL"))`. Ships with a
-   `docs/migrating-from-go-sqlbuilder.md` guide, which the `utils.Query`-style
-   portable app needs anyway.
-   Lands **after `0.3.x` closes**, in `0.4.0` — not folded into the pending
-   `0.3.0` and not dropped into a mid-line `0.3.x` patch. Callers can be
-   forward-compatible today by passing only `Expr` values (never a bare string,
-   never a `[]any` spread) to the condition methods, which makes the signature
-   change a no-op for their call sites later.
+2. **Typed conditions — not scheduled**: `Where`/`Having`/`Update.Where`/
+   `Delete.Where`/`Insert.Where` taking `...Expr` would make a request-derived
+   string a compile error instead of raw SQL (`expr.go` `toExpr`), and it would
+   have to extend to `And`/`Or`/`Not`, which accept raw strings today. Deferred
+   rather than dropped: `Select`/`From`/`GroupBy`/`OrderBy` would keep `...any`,
+   and the two breaks to document are `Where(conds...)` over a `[]any` (use
+   `[]squill.Expr`) and `Where("deleted_at IS NULL")` (use `squill.Raw`).
+   [`migrating-from-go-sqlbuilder.md`](migrating-from-go-sqlbuilder.md) §2
+   already recommends passing only `Expr` values, which makes the change a no-op
+   for call sites that follow it - that habit is the reason deferring is cheap.
 
 3. **Real-engine conformance**: the matrix is currently asserted only as
    strings against a fake `database/sql/driver`, so an emulation can be

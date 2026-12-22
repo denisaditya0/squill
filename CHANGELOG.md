@@ -9,9 +9,11 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.4.0` (pre-1.0 API hardening + real-engine conformance, including the
-remaining deferred audit items) is next; see
+`0.3.10` (remaining audit batch + the `go-sqlbuilder` migration guide) is next;
+`0.4.0` follows and is **additive** — parameter budgets, chunking and
+real-engine conformance, with no signature changes. See
 [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
+[`docs/migrating-from-go-sqlbuilder.md`](docs/migrating-from-go-sqlbuilder.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
 

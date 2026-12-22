@@ -26,18 +26,18 @@ generated output. Details in [`codegen.md`](codegen.md) and
 
 ## 2. Mission and boundaries
 
-`0.4.0` is the **last window for breaking changes**. After it, treat the public
-API as frozen until `1.0.0`. Scope:
+`0.4.0` is **additive**: no public signature changes. The `0.3.x` line already
+shipped its breaking-window decision by *not* taking one — the `...Expr`
+tightening of the condition methods is **not scheduled** (see §4 W2). Scope:
 
 1. **Parameter budget + chunking** (`Dialect.MaxParams`/`MaxInList`,
-   `InsertBuilder.Chunked`, `InChunked`).
-2. **Typed conditions** (`Where`/`Having`/DML `Where` take `...Expr`).
-3. **Real-engine conformance** in a nested module with drivers, tiered CI.
-4. **Remaining audit fixes** (performance/security items listed in
+   `InsertBuilder.Chunked`, `InChunked`) — all additive.
+2. **Real-engine conformance** in a nested module with drivers, tiered CI.
+3. **Remaining audit fixes** (performance/security items listed in
    [`audit-0.3.7.md`](audit-0.3.7.md) §Deferred). The two `exec` items
    (`StructScan`/`StructAll` plan caching, `StmtCache` lock scope) are the
-   **`0.3.9`** slice; everything else still lands here.
-5. **Docs/coverage finish**: migration guide, reference updates, coverage floors,
+   **`0.3.9`** slice; audit batch 2 and the CI items are the **`0.3.10`** slice.
+4. **Docs/coverage finish**: migration guide, reference updates, coverage floors,
    README matrix regeneration.
 
 Non-goals (do not absorb):
@@ -45,6 +45,10 @@ Non-goals (do not absorb):
 - Renaming `DB` — add `DB.Supports(f Feature) bool` if wanted (patch-sized).
 - `DB.Interpolate` — explicitly deferred, not planned for `0.4.0`.
 - Migrations (`0.5.x`), SQL parsing/advisor (`0.6.0`), more dialects (`0.7.0`).
+- **Any change to an existing signature.** `Where(...Expr)` and friends are off
+  the table for `0.4.0`; a port that follows
+  [`migrating-from-go-sqlbuilder.md`](migrating-from-go-sqlbuilder.md) must not
+  need a second pass.
 - Any third-party dependency in the main module. Drivers exist only in the
   conformance/livecheck modules.
 
@@ -66,7 +70,7 @@ Non-goals (do not absorb):
 
 ## 4. Workstreams
 
-### W1 — Parameter budget and chunking (breaking-ish, additive API)
+### W1 — Parameter budget and chunking (additive API, one behaviour change)
 
 Design is fixed in [`roadmap.md`](roadmap.md): an **optional** dialect interface
 so external `NewDialect` implementations keep compiling.
@@ -101,17 +105,25 @@ Tasks:
 - Docs: `reference.md` entries + a section in `security.md`/`README` about
   fail-closed budgets.
 
-### W2 — Typed conditions (`...Expr`) (breaking)
+### W2 — Typed conditions (`...Expr`) — **not scheduled**
 
-- Change `Where`/`Having`/`Update.Where`/`Delete.Where`/`Insert.Where` to
-  `...Expr` (they already funnel through `toExpr` in `expr.go`).
-- Leave `Select`/`From`/`GroupBy`/`OrderBy` as `...any` (SQL-first ergonomics).
-- Two documented breaks: `Where(conds...)` over `[]any` stops compiling (use
+Decision: `0.4.0` ships no signature change. Tightening the condition methods
+(`Where`/`Having`/`Update.Where`/`Delete.Where`/`Insert.Where`) to `...Expr`
+was the planned `0.4.0` break and is now deferred, not dropped from the
+backlog. Keep it documented so it is a deliberate future decision:
+
+- Applies to `Where`/`Having`/DML `Where` (they already funnel through `toExpr`
+  in `expr.go`), and would have to extend to `And`/`Or`/`Not`, which accept
+  raw strings today and would otherwise keep the hole open.
+- `Select`/`From`/`GroupBy`/`OrderBy` stay `...any` (SQL-first ergonomics), as
+  do the DML `Using`/`From` table lists.
+- Cost when it happens: `Where(conds...)` over `[]any` stops compiling (use
   `[]squill.Expr`); `Where("deleted_at IS NULL")` becomes
   `Where(squill.Raw("deleted_at IS NULL"))`.
-- Add `docs/migrating-from-go-sqlbuilder.md` with a mechanical recipe.
-- Update every internal call site + examples; `go test ./...` must prove no
-  regression in rendered SQL (goldens).
+- Until then, [`migrating-from-go-sqlbuilder.md`](migrating-from-go-sqlbuilder.md)
+  §2 is the guidance: pass `Expr` values anyway, so a later tightening is a
+  no-op for call sites that followed it.
+- Migration guide itself ships in `0.3.10` and is **not** tied to this item.
 
 ### W3 — Real-engine conformance (nested module)
 
@@ -172,22 +184,23 @@ below still lands **before** the API work: it touches internals and keeps
 ## 5. Suggested order of PRs
 
 Audit batch 1 is the **`0.3.9`** slice (`exec.StructScan`/`StructAll` plan
-caching, `StmtCache` lock scope + bounding). The order below starts at batch 2.
+caching, `StmtCache` lock scope + bounding). Audit batch 2 and the migration
+guide are the **`0.3.10`** slice. The order below starts at batch 2 and never
+contains a breaking change.
 
 1. **Audit batch 2**: core render micro-allocations + benchmark gaps;
-   site/catalog allocation fixes. (No API change.)
+   site/catalog allocation fixes; `docs/migrating-from-go-sqlbuilder.md`.
+   (No API change.) → `0.3.10`
 2. **CI batch**: dedupe workflows, Pages token scoping, `-race` in unit CI,
    nightly fuzz. (No API change.)
 3. **`cmd/catalog` tests + coverage floors** (raise 67.6% first).
 4. **W1 parameter budget** (feature/no breaking semantics; chunking API is
    additive).
-5. **W2 typed conditions** (the actual breaking PR; separate commit, migration
-   guide in the same PR).
-6. **W3 conformance module + workflow** (drivers isolate; approval gate).
-7. **Docs/release prep**, then tag `v0.4.0` only with approval.
+5. **W3 conformance module + workflow** (drivers isolate; approval gate).
+6. **Docs/release prep**, then tag `v0.4.0` only with approval.
 
-Each PR keeps the full DoD green; do not stack breaking changes on top of an
-unreleased audit fix.
+Each PR keeps the full DoD green. No PR on this list changes an existing
+signature; W2 stays documented-but-unscheduled (§4).
 
 ## 6. Verification recipes
 
@@ -247,11 +260,11 @@ on alternate ports:
 
 - [ ] W1: `MaxParams`/`MaxInList` optional interface, `InChunked`,
       `InsertBuilder.Chunked`, fail-closed errors, per-dialect tests + docs.
-- [ ] W2: typed condition methods, all call sites/examples migrated,
-      `docs/migrating-from-go-sqlbuilder.md`, goldens unchanged.
+- [ ] **No signature changes**: `git diff` of exported functions contains
+      additions only; the migration guide holds with `0.3.x` code unchanged.
 - [ ] W3: nested conformance module, PR/nightly tiers, approval recorded.
 - [ ] W4: remaining audit fixes landed with tests/benchmarks; CI
-      dedupe/token scoping. (Audit batch 1 is the `0.3.9` slice.)
+      dedupe/token scoping. (Audit batch 1 = `0.3.9`, batch 2 = `0.3.10`.)
 - [ ] Coverage: floors met, `cmd/catalog` ≥90%, cards still generated.
 - [ ] DoD: `gofmt`, `vet`, `test`, catalog, README matrix, `-race`, fuzz run.
 - [ ] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
