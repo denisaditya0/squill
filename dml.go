@@ -212,7 +212,7 @@ func (b *InsertBuilder) Chunked(rowsPerChunk int) ([]Statement, error) {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *InsertBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *InsertBuilder) writeSQL(c *ctx) {
@@ -537,7 +537,7 @@ func (b *UpdateBuilder) With(ctes ...*CTE) *UpdateBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *UpdateBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *UpdateBuilder) writeSQL(c *ctx) {
@@ -645,7 +645,7 @@ func (b *DeleteBuilder) With(ctes ...*CTE) *DeleteBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *DeleteBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *DeleteBuilder) writeSQL(c *ctx) {

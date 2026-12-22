@@ -25,7 +25,7 @@ func (b *CreateSchemaBuilder) IfNotExists() *CreateSchemaBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateSchemaBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *CreateSchemaBuilder) writeSQL(c *ctx) {
@@ -75,7 +75,7 @@ func (b *DropSchemaBuilder) Cascade() *DropSchemaBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropSchemaBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *DropSchemaBuilder) writeSQL(c *ctx) {

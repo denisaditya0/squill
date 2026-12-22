@@ -10,8 +10,8 @@ does not relax any rule there.
 
 | Item | State |
 |---|---|
-| Latest release | `v0.3.11` (tag + GitHub Release), all `v0.3.0`–`v0.3.11` published |
-| In progress | `0.4.0` — W1 and W3 landed (budgets + chunking, driver-free conformance); W4/CI slices already shipped in `0.3.9`/`0.3.10` |
+| Latest release | `v0.4.0` (tag + GitHub Release, body byte-identical); all `v0.3.0`–`v0.4.0` published |
+| In progress | `0.4.1` patch slice (`DB.Supports`, zero-value `ToSQL` guard) — `0.4.0` closed |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
@@ -310,7 +310,11 @@ on alternate ports:
 - [x] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
       `docs/release-notes/v0.4.0.md` drafted (LF, no version heading, `**Diff**`
       link; re-check the commit count at tag time).
-- [ ] Tag `v0.4.0` + GitHub Release — **explicit approval only**.
+- [x] Tag `v0.4.0` + GitHub Release published (approved; body verified
+      byte-identical, `--latest`).
+- [x] `0.4.1` patch slice: `DB.Supports(f)` and the zero-value `ToSQL` guard
+      (`renderWith`), with `zero_value_test.go`; the README code fence had
+      already been fixed.
 
 ## 9. Traps already paid for (do not rediscover)
 

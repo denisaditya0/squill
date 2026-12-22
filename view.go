@@ -55,7 +55,7 @@ func (b *CreateViewBuilder) WithCheckOption() *CreateViewBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateViewBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *CreateViewBuilder) writeSQL(c *ctx) {
@@ -121,7 +121,7 @@ func (b *DropViewBuilder) IfExists() *DropViewBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropViewBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *DropViewBuilder) writeSQL(c *ctx) {

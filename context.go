@@ -132,6 +132,20 @@ func writeSubquerySQL(c *ctx, q Expr) {
 	c.unqualified = saved
 }
 
+// errNoDialect is returned when a builder was never attached to a DB, for
+// example a zero-value SelectBuilder. Rendering needs the dialect; failing with
+// this error is better than a nil-pointer panic at the first callback.
+var errNoDialect = errors.New("squill: builder has no dialect; construct builders from a DB (for example pg.Default.Select(...)), not as a zero value")
+
+// renderWith is the ToSQL entry used by the builders: it guards the zero value
+// (nil DB) and otherwise renders through the same single-pass path.
+func renderWith(db *DB, n Expr) (string, []any, error) {
+	if db == nil {
+		return "", nil, errNoDialect
+	}
+	return render(db.d, n)
+}
+
 func render(d Dialect, n Expr) (string, []any, error) {
 	c := newCtx(d, 256)
 	n.writeSQL(c)

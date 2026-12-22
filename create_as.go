@@ -37,7 +37,7 @@ func (b *CreateTableAsBuilder) Columns(cols ...string) *CreateTableAsBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateTableAsBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *CreateTableAsBuilder) writeSQL(c *ctx) {

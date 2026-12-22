@@ -9,8 +9,35 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.4.0` (parameter budgets, chunking and real-engine conformance) is in progress
-and **additive** - no signature changes. See
+`0.4.1` is the patch slice of items that did not need a minor: a factory-level
+capability query and a panic-free `ToSQL` for a builder that was never attached
+to a DB. Additive; no breaking change. (The stale README code fence listed with
+them was already fixed in `0.2.x`.)
+
+### Added
+
+- `DB.Supports(f Feature) bool` - the factory-level form of `Dialect.Supports`,
+  for handlers that hold the `*DB` but not the dialect. Emulated features return
+  false, exactly as on `Dialect`; `DB.Dialect().Support(f)` keeps the
+  native/emulated/unsupported distinction.
+
+### Fixed
+
+- **A zero-value builder's `ToSQL` returns an error instead of panicking** -
+  every `ToSQL` now renders through `renderWith`, which reports a builder with no
+  DB (`squill: builder has no dialect; construct builders from a DB ...`).
+  Previously `var b squill.SelectBuilder; b.ToSQL()` dereferenced a nil `*DB`.
+
+### Internal
+
+- `zero_value_test.go`: all 19 DB-backed builders return the missing-dialect
+  error with empty SQL/args, and `DB.Supports` agrees with `Dialect().Supports`
+  across every feature and factory.
+
+## [0.4.0] - 2026-12-23
+
+`0.4.0` is the additive pre-1.0 hardening slice: parameter budgets, chunking and
+driver-free real-engine conformance. No signature changes. See
 [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).

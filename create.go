@@ -315,7 +315,7 @@ func (b *CreateTableBuilder) NamedCheck(name string, cond any) *CreateTableBuild
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateTableBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *CreateTableBuilder) writeSQL(c *ctx) {

@@ -117,7 +117,7 @@ func (b *CreateIndexBuilder) Concurrently() *CreateIndexBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateIndexBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *CreateIndexBuilder) writeSQL(c *ctx) {
@@ -289,7 +289,7 @@ func (b *DropIndexBuilder) On(table string) *DropIndexBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropIndexBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *DropIndexBuilder) writeSQL(c *ctx) {

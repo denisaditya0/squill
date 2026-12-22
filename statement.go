@@ -28,7 +28,7 @@ type rawStatement struct {
 }
 
 func (s *rawStatement) ToSQL() (string, []any, error) {
-	return render(s.db.d, rawExpr{s: s.query, args: s.args})
+	return renderWith(s.db, rawExpr{s: s.query, args: s.args})
 }
 
 // RawSQL returns a standalone raw SQL statement for commands that are not

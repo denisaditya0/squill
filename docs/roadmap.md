@@ -126,7 +126,8 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.9` | **Post-audit `exec` hardening** (non-breaking): `StructScan`/`StructAll` cache the column→field plan per result-set shape and reuse one destination slice (219 -> 22 allocations per 100 rows); `StmtCache` prepares outside the lock, adds `NewStmtCacheLimit`/`Len`, and stops caching failed prepares | released (`v0.3.9`) |
 | `0.3.10` | **Remaining audit slice + real-port fixes**: render hot-path and `internal/catalog`/`internal/site` allocations; `Or(…)` grouping fix; `squill.Index(expr, n)`; coverage floors + `cmd/catalog` 97.6%; CI runs once per push with `-race` and a nightly fuzz wheel | released (`v0.3.10`) |
 | `0.3.11` | **Port follow-through**: unqualified columns (`C`/`NewUnqualifiedField`), interval arithmetic with an explicit anchor (`SubInterval`, `pg.Ago`, pg clock anchors), `pg.AnyOf` for `= ANY($1)`, `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err`, `*Expr` comparators; statement corpus moved out of the repo, catalog 230/230 | released (`v0.3.11`) |
-| `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked` (**landed**), driver-free real-engine conformance (**landed**: generated scripts, engine CLIs in CI). See the handoff below | in progress |
+| `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked`, driver-free real-engine conformance (generated scripts, engine CLIs in CI). See the handoff below | released (`v0.4.0`) |
+| `0.4.1` | **Patch slice**: `DB.Supports(f)`, panic-free `ToSQL` on a zero-value builder (the README code fence had already been fixed in `0.2.x`) | in progress |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -206,9 +207,9 @@ belongs in `0.3.x`), and `DB.Interpolate` (deferred — see takeaway 6 above).
    tiers are dropped with it: Oracle stays covered by the codegen live workflow
    and the release-note verification, MariaDB has no separate dialect.
 
-Patch-sized items that do not need a minor: the broken README code fence around
-the prepared-statement sample, the zero-value `ToSQL` nil-deref guard, and
-`DB.Supports`.
+Patch-sized items that did not need a minor, shipped in `0.4.1`: `DB.Supports`
+and the zero-value `ToSQL` guard. The README code fence that was listed with
+them had already been fixed in `0.2.x`, so it is not part of the slice.
 
 Rules: catalog has no silently-missing construct (230/230 implemented); every dialect-specific
 behavior is a `features.go` cell with

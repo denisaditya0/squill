@@ -37,7 +37,7 @@ func (b *DropTableBuilder) Restrict() *DropTableBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropTableBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *DropTableBuilder) writeSQL(c *ctx) {
@@ -91,7 +91,7 @@ func (db *DB) Truncate(table string) *TruncateBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *TruncateBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *TruncateBuilder) writeSQL(c *ctx) {

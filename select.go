@@ -18,6 +18,13 @@ func New(d Dialect) *DB { return &DB{d: d} }
 // Dialect returns the dialect this factory renders for.
 func (db *DB) Dialect() Dialect { return db.d }
 
+// Supports reports whether the factory's dialect supports f natively. It is the
+// DB-level form of Dialect.Supports, for request paths that hold the factory
+// (a handler, a repository) but not the Dialect; emulated features return
+// false here, exactly as Dialect.Supports does. Use Dialect().Support(f) when
+// the emulated/unsupported distinction matters.
+func (db *DB) Supports(f Feature) bool { return db.d.Supports(f) }
+
 type lockMode int
 
 const (
@@ -288,7 +295,7 @@ func (s *SelectBuilder) Offset(n uint64) *SelectBuilder {
 
 // ToSQL renders the query for the factory's dialect.
 func (s *SelectBuilder) ToSQL() (string, []any, error) {
-	return render(s.db.d, s)
+	return renderWith(s.db, s)
 }
 
 func (s *SelectBuilder) writeSQL(c *ctx) {

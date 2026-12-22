@@ -154,7 +154,7 @@ func (u *UnionBuilder) Parenthesized() *UnionBuilder {
 
 // ToSQL renders the query for the factory's dialect.
 func (u *UnionBuilder) ToSQL() (string, []any, error) {
-	return render(u.db.d, u)
+	return renderWith(u.db, u)
 }
 
 func (u *UnionBuilder) writeSQL(c *ctx) {
@@ -263,7 +263,7 @@ func (db *DB) Values(rows ...[]any) *ValuesBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (v *ValuesBuilder) ToSQL() (string, []any, error) {
-	return render(v.db.d, v)
+	return renderWith(v.db, v)
 }
 
 func (v *ValuesBuilder) writeSQL(c *ctx) {

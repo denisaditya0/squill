@@ -237,7 +237,7 @@ func (b *AlterTableBuilder) RenameTable(newName string) *AlterTableBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *AlterTableBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *AlterTableBuilder) writeSQL(c *ctx) {

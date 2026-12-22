@@ -64,7 +64,7 @@ func (b *CreateSequenceBuilder) Cycle() *CreateSequenceBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateSequenceBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *CreateSequenceBuilder) writeSQL(c *ctx) {
@@ -130,7 +130,7 @@ func (b *DropSequenceBuilder) IfExists() *DropSequenceBuilder {
 
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropSequenceBuilder) ToSQL() (string, []any, error) {
-	return render(b.db.d, b)
+	return renderWith(b.db, b)
 }
 
 func (b *DropSequenceBuilder) writeSQL(c *ctx) {
