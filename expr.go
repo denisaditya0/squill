@@ -465,8 +465,13 @@ func NotExists(q Expr) Expr { return existsExpr{q: q, not: true} }
 
 // ---------- boolean combinators ----------
 
+const (
+	andOp = " AND "
+	orOp  = " OR "
+)
+
 type condList struct {
-	op    string // " AND " or " OR "
+	op    string // andOp or orOp
 	items []Expr
 }
 
@@ -487,11 +492,11 @@ func (cl condList) writeSQL(c *ctx) {
 
 // And joins conditions with AND. nil conditions are dropped, so optional
 // filters can be passed directly. With no remaining conditions it returns nil.
-func And(conds ...any) Expr { return flattenConds(" AND ", conds) }
+func And(conds ...any) Expr { return flattenConds(andOp, conds) }
 
 // Or joins conditions with OR. nil conditions are dropped. With no remaining
 // conditions it returns nil.
-func Or(conds ...any) Expr { return flattenConds(" OR ", conds) }
+func Or(conds ...any) Expr { return flattenConds(orOp, conds) }
 
 func flattenConds(op string, conds []any) Expr {
 	var items []Expr

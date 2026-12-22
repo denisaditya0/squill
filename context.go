@@ -77,9 +77,19 @@ func writeDDLExpr(c *ctx, e Expr) {
 
 // writeDDLConds renders ANDed DDL predicates with the bound-parameter check.
 func writeDDLConds(c *ctx, conds []Expr) {
+	multi := len(conds) > 1
 	for i, cond := range conds {
 		if i > 0 {
 			c.write(" AND ")
+		}
+		if condNeedsParens(cond, multi) {
+			c.writeByte('(')
+			writeDDLExpr(c, cond)
+			c.writeByte(')')
+			if c.err != nil {
+				return
+			}
+			continue
 		}
 		writeDDLExpr(c, cond)
 		if c.err != nil {

@@ -44,6 +44,16 @@ real-engine conformance, with no signature changes. See
 - `gen` tests for `WriteFiles` target validation, hand-written `rows.go`
   preservation, `ValidateDSN` and DSN file resolution — 84.8% -> 85.1%.
 
+### Fixed
+
+- **`Or(...)` passed as one item of a condition list lost its parentheses** -
+  `Where(a, Or(b, c))` rendered `a AND b OR c`, which SQL parses as
+  `(a AND b) OR c`: a **broader** filter than written, so the query returned
+  rows it should have excluded. Every `AND`-chained site is now covered
+  (SELECT `WHERE`/`HAVING`, UPDATE/DELETE `WHERE`, the upsert update predicate
+  and partial-index predicates). `Or` groups nested inside `And` were already
+  correct, and a lone `Or` group still renders without redundant parentheses.
+
 ## [0.3.9] - 2026-12-22
 
 Post-audit `exec` hardening: struct scanning resolves its column→field plan

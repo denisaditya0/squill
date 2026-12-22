@@ -132,7 +132,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Sets | `In(vals...)`, `NotIn(vals...)`, `InQuery(q)`, `NotInQuery(q)` | ✅ | empty `In` → `1 = 0`; empty `NotIn` → `1 = 1` |
 | Subqueries | `Exists(q)`, `NotExists(q)`, `Subquery(q, alias)` | ✅ | `Subquery` for `FROM`/`JOIN` (alias optional); nil subqueries fail at ToSQL with clear errors |
 | Scalar subquery | `Scalar[T](q)` | ✅ | rendered `(SELECT ...)` as a typed `Value[T]`: usable in projections (`As(Scalar[int64](q), "n")`), predicates/arithmetic (`Scalar[int64](q).Gt(5)`, `EqExpr`), `Update.Set`, `Insert.Values`/`RowVals`, `RETURNING`. Correlated subqueries reference outer `Field`s normally |
-| Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; nested `Or` auto-parenthesised |
+| Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; an `Or` group is parenthesised wherever it sits inside an `AND` chain (WHERE, HAVING, DML `Where`, upsert predicate, partial-index predicate); `Not` always parenthesises its operand |
 | Ordering terms | `Asc(e)`, `Desc(e)`, `.NullsFirst()`, `.NullsLast()` | ✅ | |
 | Aliasing | `As(x, alias)` | ✅ | |
 | Bound value | `Val[T](v)` | ✅ | bound parameter, usable anywhere an `Expr`/`Value[T]` is accepted |
