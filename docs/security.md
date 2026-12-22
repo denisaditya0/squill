@@ -216,7 +216,8 @@ explicit design decision.
     interpolated unescaped.
   - `-dsn` accepts only `env:NAME` or `file:PATH`; literal DSNs are rejected
     before any connection attempt, so credentials cannot leak through `ps` or
-    shell history. Errors name the driver/step, never the DSN value.
+    shell history. Driver errors have the resolved DSN replaced with `<dsn>`
+    before wrapping (tested), so even a chatty driver cannot log the secret.
   - Live introspection sets a read-only session (`SET SESSION CHARACTERISTICS
     AS TRANSACTION READ ONLY` and equivalents), uses one connection with a
     context deadline (default 30s), and scans text only (`sql.NullString`).

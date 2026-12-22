@@ -203,6 +203,24 @@ users, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])</pre>
   </div>
 </section>
 
+<section id="codegen">
+  <div class="wrap">
+    <h2>Code generation (<code>squill/gen</code>)</h2>
+    <p><code>cmd/squill-gen</code> writes typed <code>Table</code>/<code>Field</code> constants and optional row structs from a <code>squill-schema/1</code> JSON document, a <code>squill-harvest/1</code> stream, the documented DDL subset, or a live database through <code>-dsn</code>. Output is deterministic and <code>gofmt</code>-clean; the generator itself imports no database driver - live introspection links the driver in <em>your</em> module.</p>
+    <p>{{.CodegenTypes}} SQL types are mapped across {{.CodegenDialect}} dialects (catalog/codegen). Harvest pipelines feed codegen without a driver:</p>
+    <table>
+      <thead><tr><th>Dialect</th><th>Types mapped</th><th>Harvest client</th></tr></thead>
+      <tbody>
+      {{range .Codegen}}
+        <tr><td><code>{{.Dialect}}</code></td><td>{{if .Defined}}{{.Count}}{{else}}not defined{{end}}</td><td>{{if eq .Dialect "postgresql"}}psql -At{{else if eq .Dialect "mysql"}}mysql -N -B -r{{else if eq .Dialect "sqlite"}}sqlite3{{else}}sqlplus{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    <p>All five harvest pipelines are verified live. <code>-dsn</code> works for any dialect whose driver you link; it is verified with <code>pgx</code> and <code>lib/pq</code> against PostgreSQL 16.16, producing byte-identical output.</p>
+    <p>Runnable codegen examples: <a href="examples.html">examples.html</a>. Design and trust boundaries: <code>docs/codegen.md</code>. Verified live against PostgreSQL, MySQL, SQLite, Oracle 26ai and Oracle 11g XE.</p>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <h2>What's inside today</h2>

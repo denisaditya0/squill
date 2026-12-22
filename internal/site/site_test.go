@@ -178,7 +178,7 @@ func TestRunRepo(t *testing.T) {
 		t.Fatalf("Run(repo): %v", err)
 	}
 	index := readFile(t, filepath.Join(out, "index.html"))
-	for _, want := range []string{"Dialect support matrix", "Surface progress", "What's inside today", "Backlog", "Coverage profile not provided"} {
+	for _, want := range []string{"Dialect support matrix", "Surface progress", "What's inside today", "Backlog", "Coverage profile not provided", "Code generation", "catalog/codegen"} {
 		if !strings.Contains(index, want) {
 			t.Errorf("repo index.html missing %q", want)
 		}

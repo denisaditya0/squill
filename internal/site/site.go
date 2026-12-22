@@ -179,6 +179,9 @@ type indexData struct {
 	FeatureCount   int
 	DialectCount   int
 	HarvestedCount int
+	Codegen        []catalog.CodegenMapSummary
+	CodegenTypes   int
+	CodegenDialect int
 }
 
 // buildMatrix derives the landing-page dialect matrix from the runtime dialect
@@ -247,6 +250,10 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	maps, err := catalog.LoadCodegenMaps(root, c)
+	if err != nil {
+		return err
+	}
 	rep := catalog.BuildReport(c, fns)
 
 	modulePath, base, err := moduleInfo(root)
@@ -276,6 +283,10 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 			harvested++
 		}
 	}
+	codegenTypes := 0
+	for _, m := range maps {
+		codegenTypes += m.Count
+	}
 	data := indexData{
 		Report:         rep,
 		Coverage:       cov,
@@ -284,6 +295,9 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 		FeatureCount:   len(squill.AllFeatures),
 		DialectCount:   len(dialects),
 		HarvestedCount: harvested,
+		Codegen:        maps,
+		CodegenTypes:   codegenTypes,
+		CodegenDialect: len(maps),
 	}
 
 	indexHTML, err := render(indexTmpl, "index.tmpl", data)

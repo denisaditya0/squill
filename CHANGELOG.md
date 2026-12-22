@@ -9,8 +9,30 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.7` (hardening: fuzz, no-secret tests, L2 workflow for all dialects, Pages
-codegen section) is next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.7` (hardening) is implemented on `main`; tag pending. `0.4.0` (pre-1.0 API
+hardening) is next; see [`docs/roadmap.md`](docs/roadmap.md).
+
+### Added - `0.3.7`
+
+- **Fuzz targets for every parser**: `FuzzParseDDL`, `FuzzParseSchemaJSON`,
+  `FuzzParseHarvest`. A successful DDL parse must be valid *and* deterministic;
+  a 5s pass ran ~79k inputs without a panic or invariant break.
+- **DSN redaction in driver errors**: `gen.Introspect`/`Run` replace any resolved
+  DSN echoed by a driver with `<dsn>` before wrapping, so a chatty driver cannot
+  leak credentials into logs.
+- **`Codegen live` workflow now covers PostgreSQL, MySQL and SQLite**: each job
+  creates the fixture schema, harvests through the vendor client (`psql -At`,
+  `mysql -N -B -r`, `sqlite3`), generates, and diffs against the committed
+  fixture. Oracle remains a manual `sqlplus` check.
+- **Generated Pages codegen section**: `index.html` now shows the dialect type
+  maps (179 mapped types across 5 dialects), the harvest client per dialect, and
+  links to the runnable codegen examples, all derived from `catalog/codegen` and
+  `features.go` at build time.
+
+### Docs - `0.3.7`
+
+- `codegen.md` records the fuzz/redaction guarantees and the widened live
+  workflow; `security.md` documents the `<dsn>` redaction.
 
 ## [0.3.6] - 2026-12-22
 

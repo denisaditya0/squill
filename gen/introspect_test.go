@@ -210,3 +210,28 @@ func TestRunRequiresOut(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestIntrospectRedactsDSNFromDriverErrors(t *testing.T) {
+	fakedriver.Clear()
+	t.Cleanup(fakedriver.Clear)
+	const secret = "postgres://user:topsecret@localhost:5432/db?sslmode=disable"
+	fakedriver.Set(secret, func(string) ([]string, [][]driver.Value, error) {
+		return nil, nil, fmt.Errorf("cannot connect using %s", secret)
+	})
+	t.Setenv("SQUILL_REDACT_DSN", secret)
+
+	_, err := gen.Introspect(context.Background(), gen.Config{
+		Dialect: "postgresql",
+		Driver:  fakedriver.DriverName,
+		DSN:     "env:SQUILL_REDACT_DSN",
+	})
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if strings.Contains(err.Error(), "topsecret") {
+		t.Fatalf("error leaked the DSN: %v", err)
+	}
+	if !strings.Contains(err.Error(), "<dsn>") {
+		t.Fatalf("error should mark the redacted DSN: %v", err)
+	}
+}

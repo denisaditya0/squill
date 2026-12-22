@@ -3,6 +3,7 @@ package gen
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -102,7 +103,7 @@ func Introspect(ctx context.Context, cfg Config) (Schema, error) {
 
 	db, err := sql.Open(cfg.Driver, dsn)
 	if err != nil {
-		return Schema{}, fmt.Errorf("gen: %w", driverHint(cfg.Driver, err))
+		return Schema{}, fmt.Errorf("gen: %w", driverHint(cfg.Driver, redact(err, dsn)))
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -116,11 +117,11 @@ func Introspect(ctx context.Context, cfg Config) (Schema, error) {
 	defer cancel()
 
 	if _, err := db.ExecContext(ctx, stmt); err != nil {
-		return Schema{}, fmt.Errorf("gen: read-only session: %w", driverHint(cfg.Driver, err))
+		return Schema{}, fmt.Errorf("gen: read-only session: %w", driverHint(cfg.Driver, redact(err, dsn)))
 	}
 	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
-		return Schema{}, fmt.Errorf("gen: introspection query: %w", driverHint(cfg.Driver, err))
+		return Schema{}, fmt.Errorf("gen: introspection query: %w", driverHint(cfg.Driver, redact(err, dsn)))
 	}
 	defer rows.Close()
 
@@ -136,9 +137,23 @@ func Introspect(ctx context.Context, cfg Config) (Schema, error) {
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return Schema{}, fmt.Errorf("gen: introspection query: %w", err)
+		return Schema{}, fmt.Errorf("gen: introspection query: %w", redact(err, dsn))
 	}
 	return ParseHarvest([]byte(b.String()), cfg.Dialect)
+}
+
+// redact removes the resolved DSN from a driver error so credentials never
+// reach logs or the terminal.
+func redact(err error, secret string) error {
+	if err == nil || secret == "" {
+		return err
+	}
+	msg := err.Error()
+	cleaned := strings.ReplaceAll(msg, secret, "<dsn>")
+	if cleaned == msg {
+		return err
+	}
+	return errors.New(cleaned)
 }
 
 // driverHint turns database/sql's "unknown driver" into actionable guidance.
