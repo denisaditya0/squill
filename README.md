@@ -362,13 +362,18 @@ Next (ordered, each handed off before release):
 - `0.3.7` (**released**: `v0.3.7`) - hardening: fuzz targets for the
   DDL/JSON/harvest parsers, DSN redaction in driver errors, `Codegen live`
   workflow for PostgreSQL/MySQL/SQLite, generated codegen section on the Pages
-  site. This closes the `0.3.x` line.
+  site.
 - `0.3.8` (**released**: `v0.3.8`) - post-audit codegen hardening:
   harvest header/literal injection fixes, Go type-expression validation, Oracle
   read-only transaction, atomic ownership-checked writes, DSN/caps/tag fixes,
   O(n²) removals and wide-catalog benchmarks. See
   [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md); core/exec/site/CI findings are
   scheduled for `0.4.0`.
+- `0.3.9` (**released**: `v0.3.9`) - post-audit `exec` hardening
+  (non-breaking): `StructAll` resolves the column→field plan once per result set
+  and reuses one destination slice (219 -> 22 allocations per 100 rows), and
+  `StmtCache` prepares outside its lock, gains `NewStmtCacheLimit`/`Len`, and
+  stops caching failed prepares.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests
