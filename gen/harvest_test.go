@@ -474,3 +474,53 @@ func TestParseHarvestOracleLiveFixture(t *testing.T) {
 		}
 	}
 }
+
+// TestParseHarvestOracle11LiveFixture pins a real Oracle 11g capture
+// (SYS.USER$ and SYS.ALERT_QT via sqlplus), including DATE -> time.Time,
+// NUMBER -> string and the one PK-bearing table.
+func TestParseHarvestOracle11LiveFixture(t *testing.T) {
+	src, err := os.ReadFile("../testdata/harvest/oracle11_live.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ParseHarvest(src, "")
+	if err != nil {
+		t.Fatalf("ParseHarvest: %v", err)
+	}
+	if s.Dialect != "oracle11" || len(s.Names) != 1 || s.Names[0].Name != "SYS" {
+		t.Fatalf("schema = %+v", s)
+	}
+	var alertQT *Table
+	for i := range s.Names[0].Tables {
+		if s.Names[0].Tables[i].Name == "ALERT_QT" {
+			alertQT = &s.Names[0].Tables[i]
+		}
+	}
+	if alertQT == nil {
+		t.Fatalf("ALERT_QT missing: %+v", s.Names[0].Tables)
+	}
+	if len(alertQT.PrimaryKey) != 1 || alertQT.PrimaryKey[0] != "MSGID" {
+		t.Errorf("ALERT_QT primary key = %v, want [MSGID]", alertQT.PrimaryKey)
+	}
+
+	tm, err := LoadTypeMap("../catalog/codegen/oracle11.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := Generate(s, Config{Dialect: "oracle11", Package: "dbschema", TypeMap: tm})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	out := string(files["schema.go"])
+	for _, want := range []string{
+		`var User = squill.NewTable("USER$")`,
+		`NewField[time.Time](User, "CTIME")`,
+		`NewField[string](User, "USER#")`,
+		`var AlertQt = squill.NewTable("ALERT_QT")`,
+		`NewField[[]byte](AlertQt, "MSGID")`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("live Oracle 11g output missing %q:\n%s", want, out)
+		}
+	}
+}

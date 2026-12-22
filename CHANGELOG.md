@@ -30,10 +30,12 @@ on `main`; tag pending. `0.3.7` (hardening) is next; see
   otherwise; Oracle requires `SCHEMA.TABLE`; both fail closed with a clear
   message rather than guessing the connected database/schema.
 - **Oracle harvest live check**: `harvest -dialect oracle12 -schema sys` ran
-  read-only against Oracle 26ai Free through `sqlplus` (25,393 rows). Two real
-  findings fixed: hidden/virtual columns with `COLUMN_ID = NULL` are excluded,
-  and `SYS.ARGUMENT$` (`PROCEDURE$` vs `PROCEDURE#`) correctly trips the
-  identifier-collision error.
+  read-only against Oracle 26ai Free (25,393 rows) **and** `-dialect oracle11`
+  against Oracle 11g XE (10,253 rows) through `sqlplus`. Findings fixed:
+  hidden/virtual columns with `COLUMN_ID = NULL` are excluded; the primary-key
+  probe uses a `LEFT JOIN` instead of a correlated `EXISTS` (the EXISTS form
+  made 11g sit for minutes); and `SYS.ARGUMENT$` (`PROCEDURE$` vs `PROCEDURE#`)
+  correctly trips the identifier-collision error.
 
 ### Fixed - `0.3.6`
 
@@ -41,14 +43,17 @@ on `main`; tag pending. `0.3.7` (hardening) is next; see
   constraint keyword); it now marks the column as an identity column.
 - **Oracle hidden columns** produced a `squill-harvest/1` row with an empty
   position, which failed parsing; they are now excluded.
+- **Oracle primary-key probe** used a correlated `EXISTS` that made Oracle 11g
+  take minutes for the SYS catalog; it is a `LEFT JOIN` against the PK columns
+  now (26ai output is byte-identical, 11g returns in seconds).
 - **MySQL table options after `)`** were rejected as "unsupported table
   option"; the documented option set is now parsed and ignored.
 
 ### Docs - `0.3.6`
 
 - `codegen.md` DDL section rewritten per dialect, including qualification
-  rules; `reference.md`, README and release notes updated. Oracle 11g is
-  explicitly marked as not live-verified.
+  rules; `reference.md`, README and release notes updated. Oracle 26ai and 11g
+  XE harvest are documented as live-verified.
 
 ## [0.3.5] - 2026-12-22
 

@@ -298,14 +298,13 @@ CI runs the loop against a real server in the **Codegen live** workflow
 schema fixture → `harvest` → `psql -At` → `-json` → diff against the committed
 golden.
 
-Live verification status: PostgreSQL 16.16, sqlite3, MySQL 8.4.13 and Oracle
-26ai Free have been run end to end. Captured output is committed
-(`pg_live16.tsv`, `sqlite_live.tsv`, `mysql_live.tsv`, `oracle12_live.tsv`) and
-tests assert the PostgreSQL/SQLite/MySQL captures generate the same code as the
-hand-written fixtures; `oracle12_live.tsv` is a `SYS.OBJ$` sample pinning real
-`NUMBER`/`VARCHAR2`/`DATE`/`RAW` spellings. Oracle **11g** was not live-verified
-(the instance would not open in time); run `testdata/harvest/oracle11.tsv`'s SQL
-with sqlplus against 11g before relying on that dialect.
+Live verification status: PostgreSQL 16.16, sqlite3, MySQL 8.4.13, Oracle 26ai
+Free and Oracle 11g XE have been run end to end. Captured output is committed
+(`pg_live16.tsv`, `sqlite_live.tsv`, `mysql_live.tsv`, `oracle12_live.tsv`,
+`oracle11_live.tsv`) and tests assert the PostgreSQL/SQLite/MySQL captures
+generate the same code as the hand-written fixtures. The Oracle captures are
+`SYS.OBJ$` (26ai) and `SYS.USER$`/`SYS.ALERT_QT` (11g) samples pinning real
+`NUMBER`/`VARCHAR2`/`DATE`/`RAW` spellings and one declared primary key.
 
 This is the recommended production path: it keeps credentials in tools that
 are already audited and needs no new dependency.

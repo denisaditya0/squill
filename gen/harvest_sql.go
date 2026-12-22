@@ -224,22 +224,24 @@ FROM (
                ELSE c.data_type
            END                         AS type,
            CASE WHEN c.nullable = 'Y' THEN '1' ELSE '0' END AS nullable,
-           CASE WHEN EXISTS (
-               SELECT 1
-               FROM all_constraints k
-               JOIN all_cons_columns kc
-                 ON kc.owner = k.owner
-                AND kc.constraint_name = k.constraint_name
-               WHERE k.constraint_type = 'P'
-                 AND k.owner = c.owner
-                 AND k.table_name = c.table_name
-                 AND kc.column_name = c.column_name
-           ) THEN '1' ELSE '0' END     AS pk,
+           CASE WHEN k.column_name IS NULL THEN '0' ELSE '1' END AS pk,
            c.column_id                 AS pos
     FROM all_tables t
     JOIN all_tab_columns c
       ON c.owner = t.owner
      AND c.table_name = t.table_name
+    LEFT JOIN (
+        SELECT k.owner, k.table_name, kc.column_name
+        FROM all_constraints k
+        JOIN all_cons_columns kc
+          ON kc.owner = k.owner
+         AND kc.constraint_name = k.constraint_name
+         AND kc.table_name = k.table_name
+        WHERE k.constraint_type = 'P'
+    ) k
+      ON k.owner = c.owner
+     AND k.table_name = c.table_name
+     AND k.column_name = c.column_name
     WHERE %[5]s
       AND c.column_id IS NOT NULL
       AND t.nested = 'NO'
