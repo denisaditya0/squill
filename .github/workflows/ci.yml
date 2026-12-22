@@ -23,7 +23,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: go.mod
+          # Pinned, not parsed from go.mod: setup-go reads the `go` directive,
+          # which would float to the newest 1.27.x and shift the coverage floors.
+          go-version: "1.27.5"
       # The module has no dependencies, so setup-go's module cache finds no
       # go.sum to key on; cache the build cache explicitly instead.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4

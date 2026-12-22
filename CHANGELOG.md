@@ -43,6 +43,14 @@ real-engine conformance, with no signature changes. See
   error paths and the unharvested/undefined report — 67.6% -> 97.6%.
 - `gen` tests for `WriteFiles` target validation, hand-written `rows.go`
   preservation, `ValidateDSN` and DSN file resolution — 84.8% -> 85.1%.
+- `gen` DDL variant tests: referential actions, MySQL table options, Oracle
+  `USING INDEX`, SQLite `WITHOUT ROWID`/`STRICT`, plus the fail-closed messages
+  for forms the parser does not model.
+- `squill.Index(expr, n)` - array subscripting: `(array_agg(x ORDER BY y))[1]`.
+  Reported by a real port that had to hand-write it.
+- `go.mod` pins `toolchain go1.27.5`: statement coverage (and therefore the
+  floors) shifts between Go patch releases, so the enforcer and the developer
+  must run the same one.
 
 ### Fixed
 

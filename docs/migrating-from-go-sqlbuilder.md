@@ -138,7 +138,9 @@ and `nil` also need per-dialect forms.
 - No `BuildWithFlavor` equivalent: a statement is bound to its dialect at
   construction.
 - `Update.Set(col string, val any)` takes a **string** column and binds `val`;
-  pass `squill.Raw("credits + 1")` for expressions.
+  pass `squill.Raw("credits + 1")` for expressions. Qualify it
+  (`Set("users.name", v)`) in a multi-table `UPDATE ... JOIN`, or MySQL rejects
+  the unqualified column as ambiguous.
 - `IN` lists and bulk inserts are not split for you before `0.4.0`: a list over
   the server's bind budget (PostgreSQL/MySQL 65,535, SQLite 32,766, Oracle 1,000
   `IN` expressions) builds fine and fails at the server. Pre-split by hand, or
@@ -146,6 +148,30 @@ and `nil` also need per-dialect forms.
 - Render errors surface from `ToSQL()`, not from the builder call. Wrap the call
   site once instead of guessing.
 - No `sql.Named`; placeholders are positional and dialect-rewritten for you.
+
+### 5.1 Findings from real ports
+
+Three evaluations against production code (PostgreSQL + Oracle services) reported
+these. Two were not squill gaps; one was:
+
+| Reported | Reality |
+|---|---|
+| "`Where(a, Or(b, c))` renders `a AND b OR c`" | **Was a bug**, fixed: an `Or` group is now parenthesised in every `AND` chain. Regression test: `or_group_test.go`. |
+| "`EXTRACT(EPOCH ...)` has no typed form" | It does: `squill.Extract(squill.ExtractEpoch, field)` returns `Value[float64]`. Note the argument order — field token first. |
+| "no set-returning function as a `FROM` source" | It works: `squill.As(squill.Func[string]("jsonb_array_elements_text", tags), "tag")` is a valid `From(...)`/`Select(...)` operand. |
+| "no array subscripting, `(array_agg(x ORDER BY y))[1]`" | **Was a gap**, added: `squill.Index(expr, 1)`. |
+
+Two behaviours are intentional and need adapting, not fixing:
+
+- **A numbered placeholder cannot be reused.** `Raw("(? = '' OR col = ?)", v, v)`
+  renders `($1 = '' OR col = $2)` with the value bound twice. The SQL is
+  correct and PostgreSQL accepts the extra parameter, but the arg count grows
+  per reuse. If a harness asserts `distinct placeholders == len(args)`, relax it
+  to "`?` consumed == `len(args)`".
+- **`Limit`/`Offset` are inlined, not bound.** `LIMIT $1` becomes `LIMIT 20`.
+  That is deliberate (`uint64` is type-safe and avoids Oracle 12.1 bind quirks),
+  but it means a generic "bind everything" audit will flag it.
+
 
 ## 6. Open decisions (none block a port)
 
