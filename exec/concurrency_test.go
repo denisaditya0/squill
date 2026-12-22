@@ -11,11 +11,13 @@ import (
 
 // TestStmtCacheConcurrent exercises the prepared-statement cache from many
 // goroutines. It is meant to run under -race: the fake driver records calls
-// behind a mutex, and StmtCache must prepare each distinct SQL text once.
+// behind a mutex, and StmtCache must turn concurrent callers into exactly one
+// prepare per distinct SQL text.
 func TestStmtCacheConcurrent(t *testing.T) {
 	ctx := context.Background()
-	db, rec := openFake(t)
-	cache := sqlexec.NewStmtCache(db)
+	db, _ := openFake(t)
+	src := &countingRunner{DB: db}
+	cache := sqlexec.NewStmtCache(src)
 	defer cache.Close()
 
 	stmt := pg.Select(usersID).From(users)
@@ -40,7 +42,7 @@ func TestStmtCacheConcurrent(t *testing.T) {
 		t.Error(e)
 	}
 
-	if got := rec.prepareCount(); got < 1 {
-		t.Errorf("prepareCount = %d, want at least one prepare", got)
+	if got := src.count(); got != 1 {
+		t.Errorf("cache prepares = %d, want exactly 1 (concurrent callers must share one prepare)", got)
 	}
 }

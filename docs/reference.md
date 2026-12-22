@@ -362,10 +362,10 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 | `Tx.Exec/Query/QueryRow(ctx, stmt)` | ✅ | same as package funcs on the transaction |
 | `Tx.Savepoint(ctx, name)`, `Tx.RollbackTo(ctx, name)` | ✅ | name validated as identifier |
 | `exec.All[T]`, `exec.Fetch`, `exec.QueryRowScan` | ✅ | scan-callback collector, per-row callback, single-row scan; work with `*sql.DB`/`*sql.Conn`/`*sql.Tx` |
-| `exec.StructScan[T]`, `exec.StructAll[T]`, `exec.StructOne[T]` | ✅ | struct scanning by `db:"col"` tag or case-insensitive field name; flattened embedded structs (incl. `*Struct`), `db:"-"` skip, pointer/`sql.Scanner` fields for NULLs; unknown column is an error; `StructOne` returns `sql.ErrNoRows` when empty |
+| `exec.StructScan[T]`, `exec.StructAll[T]`, `exec.StructOne[T]` | ✅ | struct scanning by `db:"col"` tag or case-insensitive field name; flattened embedded structs (incl. `*Struct`), `db:"-"` skip, pointer/`sql.Scanner` fields for NULLs; unknown column is an error; `StructOne` returns `sql.ErrNoRows` when empty. The column→field mapping is cached per struct type and result-set shape; `StructAll` binds destinations once per result set and reuses them across rows |
 | `exec.Prepare(ctx, p, stmt)` → `*exec.Stmt` | ✅ | renders + prepares once (`SQL()`, `Exec`, `Query`, `QueryRow`, `Close`); reuses the same SQL and args, safe for concurrent use; rendering error returned before touching the DB |
 | `exec.StmtAll[T]`, `exec.StmtFetch`, `exec.StmtQueryRowScan` | ✅ | row helpers on a prepared `*Stmt` (e.g. `StmtAll(ctx, st, exec.StructScan[User])`) |
-| `exec.StmtCache` (`NewStmtCache(src)`) | ✅ | optional `Runner`+`RowQuerier` over `*sql.DB`/`*sql.Conn`/`*sql.Tx`: prepares each distinct SQL once, reuses `*sql.Stmt`, `Close()` releases them; `ExecContext`/`QueryContext` return `ErrStmtCacheClosed` after close; `QueryRowContext` delegates to the source on prepare error so Scan reports it (safe concurrently on `*sql.DB`) |
+| `exec.StmtCache` (`NewStmtCache(src)`, `NewStmtCacheLimit(src, max)`) | ✅ | optional `Runner`+`RowQuerier` over `*sql.DB`/`*sql.Conn`/`*sql.Tx`: prepares each distinct SQL once, reuses `*sql.Stmt`, `Close()` releases them; `ExecContext`/`QueryContext` return `ErrStmtCacheClosed` after close; `QueryRowContext` delegates to the source on prepare error so Scan reports it (safe concurrently on `*sql.DB`). Prepares run outside the cache lock, so distinct SQL never queues behind a slow prepare; same-SQL waiters honour their context. Unbounded by default; `NewStmtCacheLimit` evicts earliest-inserted statements and re-prepares on demand; `Len()` reports cached statements. Failed prepares are not cached |
 | `exec.ExecBatch`, `Tx.ExecBatch` | ✅ | sequential batch; stops at first render/exec error (error names statement index); wrap in `WithTx` for atomicity; prefer one multi-row `Insert`/`Values` for bulk writes |
 
 Cached prepared statements - pass the cache where a `Runner`/`RowQuerier` is
@@ -386,6 +386,11 @@ for i := 0; i < 3; i++ {
 The cache is a thin wrapper: it never rewrites SQL, so a `StmtCache` over a
 `*sql.Tx` keeps the transaction's statement lifetime, and `Close()` releases
 every statement it prepared.
+
+Paginated SQL renders a distinct text per limit/offset, which would grow an
+unbounded cache forever. Use `NewStmtCacheLimit(db, n)` when callers can
+generate unbounded statement shapes; it evicts the earliest-inserted statement
+and re-prepares on demand.
 
 ## 8. Codegen (`squill/gen`)
 

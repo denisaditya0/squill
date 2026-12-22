@@ -35,6 +35,11 @@ type recorder struct {
 	failOn        string
 	failPrepareOn string
 	prepares      int
+	stmtCloses    int
+	gateOn        string
+	gate          chan struct{}
+	gateStart     chan struct{}
+	signalled     sync.Once
 }
 
 func (r *recorder) add(s string) {
@@ -73,6 +78,46 @@ func (r *recorder) prepareCount() int {
 	return r.prepares
 }
 
+func (r *recorder) stmtCloseCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.stmtCloses
+}
+
+// blockPrepare makes the driver block inside Prepare for queries containing
+// on until release is called. started is closed once such a prepare has
+// entered the block, so tests can wait without sleeping.
+func (r *recorder) blockPrepare(on string) (started <-chan struct{}, release func()) {
+	gate := make(chan struct{})
+	start := make(chan struct{})
+	r.mu.Lock()
+	r.gateOn, r.gate, r.gateStart = on, gate, start
+	r.mu.Unlock()
+	var once sync.Once
+	release = func() {
+		once.Do(func() {
+			r.mu.Lock()
+			r.gateOn, r.gate, r.gateStart = "", nil, nil
+			r.mu.Unlock()
+			close(gate)
+		})
+	}
+	return start, release
+}
+
+func (r *recorder) waitGate(query string) {
+	r.mu.Lock()
+	gate, on, start := r.gate, r.gateOn, r.gateStart
+	r.mu.Unlock()
+	if gate == nil || on == "" || !strings.Contains(query, on) {
+		return
+	}
+	if start != nil {
+		r.signalled.Do(func() { close(start) })
+	}
+	<-gate
+}
+
 func (r *recorder) results() (cols []string, rows [][]driver.Value, failOn string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -96,6 +141,7 @@ func (c *fakeConn) Prepare(query string) (driver.Stmt, error) {
 	c.rec.prepares++
 	fail := c.rec.failPrepareOn
 	c.rec.mu.Unlock()
+	c.rec.waitGate(query)
 	if fail != "" && strings.Contains(query, fail) {
 		return nil, fmt.Errorf("fake prepare failure for %q", query)
 	}
@@ -112,7 +158,13 @@ type fakeStmt struct {
 	query string
 }
 
-func (s *fakeStmt) Close() error  { return nil }
+func (s *fakeStmt) Close() error {
+	s.rec.mu.Lock()
+	s.rec.stmtCloses++
+	s.rec.mu.Unlock()
+	return nil
+}
+
 func (s *fakeStmt) NumInput() int { return -1 }
 func (s *fakeStmt) Exec(args []driver.Value) (driver.Result, error) {
 	s.rec.add("EXEC " + s.query + formatArgs(args))
@@ -169,7 +221,7 @@ func (r *fakeRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-func openFake(t *testing.T) (*sql.DB, *recorder) {
+func openFake(t testing.TB) (*sql.DB, *recorder) {
 	t.Helper()
 	rec := &recorder{}
 	dsn := fmt.Sprintf("dsn-%d", fakeDSN.Add(1))

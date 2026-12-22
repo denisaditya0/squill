@@ -14,6 +14,27 @@ is next; see [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
 
+### Added
+
+- `exec.NewStmtCacheLimit(src, max)` bounds a `StmtCache`: the earliest-inserted
+  statement is closed and evicted, and a later call re-prepares it instead of
+  observing a closed statement. `StmtCache.Len()` reports cached statements.
+  `NewStmtCache` stays unbounded, which suits fixed statement shapes but leaks
+  under paginated SQL.
+
+### Changed
+
+- `exec.StmtCache` prepares outside the cache lock (no unrelated statement
+  queues behind a slow prepare), same-SQL waiters abandon the wait when their
+  context is done, and a failed prepare is no longer cached. `Close` during an
+  in-flight prepare closes the racing statement and returns
+  `ErrStmtCacheClosed` to that caller.
+- `exec.StructAll` resolves the column→field mapping once per result set and
+  reuses one destination slice across rows: scanning 100 rows drops from 219 to
+  22 allocations per query. The mapping is cached per struct type and column
+  shape (bounded at 32 shapes per type). Results are unchanged, including
+  embedded-pointer fields, which are still allocated per row.
+
 ## [0.3.8] - 2026-12-22
 
 Codegen slice 9: post-audit hardening from the security and performance review
