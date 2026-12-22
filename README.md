@@ -100,18 +100,19 @@ helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.2.2
+go get github.com/denisaditya0/squill@v0.2.11
 ```
 
 Core has zero third-party dependencies; `squill/exec` uses only the standard
-library. Release history: [`CHANGELOG.md`](CHANGELOG.md).
+library. Both require **Go 1.27+** (since `v0.2.11`; `v0.2.10` and earlier
+accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Docs
 
 - [`CHANGELOG.md`](CHANGELOG.md) - releases, `0.1.x` hardening plan, versioning
 - [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
-- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and ordered `0.2.x` → `0.4.0` handoff plan
+- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.6.0` plan (`0.3.0` codegen → `0.4.0` migrations → `0.5.0` SQL-first import/advisor → `0.6.0` dialect expansion)
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
 - Landing page: <https://denisaditya0.github.io/squill/> · catalog & progress: <https://denisaditya0.github.io/squill/catalog.html> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
@@ -310,7 +311,8 @@ embedded structs, pointer/`sql.Scanner` NULL fields), and
 
 Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 `docs/roadmap.md` records the cross-language SQL-builder survey and the
-`0.2.x` → `0.3.0` codegen → `0.4.0` migration handoff plan.
+`0.2.x` → `0.6.0` handoff plan (`0.3.0` codegen, `0.4.0` migrations, `0.5.0`
+SQL-first import/advisor, `0.6.0` dialect expansion).
 
 ## Notes
 
@@ -329,20 +331,21 @@ Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 Catalog constructs: **221/221 implemented (100%)** across PostgreSQL, MySQL,
 SQLite and Oracle 12c+/11g - see the live catalog page.
 
+`0.2.x` is closed: the core builder and `exec` are feature-complete for the
+five built-in dialects, with a validated custom-dialect builder and a
+capability matrix as the single source of truth.
 
-Next:
+Next (ordered, each handed off before release):
 
-- `squill/exec` additions: prepared-statement reuse (`Prepare`), struct scanning
-  helpers, and batch guidance.
-- `cmd/squill-gen`: schema codegen (offline DDL and live DSN introspection) into
-  typed `Table`/`Field` schema files and row structs.
-- Migration tools (after codegen): cross-dialect `Render(dialect)` /
-  portability checks, schema + row copy between databases using generated row
-  structs.
-- Remaining extras: `QUALIFY`, richer `ALTER TABLE` (modify type/default,
-  constraints, rename table), more `Type`s (Time, Bit, Interval, arrays),
-  views/sequences.
-- Testing layers: real-engine integration suite in CI (SQLite/PostgreSQL/MySQL/
-  Oracle containers), fuzz/property tests for placeholder/arg invariants.
+- `0.3.0` - `cmd/squill-gen`: schema codegen from offline DDL/JSON first
+  (stdlib-only), then optional live DSN introspection in a separate module;
+  emits typed `Table`/`Field` schema files and row structs.
+- `0.4.0` - migration tools: cross-dialect portability checks and schema/row
+  copy driven by squill's own AST plus the capability matrix.
+- `0.5.0` - SQL-first import/advisor as an optional separate module: parse raw
+  SQL/DDL into squill nodes for a documented safe subset, plus advisor reports;
+  unsupported constructs fail closed, never a silent transpile.
+- `0.6.0` - dialect expansion (SQL Server / MariaDB / DuckDB) through the
+  custom-dialect builder.
 
 Run `go test ./...` from this directory.

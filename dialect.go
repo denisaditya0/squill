@@ -1,10 +1,3 @@
-// package squill is a dialect-first, AST-based SQL query builder.
-//
-// Nothing in the expression tree knows about a database: the target dialect is
-// fixed when you create a *DB factory (squill.New(squill.Postgres), pg.Default, ...)
-// and resolved once at render time. Values are always bound; identifiers are
-// quoted per dialect; features a dialect lacks are emulated when deterministic
-// and rejected with *UnsupportedError otherwise.
 package squill
 
 import (

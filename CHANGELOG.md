@@ -11,6 +11,17 @@ tag versions both (see *Versioning* at the bottom).
 
 `0.3.0` preparation - codegen (`cmd/squill-gen`) handoff; no code yet.
 
+### Docs
+
+- **Package documentation** now lives in `doc.go` and is expanded for pkg.go.dev:
+  the single render pass and placeholder numbering, the trust boundaries (bound
+  values, code-defined identifiers, deterministic emulation or
+  `*UnsupportedError`), a runnable example, built-in and custom dialects,
+  `squill/exec`, and links to the reference and security docs.
+- `README`: install pin updated to `v0.2.11`, the Go 1.27 requirement stated,
+  and the roadmap section rewritten for the `0.3.0` → `0.6.0` plan (it still
+  listed `0.2.x` work that had shipped).
+
 ## [0.2.11] - 2026-12-22
 
 Final `0.2.x` maintenance: require Go 1.27; no API changes.
