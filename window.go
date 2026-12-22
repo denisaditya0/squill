@@ -96,7 +96,9 @@ func (b FrameBound) writeSQL(c *ctx) {
 		return
 	}
 	if b.unit != "" {
-		writeIntervalLiteral(c, b.n, b.unit)
+		if !writeIntervalLiteral(c, b.n, b.unit) && c.err == nil {
+			c.unsupported(FeatureWindowRangeInterval)
+		}
 	} else {
 		c.write(strconv.FormatUint(b.n, 10))
 	}
@@ -139,12 +141,14 @@ func FollowingInterval(n uint64, unit IntervalUnit) FrameBound {
 	return FrameBound{kind: frameFollowing, n: n, unit: unit}
 }
 
-// writeIntervalLiteral renders INTERVAL <n> <unit> using the dialect's interval
-// syntax (standard SQL on PostgreSQL/Oracle, MySQL's INTERVAL n UNIT form).
-func writeIntervalLiteral(c *ctx, n uint64, unit IntervalUnit) {
+// writeIntervalLiteral writes INTERVAL n UNIT in the dialect's own syntax and
+// reports whether the dialect has one at all: `INTERVAL '1' DAY` (PostgreSQL,
+// Oracle) or `INTERVAL 1 DAY` (MySQL). A dialect with no interval syntax
+// returns false so the caller can name the capability it needs.
+func writeIntervalLiteral(c *ctx, n uint64, unit IntervalUnit) bool {
 	if !intervalUnits[unit] {
 		c.fail(fmt.Errorf("squill: interval unit %q is not one of YEAR/MONTH/DAY/HOUR/MINUTE/SECOND", unit))
-		return
+		return false
 	}
 	style := intervalNone
 	if st, ok := c.d.(intervalStyler); ok {
@@ -162,8 +166,9 @@ func writeIntervalLiteral(c *ctx, n uint64, unit IntervalUnit) {
 		c.writeByte(' ')
 		c.write(string(unit))
 	default:
-		c.unsupported(FeatureWindowRangeInterval)
+		return false
 	}
+	return true
 }
 
 type frameClause struct {

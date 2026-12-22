@@ -339,7 +339,7 @@ dialect expansion).
 
 ## Roadmap
 
-Catalog constructs: **224/225 implemented (99.6%)** across PostgreSQL, MySQL,
+Catalog constructs: **225/226 implemented (99.6%)** across PostgreSQL, MySQL,
 SQLite and Oracle 12c+/11g - see the live catalog page.
 
 `0.2.x` is closed: the core builder and `exec` are feature-complete for the

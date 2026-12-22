@@ -6,14 +6,16 @@ import (
 	"github.com/denisaditya0/squill"
 )
 
-// Now returns the database server timestamp with time zone: SYSTIMESTAMP.
+// Now returns Oracle's timestamp with time zone: SYSTIMESTAMP. It is a niladic
+// keyword, so it renders without parentheses.
 func Now() squill.Value[time.Time] {
 	return squill.Keyword[time.Time]("SYSTIMESTAMP")
 }
 
-// Ago returns a timestamp n <unit> in the past: (SYSTIMESTAMP - INTERVAL '35'
-// MINUTE). Oracle has no interval * number for a bound count, so the count is
-// inlined; use Op(IntervalValue(1, unit), "*", ...) if the count is a variable.
+// Ago returns a timestamp n <unit> in the past from SYSTIMESTAMP:
+// (SYSTIMESTAMP - INTERVAL '35' MINUTE). Oracle has no interval * number for a
+// bound count, so the count is inlined; use SubInterval with another anchor if
+// the window should start elsewhere.
 func Ago(n uint64, unit squill.IntervalUnit) squill.Value[time.Time] {
-	return squill.NewValue[time.Time](squill.Op(Now(), "-", squill.IntervalValue(n, unit)))
+	return squill.SubInterval(Now(), n, unit)
 }

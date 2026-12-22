@@ -31,13 +31,20 @@ tag versions both (see *Versioning* at the bottom).
   `"updated_at" < (now() - INTERVAL '35' MINUTE)`. MySQL uses its own unquoted
   form (`INTERVAL 35 MINUTE`, inlined, as jOOQ does); an unknown unit fails
   closed. Replaces the `Sprintf` + `Raw` reclaim windows in a real port.
+- `squill.SubInterval(anchor, n, unit)` - the same arithmetic with an explicit
+  anchor, because `now()` is only one clock: PostgreSQL's `now()` is the
+  **transaction** start, so a reclaim loop that must see time move uses
+  `SubInterval(pg.ClockTimestamp(), ...)`. `pg.ClockTimestamp`,
+  `pg.StatementTimestamp` and `pg.LocalTimestamp` are new anchors; on MySQL the
+  infix `INTERVAL 35 MINUTE` form is why an arithmetic node (not an interval
+  value) is the portable shape, and SQLite fails closed.
 
 ### Internal
 
 - Catalog gained the constructs the added nodes implied: `expr.col_unqualified`,
-  `expr.interval_arithmetic`, `expr.array_subscript`, and one tracked gap -
-  `expr.any_array_param` (a bound `col = ANY(array)`, which `.In(...)` does not
-  express) - 224/225 implemented (99.6%).
+  `expr.interval_arithmetic`, `expr.current_timestamp`, `expr.array_subscript`,
+  and one tracked gap - `expr.any_array_param` (a bound `col = ANY(array)`,
+  which `.In(...)` does not express) - 225/226 implemented (99.6%).
 
 ## [0.3.10] - 2026-12-22
 

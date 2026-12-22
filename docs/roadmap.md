@@ -215,7 +215,7 @@ Patch-sized items that do not need a minor: the broken README code fence around
 the prepared-statement sample, the zero-value `ToSQL` nil-deref guard, and
 `DB.Supports`.
 
-Rules: catalog has no silently-missing construct (224/225 implemented, 1 tracked as planned); every dialect-specific
+Rules: catalog has no silently-missing construct (225/226 implemented, 1 tracked as planned); every dialect-specific
 behavior is a `features.go` cell with
 behavior tests; README matrix is regenerated; security/trust-boundary docs are
 updated with any new raw/literal sink; no tags or releases without approval.

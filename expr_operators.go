@@ -142,7 +142,9 @@ func (e intervalExpr) writeSQL(c *ctx) {
 		c.unsupported(FeatureIntervalLiteral)
 		return
 	}
-	writeIntervalLiteral(c, e.n, e.unit)
+	if !writeIntervalLiteral(c, e.n, e.unit) && c.err == nil {
+		c.unsupported(FeatureIntervalLiteral)
+	}
 }
 
 // IntervalValue renders an INTERVAL literal value: INTERVAL '1' DAY on
@@ -152,6 +154,49 @@ func (e intervalExpr) writeSQL(c *ctx) {
 // there) and SQLite return *UnsupportedError (FeatureIntervalLiteral).
 func IntervalValue(n uint64, unit IntervalUnit) Value[any] {
 	return NewValue[any](intervalExpr{n: n, unit: unit})
+}
+
+// subIntervalExpr renders (anchor - INTERVAL n UNIT). Unlike intervalExpr, the
+// interval here sits inside date arithmetic, which MySQL accepts as infix
+// syntax even though it has no standalone interval value.
+type subIntervalExpr struct {
+	anchor Expr
+	n      uint64
+	unit   IntervalUnit
+}
+
+func (e subIntervalExpr) writeSQL(c *ctx) {
+	if e.anchor == nil {
+		c.fail(errors.New("squill: SubInterval requires an anchor expression"))
+		return
+	}
+	c.writeByte('(')
+	e.anchor.writeSQL(c)
+	c.write(" - ")
+	if !writeIntervalLiteral(c, e.n, e.unit) && c.err == nil {
+		c.unsupported(FeatureIntervalLiteral)
+		return
+	}
+	c.writeByte(')')
+}
+
+// SubInterval subtracts an interval from an anchor timestamp:
+//
+//	squill.SubInterval(squillpg.ClockTimestamp(), 35, squill.IntervalMinute)
+//	-- (clock_timestamp() - INTERVAL '35' MINUTE)
+//
+// The anchor is an expression, not a built-in "now": PostgreSQL's now() is the
+// transaction start, while clock_timestamp() is the wall clock and
+// statement_timestamp() the statement start, and a reclaim window usually wants
+// one of those. The count is inlined (uint64, injection-safe) and the unit must
+// be one of the Interval* constants; a dialect with no interval syntax (SQLite)
+// returns *UnsupportedError (FeatureIntervalLiteral).
+func SubInterval(anchor any, n uint64, unit IntervalUnit) Value[time.Time] {
+	e := toExpr(anchor)
+	if e == nil {
+		e = invalidExpr{anchor}
+	}
+	return NewValue[time.Time](subIntervalExpr{anchor: e, n: n, unit: unit})
 }
 
 // ---------- unary and bitwise operators ----------
