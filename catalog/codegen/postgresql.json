@@ -7,6 +7,7 @@
     { "sql": "boolean", "go": "bool" },
     { "sql": "int2", "go": "int16" },
     { "sql": "smallint", "go": "int16" },
+    { "sql": "int", "go": "int32" },
     { "sql": "int4", "go": "int32" },
     { "sql": "integer", "go": "int32" },
     { "sql": "int8", "go": "int64" },

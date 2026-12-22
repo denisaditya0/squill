@@ -9,28 +9,10 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-Planned tag: `v0.3.0` (codegen slice 1; pending approval). `0.3.1` (PostgreSQL
-`-ddl`) is next; see [`docs/codegen.md`](docs/codegen.md).
+Tags pending approval: `v0.3.0` (codegen slice 1) and `v0.3.1` (PostgreSQL
+`-ddl`). `0.3.2` (row structs) is next; see [`docs/codegen.md`](docs/codegen.md).
 
-Codegen slice 1: offline `squill-schema/1` JSON -> `Table`/`Field` constants,
-with the dialect type maps. `-ddl` (`0.3.1`), `-rows` (`0.3.2`), `harvest`
-(`0.3.3`) and `-dsn` (`0.3.4`) are handed off and fail closed until they land.
-
-### Changed
-
-- **Roadmap renumbered**: `0.4.0` is now **interop + pre-1.0 API hardening**
-  (parameter budget + chunking, `DB.Interpolate`, typed `Where(...Expr)`,
-  real-engine conformance CI) and migration tools moved to `0.5.x`, pushing
-  SQL-first import/advisor to `0.6.0` and dialect expansion to `0.7.0`; `0.4.0`
-  is the last window for breaking changes. See
-  [`docs/roadmap.md`](docs/roadmap.md).
-
-### Fixed
-
-- **README**: the "Prepared statement + struct scanning" sample was outside its
-  code fence and rendered as plain text between a stray pair of fences.
-
-### Added
+### Added - `0.3.0`
 
 - **`cmd/squill-gen`** with the `-json` source: reads a `squill-schema/1`
   document, emits `schema.go` containing `squill.NewTable` /
@@ -51,11 +33,45 @@ with the dialect type maps. `-ddl` (`0.3.1`), `-rows` (`0.3.2`), `harvest`
   idempotence, a real `go build` of the generated package against squill, and
   failure cases for JSON parsing, type maps, collisions and filters.
 
-### Changed
+### Added - `0.3.1`
+
+- **`-ddl` (PostgreSQL)**: hand-written positioned lexer + parser for the
+  documented DDL subset - `CREATE TABLE [IF NOT EXISTS]`, column constraints
+  (`NOT NULL`, `DEFAULT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES ... ON
+  DELETE/UPDATE`, `CHECK`, `GENERATED ... AS IDENTITY`), table constraints,
+  `CREATE SCHEMA`, `ALTER TABLE ... ADD [COLUMN]`, and `-ddl` repeated across
+  files (`MergeSchemas`, duplicate tables rejected).
+- Allowlisted statements are parsed then ignored (`CREATE INDEX`/`EXTENSION`/
+  `SEQUENCE`, `COMMENT ON`, `GRANT`/`REVOKE`, `SET`, `USE`, `DROP TABLE`);
+  everything else fails closed with `file:line:col` diagnostics.
+- `PRIMARY KEY` and identity columns normalize to `NOT NULL`; type text is
+  captured verbatim so `varchar(120)`, `numeric(12,2)`,
+  `timestamp(6) with time zone` and `text[]` reach the type map unchanged.
+- Tests: `testdata/ddl/pg/schema.sql` must generate the **same** `schema.go`
+  as the JSON fixture; a CLI-level equivalence test; an error table for every
+  rejected form; identifier-folding and quoted-identifier tests.
+- `catalog/codegen/postgresql.json`: added the `int` alias (`int4`/`integer`
+  were already mapped).
+
+### Changed - codegen
 
 - `cmd/catalog` now reports codegen type-map coverage per dialect.
 - [`docs/codegen.md`](docs/codegen.md) is the operative specification
   (`0.3.0`-`0.3.6` slices, schema JSON v1, DDL subset, L0-L3 test layers).
+
+### Changed - roadmap
+
+- **Roadmap renumbered**: `0.4.0` is now **interop + pre-1.0 API hardening**
+  (parameter budget + chunking, `DB.Interpolate`, typed `Where(...Expr)`,
+  real-engine conformance CI) and migration tools moved to `0.5.x`, pushing
+  SQL-first import/advisor to `0.6.0` and dialect expansion to `0.7.0`; `0.4.0`
+  is the last window for breaking changes. See
+  [`docs/roadmap.md`](docs/roadmap.md).
+
+### Fixed
+
+- **README**: the "Prepared statement + struct scanning" sample was outside its
+  code fence and rendered as plain text between a stray pair of fences.
 
 ### Docs
 

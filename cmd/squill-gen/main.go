@@ -16,7 +16,7 @@ import (
 	"github.com/denisaditya0/squill/internal/codegen"
 )
 
-const version = "0.3.0"
+const version = "0.3.1"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -89,14 +89,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "squill-gen: exactly one source may be given: -json, -ddl or -dsn")
 		return 2
 	}
-	if len(ddl) > 0 {
-		return fail(stderr, fmt.Errorf("-ddl: not implemented in %s (planned for 0.3.1)", version))
-	}
 	if *dsn != "" {
 		return fail(stderr, fmt.Errorf("-dsn: not implemented in %s (planned for 0.3.4)", version))
 	}
 	if *rows {
-		return fail(stderr, fmt.Errorf("-rows: not implemented in %s (planned for 0.3.3)", version))
+		return fail(stderr, fmt.Errorf("-rows: not implemented in %s (planned for 0.3.2)", version))
 	}
 	if *pkg == "" || *out == "" {
 		fmt.Fprintln(stderr, "squill-gen: -pkg and -out are required")
@@ -104,16 +101,39 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = driver // only meaningful with -dsn
 
-	data, err := os.ReadFile(*jsonPath)
-	if err != nil {
-		return fail(stderr, err)
-	}
-	schema, err := codegen.ParseSchemaJSON(data)
-	if err != nil {
-		return fail(stderr, fmt.Errorf("%s: %w", *jsonPath, err))
-	}
-	if *dialect != "" && *dialect != schema.Dialect {
-		return fail(stderr, fmt.Errorf("-dialect %q does not match the document dialect %q", *dialect, schema.Dialect))
+	var schema codegen.Schema
+	switch {
+	case *jsonPath != "":
+		data, err := os.ReadFile(*jsonPath)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		schema, err = codegen.ParseSchemaJSON(data)
+		if err != nil {
+			return fail(stderr, fmt.Errorf("%s: %w", *jsonPath, err))
+		}
+		if *dialect != "" && *dialect != schema.Dialect {
+			return fail(stderr, fmt.Errorf("-dialect %q does not match the document dialect %q", *dialect, schema.Dialect))
+		}
+	case len(ddl) > 0:
+		if *dialect == "" {
+			fmt.Fprintln(stderr, "squill-gen: -dialect is required with -ddl")
+			return 2
+		}
+		for _, path := range ddl {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return fail(stderr, err)
+			}
+			s, err := codegen.ParseDDL(data, *dialect)
+			if err != nil {
+				return fail(stderr, fmt.Errorf("%s: %w", path, err))
+			}
+			schema, err = codegen.MergeSchemas(schema, s)
+			if err != nil {
+				return fail(stderr, err)
+			}
+		}
 	}
 
 	typesPath := *types

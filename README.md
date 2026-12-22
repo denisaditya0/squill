@@ -341,12 +341,13 @@ capability matrix as the single source of truth.
 
 Next (ordered, each handed off before release):
 
-- `0.3.0` (**on `main`**, tag pending) - `cmd/squill-gen` slice 1: `squill-schema/1`
-  JSON -> generated `schema.go` (`Table`/`Field` constants), dialect type maps
-  in `catalog/codegen/`, unknown types as generated `[]byte` aliases.
-- `0.3.1`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
-  PostgreSQL DDL, row structs, `harvest`, `-dsn` + public `squill/gen`,
-  MySQL/SQLite/Oracle, hardening.
+- `0.3.0`/`0.3.1` (**on `main`**, tags pending) - `cmd/squill-gen`:
+  `squill-schema/1` JSON -> generated `schema.go` (`Table`/`Field` constants)
+  with dialect type maps in `catalog/codegen/`, plus the PostgreSQL `-ddl`
+  parser (allowlist, fail-closed diagnostics).
+- `0.3.2`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
+  row structs, `harvest`, `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle,
+  hardening.
 - `0.4.0` - **interop + pre-1.0 API hardening** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   `DB.Interpolate`, typed `Where(...Expr)`, and real-engine conformance tests

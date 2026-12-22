@@ -1,8 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0` implemented on `main`** (tag pending) - `-json` pipeline,
-type mapping, `schema.go` output. Remaining slices `0.3.1`-`0.3.6` (see
-[Slices](#slices)). Companion to
+Status: **`0.3.0` and `0.3.1` implemented on `main`** (tags pending) -
+`-json` pipeline plus the PostgreSQL `-ddl` parser. Remaining slices
+`0.3.2`-`0.3.6` (see [Slices](#slices)). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -19,9 +19,10 @@ compiler, reviewed like any other code.
    - **`-json`** - a `squill-schema/1` document, offline;
    - **`-dsn`** - a live database through `database/sql`.
 
-`0.3.0` implements `-json` only. `-ddl`, `harvest` and `-dsn` fail closed with
-a `not implemented in <version> (planned for <version>)` diagnostic until
-their slice lands; `-rows` does the same.
+`0.3.0` implements `-json`; `0.3.1` adds the PostgreSQL `-ddl` parser.
+`harvest` and `-dsn` fail closed with a `not implemented in <version>
+(planned for <version>)` diagnostic until their slice lands; `-rows` does the
+same.
 2. Zero third-party dependencies in this module. A database driver is linked
    by the *caller*, never by squill (see [`-dsn`](#-dsn-live-introspection)).
 3. Deterministic, `gofmt`-clean output: regenerating against the same input is
@@ -34,12 +35,12 @@ their slice lands; `-rows` does the same.
 - Not an ORM: no relations, lazy loading, identity map, sessions
   (`AGENTS.md` → *Do not*).
 - No query generation, no SQL string emission with values, no migrations
-  (`0.4.0`), no SQL parsing for advisory/import (`0.5.0`).
+  (`0.5.x`), no SQL parsing for advisory/import (`0.6.0`).
 - No fake/replayed database. jOOQ's `DDLDatabase` applies scripts to an
   in-memory H2 and reverse-engineers the result; we build the schema model
   directly - fewer moving parts, identical determinism, no hidden engine.
 - No index/constraint re-emission, no DDL authoring. Indexes are read for
-  future advisor work (`0.5.0`) and otherwise ignored.
+  future advisor work (`0.6.0`) and otherwise ignored.
 
 ## Trust boundaries
 
@@ -307,28 +308,38 @@ Supported (`0.3.1`, PostgreSQL):
 
 ```sql
 CREATE TABLE [IF NOT EXISTS] [schema.]name (
-    col type [NOT NULL | NULL] [DEFAULT literal] [PRIMARY KEY] [UNIQUE]
-             [REFERENCES t (c) [ON DELETE action]] [GENERATED {ALWAYS|BY DEFAULT} AS IDENTITY],
+    col type [NOT NULL | NULL] [DEFAULT expr] [PRIMARY KEY] [UNIQUE]
+             [REFERENCES t [(c)] [ON DELETE action] [ON UPDATE action]]
+             [GENERATED {ALWAYS|BY DEFAULT} AS IDENTITY],
     [CONSTRAINT name] PRIMARY KEY (a, b),
     [CONSTRAINT name] UNIQUE (a),
     [CONSTRAINT name] FOREIGN KEY (a) REFERENCES t (b),
-    [CONSTRAINT name] CHECK (expr)            -- parsed and recorded, not enforced
+    [CONSTRAINT name] CHECK (expr)            -- parsed, recorded nowhere, not enforced
 );
-CREATE SCHEMA [IF NOT EXISTS] name;
-ALTER TABLE name ADD COLUMN ...               -- single-column add only
+CREATE SCHEMA [IF NOT EXISTS] name;           -- accepted; namespaces are created on demand
+ALTER TABLE name ADD [COLUMN] ...             -- single-column add only
+DROP TABLE [IF EXISTS] name [, ...] [CASCADE|RESTRICT]  -- parsed and ignored
 ```
 
-Per-dialect additions at `0.3.6`: MySQL `AUTO_INCREMENT`, `` ` `` quoting,
+`type` is captured verbatim (collapsed whitespace) up to the next constraint
+keyword, so `varchar(120)`, `numeric(12,2)`, `timestamp(6) with time zone` and
+`text[]` all survive to the type map. `PRIMARY KEY` and identity columns are
+normalized to `NOT NULL` (SQL semantics); `CHECK` bodies are skipped with
+balanced parentheses. Strings follow standard SQL only - no backslash escapes.
+
+Per-dialect additions at `0.3.5`: MySQL `AUTO_INCREMENT`, `` ` `` quoting,
 inline `ENUM(...)`, `UNSIGNED`; SQLite `STRICT`, affinity names, `WITHOUT ROWID`;
 Oracle `VARCHAR2`/`NUMBER`/`DATE`, `GENERATED ALWAYS AS IDENTITY`, `ENABLE`/`DISABLE`.
 
-Ignored statements (documented allowlist; `-strict` turns them into errors):
-`CREATE INDEX`, `CREATE EXTENSION`, `CREATE SEQUENCE`, `COMMENT ON`, `GRANT`,
-`SET`, `USE`, and bare `--`/`/* */` comments.
+Ignored statements (documented allowlist): `CREATE INDEX` (incl. `UNIQUE`),
+`CREATE EXTENSION`, `CREATE SEQUENCE`, `COMMENT ON`, `GRANT`, `REVOKE`, `SET`,
+`USE`, `DROP TABLE`, and bare `--`/`/* */` comments (block comments nest).
 
 Immediately rejected: `CREATE TYPE`, `CREATE VIEW`, `CREATE TABLE ... AS`,
-`PARTITION BY`, `INHERITS`, generated stored columns
-(`GENERATED ALWAYS AS (expr) STORED`), triggers, and anything unrecognized.
+`CREATE TEMPORARY TABLE`, `PARTITION BY`, `INHERITS`, generated stored columns
+(`GENERATED ALWAYS AS (expr) STORED`), triggers, unbalanced parentheses,
+duplicate tables/columns/primary keys, and anything unrecognized. `-strict`
+does not relax the allowlist; it only affects unknown SQL *types*.
 
 Identifier folding follows the dialect, because it changes generated names:
 
@@ -344,7 +355,7 @@ mixed case and dots.
 
 Multiple `-ddl` files are applied in flag order. Duplicate `CREATE TABLE` for
 the same qualified name is an error (merge semantics belong to migrations,
-`0.4.0`).
+`0.5.x`).
 
 ## Generated output contract
 
@@ -514,7 +525,7 @@ README matrix sync).
 | Version | Scope | Proof it works |
 |---|---|---|
 | `0.3.0` | **shipped** - `internal/codegen` model + generator, `-json` (v1) → `schema.go`, `catalog/codegen/<dialect>.json` maps for all 5 dialects, alias fallback, `-strict`, name/filter rules, `catalog` validation | golden output, regenerate-twice-diff-empty, `go/format` idempotence, `go build` of generated code in a temp module, per-case error tests |
-| `0.3.1` | PostgreSQL `-ddl` parser, ignore allowlist, fail-closed diagnostics | `testdata/ddl/pg/*.sql` goldens + one error test per rejected form |
+| `0.3.1` | **implemented** - PostgreSQL `-ddl` parser (positioned lexer, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, `MergeSchemas` for multiple files) | DDL fixture generates the identical `schema.go` as the JSON pipeline; one error test per rejected form; CLI equivalence test |
 | `0.3.2` | Row structs (`-rows`), `db` tags, singularization decision | generated structs round-trip through `exec.StructScan` |
 | `0.3.3` | `harvest` subcommand (JSON, Oracle 11g TSV), pipeline docs | L2 docker job green; `-json` accepts harvest output |
 | `0.3.4` | `-dsn` via `database/sql`, public `squill/gen`, `go tool`/`go:generate` recipe, `internal/fakedriver` extraction | L0 tests for the full live path; L3 parity recorded in release notes |
@@ -534,7 +545,7 @@ additionally needs sign-off on promoting `internal/codegen` to a public API.
    helper type would need core support; defer unless users ask.
 3. **Multiple packages / multiple schemas in one run** - v1 emits one package
    per run. Better than guessing later.
-4. **Indexes** - read now, ignored; first consumer is `0.5.0` advisor.
+4. **Indexes** - read now, ignored; first consumer is the `0.6.0` advisor.
 5. **`-format tsv` for Oracle 11g** - pipe-delimited with a strict
    no-tabs-in-identifiers rule; revisit if 11g matters enough to justify a
    tiny quoting scheme.

@@ -38,7 +38,6 @@ func TestRunUnimplementedSlices(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"ddl", []string{"-ddl", "x.sql"}, "not implemented"},
 		{"dsn", []string{"-dsn", "env:DB"}, "not implemented"},
 		{"rows", []string{"-json", fixtureSchema, "-rows"}, "not implemented"},
 	}
@@ -134,5 +133,91 @@ func TestRunVersion(t *testing.T) {
 func TestRunRequiresPackageAndOut(t *testing.T) {
 	if code, _, stderr := runGen(t, "-json", fixtureSchema); code != 2 || !strings.Contains(stderr, "-pkg and -out") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+const fixtureDDL = "../../testdata/ddl/pg/schema.sql"
+
+func readGenerated(t *testing.T, dir string) []byte {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join(dir, "schema.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src
+}
+
+func TestRunDDLEquivalentToJSON(t *testing.T) {
+	fromJSON := t.TempDir()
+	if code, _, stderr := runGen(t,
+		"-json", fixtureSchema, "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromJSON,
+	); code != 0 {
+		t.Fatalf("json run: code=%d stderr=%s", code, stderr)
+	}
+	fromDDL := t.TempDir()
+	if code, _, stderr := runGen(t,
+		"-ddl", fixtureDDL, "-dialect", "postgresql", "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromDDL,
+	); code != 0 {
+		t.Fatalf("ddl run: code=%d stderr=%s", code, stderr)
+	}
+	if got, want := readGenerated(t, fromDDL), readGenerated(t, fromJSON); !bytes.Equal(got, want) {
+		t.Errorf("DDL and JSON pipelines disagree.\n--- ddl ---\n%s\n--- json ---\n%s", got, want)
+	}
+}
+
+func TestRunDDLRequiresDialect(t *testing.T) {
+	code, _, stderr := runGen(t, "-ddl", fixtureDDL, "-pkg", "p", "-out", t.TempDir())
+	if code != 2 || !strings.Contains(stderr, "-dialect is required") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestRunDDLDialectNotImplemented(t *testing.T) {
+	code, _, stderr := runGen(t, "-ddl", fixtureDDL, "-dialect", "mysql", "-pkg", "p", "-out", t.TempDir())
+	if code != 1 || !strings.Contains(stderr, "planned for 0.3.5") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestRunDDLParseError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad.sql")
+	if err := os.WriteFile(path, []byte("CREATE TABLE t (\n  c int\n) PARTITION BY LIST (c);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runGen(t, "-ddl", path, "-dialect", "postgresql", "-pkg", "p", "-out", t.TempDir())
+	if code != 1 || !strings.Contains(stderr, path) || !strings.Contains(stderr, "3:") {
+		t.Fatalf("code=%d stderr=%q, want path plus line:col", code, stderr)
+	}
+}
+
+func TestRunDDLMultipleFiles(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.sql")
+	b := filepath.Join(dir, "b.sql")
+	if err := os.WriteFile(a, []byte("CREATE TABLE a (x int);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("CREATE TABLE b (y int);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if code, _, stderr := runGen(t,
+		"-ddl", a, "-ddl", b, "-dialect", "postgresql", "-types", fixtureTypes, "-pkg", "p", "-out", out,
+	); code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	src := string(readGenerated(t, out))
+	if !strings.Contains(src, `NewTable("a")`) || !strings.Contains(src, `NewTable("b")`) {
+		t.Errorf("merged output missing a table:\n%s", src)
+	}
+
+	if err := os.WriteFile(b, []byte("CREATE TABLE a (y int);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runGen(t,
+		"-ddl", a, "-ddl", b, "-dialect", "postgresql", "-pkg", "p", "-out", t.TempDir(),
+	)
+	if code != 1 || !strings.Contains(stderr, "duplicate table") {
+		t.Fatalf("duplicate: code=%d stderr=%q", code, stderr)
 	}
 }
