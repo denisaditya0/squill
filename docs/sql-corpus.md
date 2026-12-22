@@ -45,6 +45,32 @@ Status legend:
 | O4 | `TO_DATE(?, 'DD/MM/YYYY')` | `typed` | `Func[time.Time]("TO_DATE", v, "DD/MM/YYYY")` |
 | O5 | `FETCH FIRST n ROWS WITH TIES` | `typed` | `.Limit(n).WithTies()` |
 
+## MySQL
+
+| # | Construct | Status | Notes |
+|---|---|---|---|
+| M1 | `LIMIT 20 OFFSET 40` | `typed` | `.Limit(20).Offset(40)`; both inlined |
+| M2 | `LIMIT 18446744073709551615 OFFSET n` (offset only) | `typed` | `.Offset(n)` alone; the paginator emits MySQL's documented no-limit idiom |
+| M3 | `ON DUPLICATE KEY UPDATE col = new_row.col` (8.0.19+) | `typed` | `.OnConflict(...).DoUpdate(...)` renders `AS new_row` |
+| M4 | `NOW() - INTERVAL 35 MINUTE` | `typed` | `mysql.Ago(...)` / `SubInterval`; unquoted, inlined, infix |
+| M5 | `UPDATE a JOIN b ON … SET a.col = ?` | `typed` | `.Join(...)` + qualified `Set("a.col", v)`; unqualified hits 1052 |
+| M6 | `COUNT(*) FILTER` emulated as `SUM(CASE WHEN …)` | `typed` | `CountStar().Filter(c)` |
+| M7 | `INSERT IGNORE` | `typed` | `.Ignore()` |
+| M8 | `col ->> '$.k'` + `GROUP_CONCAT(… ORDER BY … SEPARATOR …)` | `typed` | `mysql.JSONExtract` / `StringAgg(...).OrderBy(...)` |
+| M9 | `FOR UPDATE SKIP LOCKED` (8.0+) | `typed` | `.ForUpdate().SkipLocked()` |
+
+## SQLite
+
+| # | Construct | Status | Notes |
+|---|---|---|---|
+| S1 | `LIMIT 20 OFFSET 40` | `typed` | `.Limit(20).Offset(40)` |
+| S2 | `ON CONFLICT (c) DO NOTHING` | `typed` | `.OnConflict(c).DoNothing()` |
+| S3 | `INSERT OR IGNORE` | `typed` | `.Ignore()` |
+| S4 | `datetime('now', '-35 minutes')` | `raw` | SQLite has no interval type and `datetime()` takes a **string modifier**; no node, keep `Raw` (the one real SQLite gap) |
+| S5 | `json_extract(col, '$.k')` | `typed` | `Func[string]("json_extract", col, "$.k")`; the path is a bound argument |
+| S6 | `… WITHOUT ROWID` | `typed` | `CreateTable(...).WithoutRowID()` (DDL) |
+| S7 | `… STRICT` | `typed` | `CreateTable(...).Strict()` (DDL); one option per statement, squill rejects a comma list |
+
 ## Behaviour that is not a gap
 
 | Behaviour | Why it looks like a bug |
