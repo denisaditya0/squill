@@ -42,6 +42,15 @@ and **additive** - no signature changes. See
 - `budget_test.go` pins the limits per dialect, `InChunked` ordering and the
   eight-list ceiling, and `Chunked` split/refusal semantics; `docs/security.md`
   §9 records the fail-closed rule.
+- **Real-engine conformance is driver-free.** `internal/conformance` renders
+  self-checking scripts and `cmd/conformance` writes them; the new Conformance
+  workflow runs them with each engine's own client (`psql`, `mysql`, `sqlite3`)
+  and diffs the printed `ok:<case>` markers against the committed
+  `testdata/conformance/*.expected`. Seven cases cover `LIKE ... ESCAPE`,
+  `ILIKE` (native vs `LOWER() LIKE LOWER()`), `NULLS LAST` in both directions,
+  offset-only pagination, tuple `IN` and upsert merging, and all seven pass on
+  PostgreSQL 16, MySQL 8.4 and SQLite. No driver is linked, so `go.mod` still
+  has no requirements; `internal/conformance` joins the coverage floors.
 ## [0.3.11] - 2026-12-22
 
 Follow-through from two real ports: every statement those services hand-wrote

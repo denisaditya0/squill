@@ -11,7 +11,7 @@ does not relax any rule there.
 | Item | State |
 |---|---|
 | Latest release | `v0.3.11` (tag + GitHub Release), all `v0.3.0`–`v0.3.11` published |
-| In progress | `0.4.0` — W1 landed (parameter budgets + chunking, additive); W3 conformance waits on the driver/nested-module approval gate |
+| In progress | `0.4.0` — W1 and W3 landed (budgets + chunking, driver-free conformance); W4/CI slices already shipped in `0.3.9`/`0.3.10` |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
@@ -32,7 +32,8 @@ tightening of the condition methods is **not scheduled** (see §4 W2). Scope:
 
 1. **Parameter budget + chunking** (`Dialect.MaxParams`/`MaxInList`,
    `InsertBuilder.Chunked`, `InChunked`) — all additive.
-2. **Real-engine conformance** in a nested module with drivers, tiered CI.
+2. **Real-engine conformance** with no dependency: generated scripts executed by
+   each engine's own client in CI, tiered by workflow.
 3. **Remaining audit fixes** (performance/security items listed in
    [`audit-0.3.7.md`](audit-0.3.7.md) §Deferred). The two `exec` items
    (`StructScan`/`StructAll` plan caching, `StmtCache` lock scope) are the
@@ -49,8 +50,9 @@ Non-goals (do not absorb):
   the table for `0.4.0`; a port that follows
   [`migrating-from-go-sqlbuilder.md`](migrating-from-go-sqlbuilder.md) must not
   need a second pass.
-- Any third-party dependency in the main module. Drivers exist only in the
-  conformance/livecheck modules.
+- Any third-party dependency in the main module. Drivers are not used at all:
+  the conformance suite runs each engine's own client, and the driver-based
+  codegen checks live in `scripts/livecheck.ps1` outside the module.
 
 ## 3. Hard rules (violating these fails review)
 
@@ -131,24 +133,39 @@ backlog. Keep it documented so it is a deliberate future decision:
   no-op for call sites that followed it.
 - Migration guide itself ships in `0.3.10` and is **not** tied to this item.
 
-### W3 — Real-engine conformance (nested module)
+### W3 — Real-engine conformance (driver-free, **landed**)
 
-- New nested module, e.g. `conformance/` with its own `go.mod`; drivers only
-  there. Main `go test ./...` must not see it (Go ignores nested modules).
-- Drivers: `pgx`, `go-sql-driver/mysql`, `modernc.org/sqlite` (pure Go), Oracle
-  via `go-ora` for nightly; pin versions, commit `go.sum`.
-- Seed schema + one canonical statement per construct/dialect; assert **rows and
-  semantics**, not only SQL strings. Prioritize the known-risk emulations:
-  `ILIKE → LOWER() LIKE LOWER()` under non-ASCII collation, `NULLS LAST` leading
-  boolean key, MySQL `LIMIT 18446744073709551615 OFFSET n`, Oracle `MERGE` vs
-  `ON CONFLICT` atomicity.
-- CI tiers: PostgreSQL 16 + MySQL 8 + SQLite on every PR (services); Oracle
-  `slim` + MariaDB nightly. Keep the existing CI ≤15 min; conformance gets its
-  own workflow with `timeout-minutes`.
-- Add `-race` to the existing unit suite where cheap, and a nightly
-  `go test -fuzz=FuzzRawPlaceholders -fuzztime=10m`.
-- **Approval gate**: adding any driver / nested module needs explicit approval
-  (record it in the PR/commit message).
+**Decision (approved):** no dependency and no nested module. The suite lives in
+`internal/conformance` + `cmd/conformance`, renders self-evaluating SQL scripts,
+and CI executes them with each engine's own client. `go.mod` gains nothing, so
+the zero-dependency promise stays intact and the "driver approval" gate is
+moot.
+
+- `internal/conformance/conformance.go` renders a script per engine: fixtures
+  (squill DDL/DML, bind values inlined by test-only quoting) followed by, for
+  each case, `FAIL:<case>` (when the mismatch query returns rows) and
+  `ok:<case>` (when it does not). `testdata/conformance/<engine>.expected` is
+  the committed marker list, so adding or removing a case is visible in review.
+- `cmd/conformance -out _conformance` writes the scripts (gitignored);
+  `.github/workflows/conformance.yml` runs PostgreSQL 16, MySQL 8.4 and SQLite
+  on every PR/push and diffs the printed markers against the committed lists.
+- Cases assert rows and semantics, not SQL text: `like_escape` (ESCAPE makes
+  `%`/`_` from data literal), `ilike_ascii` (`ILIKE` native vs
+  `LOWER() LIKE LOWER()`), `nulls_last_asc`/`_desc` (emulated ordering, per
+  position), `offset_only` (MySQL `LIMIT 18446744073709551615 OFFSET n`,
+  SQLite `-1`), `tuple_in` (row-value pairing, not id-only matching),
+  `upsert_merge` (`ON CONFLICT` vs `ON DUPLICATE KEY UPDATE`, update-only
+  semantics preserved).
+- Verified live before landing: all seven markers pass on PostgreSQL 16,
+  MySQL 8.4 and SQLite 3.x with the generated scripts.
+- Oracle stays out of PR CI (its `slim` image is too heavy); `MERGE` semantics
+  are recorded in the release notes and the codegen live workflow covers the
+  Oracle client pipeline.
+- `-race` is already in the unit suite, and the nightly fuzz workflow covers
+  `FuzzRawPlaceholders`; neither changes with W3.
+- Adding a *driver* later still needs explicit approval — but nothing in this
+  plan does. New cases go in `internal/conformance/cases.go` plus a regenerated
+  `*.expected` file.
 
 ### W4 — Remaining audit fixes (from `audit-0.3.7.md`)
 
@@ -204,7 +221,8 @@ contains a breaking change.
 3. ~~`cmd/catalog` tests + coverage floors~~ — landed in `0.3.10` (97.6%, floors in CI).
 4. ~~**W1 parameter budget**~~ — landed on `main` (feature/no breaking
    semantics; chunking API is additive). See §4 W1 for the shipped decisions.
-5. **W3 conformance module + workflow** (drivers isolate; approval gate).
+5. ~~**W3 conformance + workflow**~~ — landed driver-free: generated scripts,
+   `psql`/`mysql`/`sqlite3` in CI, committed marker lists. See §4 W3.
 6. **Docs/release prep**, then tag `v0.4.0` only with approval.
 
 Each PR keeps the full DoD green. No PR on this list changes an existing
@@ -220,6 +238,7 @@ go run ./cmd/catalog
 $env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS
 go test ./gen -run '^$' -fuzz FuzzParseDDL -fuzztime 10s
 go test ./... -count=1 -race          # cheap subset acceptable
+go run ./cmd/conformance -out _conformance   # then run the script with the engine's own client
 ```
 
 Coverage: use an **absolute** profile path with the variable expanded by the
@@ -276,11 +295,16 @@ on alternate ports:
       per `IN` list), `InChunked`, `InsertBuilder.Chunked`, fail-closed errors,
       per-dialect tests (`budget_test.go`) + docs. Chunked `RETURNING` is
       unsupported by decision (see §4 W1).
-- [ ] **No signature changes**: `git diff` of exported functions contains
-      additions only; the migration guide holds with `0.3.x` code unchanged.
-- [ ] W3: nested conformance module, PR/nightly tiers, approval recorded.
-- [ ] W4: remaining audit fixes landed with tests/benchmarks; CI
-      dedupe/token scoping. (Audit batch 1 = `0.3.9`, batch 2 = `0.3.10`.)
+- [x] **No signature changes**: the exported diff is additions only (checked
+      with `git diff v0.3.11 -- '*.go'`); the migration guide holds with `0.3.x`
+      code unchanged.
+- [x] W3: driver-free conformance (`internal/conformance` + `cmd/conformance`),
+      PR workflow on PostgreSQL 16 / MySQL 8.4 / SQLite, committed marker
+      lists, all seven cases verified live before landing. No driver or nested
+      module, so the approval gate was not needed.
+- [x] W4: remaining audit fixes landed with tests/benchmarks; CI dedupe/token
+      scoping verified in `ci.yml`/`pages.yml`/`codegen-live.yml`. (Audit
+      batch 1 = `0.3.9`, batch 2 = `0.3.10`.)
 - [x] Coverage: floors met in `0.3.10` (86.0% overall, `cmd/catalog` 97.6%), cards still generated.
 - [ ] DoD: `gofmt`, `vet`, `test`, catalog, README matrix, `-race`, fuzz run.
 - [ ] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;

@@ -25,3 +25,7 @@ testdata/sql/reference/
 # local statement corpus: application SQL and engine examples stay out of the
 # repository; docs/sql-corpus.md keeps the construct list and verdicts
 testdata/sql/corpus/
+
+# generated conformance scripts (cmd/conformance): regenerated in CI; only the
+# expected marker lists under testdata/conformance/ are committed
+_conformance/

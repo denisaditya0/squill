@@ -265,6 +265,15 @@ explicit design decision.
   only capped dialect and rejects row values outright (`FeatureRowValues`),
   while PostgreSQL/MySQL/SQLite have no list cap.
 
+### 10. Test-only literal inlining (`internal/conformance`)
+
+The conformance harness has to turn `(sql, args)` into a script an engine CLI
+can run, so it inlines bound values itself. That code is **test-only and never
+shipped**: it lives in `internal/conformance`, refuses values it cannot quote
+(NUL bytes, booleans, times, byte slices), and the workflow pins MySQL's client
+to `utf8mb4` so non-ASCII fixtures are not charset-dependent. It is not a
+precedent for a public `Interpolate`: the library still binds every value.
+
 ## Test expectations for security-relevant changes
 
 - `security_test.go` covers: dialect-safe string literal escaping (MySQL

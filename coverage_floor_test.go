@@ -20,12 +20,15 @@ var coverageFloors = map[string]float64{
 	"github.com/denisaditya0/squill":      85,
 	"github.com/denisaditya0/squill/exec": 85,
 	"github.com/denisaditya0/squill/gen":  85,
-	"github.com/denisaditya0/squill/internal/catalog":   85,
-	"github.com/denisaditya0/squill/internal/site":      85,
-	"github.com/denisaditya0/squill/internal/sqlcorpus": 85,
-	"github.com/denisaditya0/squill/cmd/catalog":        90,
-	"github.com/denisaditya0/squill/cmd/squill-gen":     85,
-	"github.com/denisaditya0/squill/cmd/sqlcorpus":      85,
+	"github.com/denisaditya0/squill/internal/catalog":     85,
+	"github.com/denisaditya0/squill/internal/site":        85,
+	"github.com/denisaditya0/squill/internal/sqlcorpus":   85,
+	"github.com/denisaditya0/squill/internal/conformance": 85,
+	"github.com/denisaditya0/squill/cmd/catalog":          90,
+	"github.com/denisaditya0/squill/cmd/squill-gen":       85,
+	"github.com/denisaditya0/squill/cmd/sqlcorpus":        85,
+	// cmd/conformance is a thin wrapper like cmd/site: off the cards, because
+	// its logic lives in internal/conformance, which is floored above.
 }
 
 // TestCoverageFloors enforces the coverage floor table against a profile

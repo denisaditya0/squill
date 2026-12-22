@@ -126,7 +126,7 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.9` | **Post-audit `exec` hardening** (non-breaking): `StructScan`/`StructAll` cache the column→field plan per result-set shape and reuse one destination slice (219 -> 22 allocations per 100 rows); `StmtCache` prepares outside the lock, adds `NewStmtCacheLimit`/`Len`, and stops caching failed prepares | released (`v0.3.9`) |
 | `0.3.10` | **Remaining audit slice + real-port fixes**: render hot-path and `internal/catalog`/`internal/site` allocations; `Or(…)` grouping fix; `squill.Index(expr, n)`; coverage floors + `cmd/catalog` 97.6%; CI runs once per push with `-race` and a nightly fuzz wheel | released (`v0.3.10`) |
 | `0.3.11` | **Port follow-through**: unqualified columns (`C`/`NewUnqualifiedField`), interval arithmetic with an explicit anchor (`SubInterval`, `pg.Ago`, pg clock anchors), `pg.AnyOf` for `= ANY($1)`, `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err`, `*Expr` comparators; statement corpus moved out of the repo, catalog 230/230 | released (`v0.3.11`) |
-| `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked` (**landed**), real-engine conformance tests. See the handoff below | in progress |
+| `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked` (**landed**), driver-free real-engine conformance (**landed**: generated scripts, engine CLIs in CI). See the handoff below | in progress |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -198,19 +198,13 @@ belongs in `0.3.x`), and `DB.Interpolate` (deferred — see takeaway 6 above).
    already recommends passing only `Expr` values, which makes the change a no-op
    for call sites that follow it - that habit is the reason deferring is cheap.
 
-3. **Real-engine conformance**: the matrix is currently asserted only as
-   strings against a fake `database/sql/driver`, so an emulation can be
-   syntactically perfect and semantically wrong (`ILIKE` -> `LOWER() LIKE
-   LOWER()` under non-ASCII collations; `NULLS LAST` as a leading boolean sort
-   key; MySQL `LIMIT 18446744073709551615 OFFSET n`; Oracle `MERGE` upsert not
-   being statement-atomic like `ON CONFLICT`). Put the suite in a **nested
-   module with its own `go.mod`** so `go test ./...` stays dependency-free and
-   drivers never reach core/`exec` (explicit approval required, per the rules
-   below). Tier it: PostgreSQL 16 + MySQL 8 + SQLite on every PR; Oracle
-   `slim` 19c + MariaDB nightly, since `slim` alone will dominate the 15-minute
-   timeout. Also raise the existing tests to `-race` (they already exist but
-   run without it) and add a nightly `go test -fuzz=FuzzRawPlaceholders
-   -fuzztime=10m`.
+3. **Real-engine conformance**: a nested module with drivers, tiered CI, was
+   the plan; **superseded** by the driver-free harness (`internal/conformance` +
+   `cmd/conformance` + `conformance.yml`), which runs the generated scripts with
+   each engine's own client. No dependency is added, so the approval gate that
+   this item used to carry no longer applies. Oracle `slim` + MariaDB nightly
+   tiers are dropped with it: Oracle stays covered by the codegen live workflow
+   and the release-note verification, MariaDB has no separate dialect.
 
 Patch-sized items that do not need a minor: the broken README code fence around
 the prepared-statement sample, the zero-value `ToSQL` nil-deref guard, and

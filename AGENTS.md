@@ -79,6 +79,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `internal/fakedriver/` | stdlib-only `database/sql` driver for codegen L0 tests |
 | `scripts/livecheck.ps1` | L3 driver-parity harness: throwaway module + real driver, never committed |
 | `internal/sqlcorpus/` + `cmd/sqlcorpus/` | internal reference-corpus builder: harvests the PostgreSQL/SQLite/MySQL regression suites, normalizes + shape-dedupes statements, writes `testdata/sql/reference/` (gitignored) with `gap-report.md`/`reference.md`; never shipped |
+| `internal/conformance/` + `cmd/conformance/` | driver-free real-engine conformance (W3): renders semantic cases to scripts, CI executes them with `psql`/`mysql`/`sqlite3` and diffs `testdata/conformance/*.expected`; no driver in the main module |
 | `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `gen`/`cmd/squill-gen`) |
 | `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1 PostgreSQL, 0.3.6 all dialects), `-rows` (0.3.2), `harvest` (0.3.3 PostgreSQL, 0.3.5 all dialects), `-dsn` (0.3.4) - see [`docs/codegen.md`](docs/codegen.md) |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
@@ -179,6 +180,7 @@ gofmt -l . ; go vet ./... ; go test ./... -count=1
 go test ./... -cover
 go run ./cmd/catalog            # validate catalog + print progress summary
 go run ./cmd/sqlcorpus          # local engine corpus + gap/reference reports (gitignored)
+go run ./cmd/conformance -out _conformance   # render the W3 conformance scripts (CI executes them)
 # local Pages preview (needs a coverage profile):
 go test ./... -count=1 -coverprofile=coverage.out
 go run ./cmd/site -out _site -coverage coverage.out

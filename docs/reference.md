@@ -516,6 +516,8 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 | Exec / tx | exact driver call log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoints, injection-name rejection | `exec/exec_test.go` (fake `database/sql/driver`, zero deps) |
 | Exec helpers | scanning (callbacks + structs), prepared-statement reuse, batch/fetch failure paths | `exec/fetch_test.go`, `exec/prepare_scan_test.go`, `exec/stmt_cache_test.go` |
 | Engine regression corpus (local) | extractor/normalizer/dedup/classifier against fixtures; live corpus is generated, never committed | `internal/sqlcorpus/*_test.go`, `cmd/sqlcorpus/main_test.go` |
+| Real-engine conformance | rows and semantics, not SQL text: generated scripts run by `psql`/`mysql`/`sqlite3` and diffed against committed `ok:<case>` markers (`go run ./cmd/conformance -out _conformance`) | `internal/conformance/*_test.go`, `testdata/conformance/*.expected`, `.github/workflows/conformance.yml` |
+| Parameter budgets | fail-closed limits per dialect, `InChunked` ordering/ceiling, `Chunked` split/refusal | `budget_test.go` |
 
 Coverage numbers are not stored in this document (they would go stale): the
 landing page cards are computed from `coverage.out` on every deploy and the full

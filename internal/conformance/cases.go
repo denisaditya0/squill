@@ -1,0 +1,198 @@
+package conformance
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/denisaditya0/squill"
+)
+
+// Tables the cases build. Kept nil-free at the SQL level: NULL columns are
+// written as Raw("NULL") because a nil Values argument is not a bound value.
+var (
+	words     = squill.T("squill_words")
+	wordID    = squill.NewField[int64](words, "id")
+	wordName  = squill.NewField[string](words, "name")
+	wordGroup = squill.NewField[int64](words, "grp")
+
+	upsert = squill.T("squill_upsert")
+)
+
+// Cases returns the semantic assertions, in the order the scripts run them.
+func Cases() []Case {
+	return []Case{
+		{Name: "like_escape", Build: caseLikeEscape},
+		{Name: "ilike_ascii", Build: caseILikeASCII},
+		{Name: "nulls_last_asc", Build: caseNullsLastAsc},
+		{Name: "nulls_last_desc", Build: caseNullsLastDesc},
+		{Name: "offset_only", Build: caseOffsetOnly},
+		{Name: "tuple_in", Build: caseTupleIn},
+		{Name: "upsert_merge", Build: caseUpsertMerge},
+	}
+}
+
+// seedWords recreates the shared fixture: a NULL group, a literal-percent name
+// that an unescaped LIKE would also match, and a non-ASCII value to prove the
+// script transport keeps bytes intact.
+func seedWords(db *squill.DB) []squill.Statement {
+	return []squill.Statement{
+		db.RawSQL(`DROP TABLE IF EXISTS squill_words`),
+		db.RawSQL(`CREATE TABLE squill_words (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL, grp INT NULL)`),
+		db.InsertInto(words).Columns("id", "name", "grp").
+			Values(int64(1), "Alice", int64(2)).
+			Values(int64(2), "ALICE", squill.Raw("NULL")).
+			Values(int64(3), "Bob", int64(1)).
+			Values(int64(4), "100%_x", int64(3)).
+			Values(int64(5), "100ZZx", squill.Raw("NULL")).
+			Values(int64(6), "İstanbul", squill.Raw("NULL")),
+	}
+}
+
+// expectIDs renders a mismatch query: the result rows must be exactly ids, by
+// membership and by count. Order is asserted separately, where it matters.
+func expectIDs(db *squill.DB, q squill.Statement, ids ...int64) ([]string, error) {
+	sql, err := embed(db.Dialect(), q)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{
+		fmt.Sprintf("SELECT 1 WHERE (SELECT COUNT(*) FROM (%s) squill_got) <> %d", sql, len(ids)),
+	}
+	if len(ids) > 0 {
+		parts = append(parts, fmt.Sprintf("SELECT 1 FROM (%s) squill_got WHERE squill_got.id NOT IN (%s)", sql, idList(ids)))
+	}
+	return parts, nil
+}
+
+// expectOrder renders a mismatch query that checks each row position, so an
+// ordering emulation (NULLS LAST) cannot pass on membership alone.
+func expectOrder(db *squill.DB, q squill.Statement, ids ...int64) ([]string, error) {
+	sql, err := embed(db.Dialect(), q)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{
+		fmt.Sprintf("SELECT 1 WHERE (SELECT COUNT(*) FROM (%s) squill_got) <> %d", sql, len(ids)),
+	}
+	for i, id := range ids {
+		parts = append(parts, fmt.Sprintf(
+			"SELECT 1 WHERE (SELECT squill_got.id FROM (%s) squill_got LIMIT 1 OFFSET %d) <> %d", sql, i, id))
+	}
+	return parts, nil
+}
+
+func idList(ids []int64) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = fmt.Sprint(id)
+	}
+	return strings.Join(out, ", ")
+}
+
+func mismatch(db *squill.DB, parts ...[]string) squill.Statement {
+	var flat []string
+	for _, p := range parts {
+		flat = append(flat, p...)
+	}
+	return db.RawSQL(strings.Join(flat, "\nUNION ALL "))
+}
+
+// caseLikeEscape: LIKE ... ESCAPE must treat % and _ from data as literals.
+// squill_words(5) "100ZZx" matches the unescaped pattern, so a broken ESCAPE
+// rendering returns two rows instead of one.
+func caseLikeEscape(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).Where(wordName.LikeEscape(squill.EscapeLike("100%_x")))
+	parts, err := expectIDs(db, q, 4)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
+}
+
+// caseILikeASCII: ILIKE is native on PostgreSQL and LOWER() LIKE LOWER()
+// elsewhere; both must fold ASCII case and must not match a non-ASCII name.
+func caseILikeASCII(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).Where(wordName.ILike("alice%"))
+	parts, err := expectIDs(db, q, 1, 2)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
+}
+
+// caseNullsLastAsc: NULLS LAST ascending, over the non-NULL rows. Grp values are
+// 2, NULL, 1, 3, NULL, NULL, so the expected order is 3 (1), 1 (2), 4 (3).
+func caseNullsLastAsc(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).Where(wordGroup.IsNotNull()).
+		OrderBy(squill.Asc(wordGroup).NullsLast())
+	parts, err := expectOrder(db, q, 3, 1, 4)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The three NULL rows follow in whatever order the engine keeps them; only
+	// membership is asserted for them.
+	nulls := db.Select(wordID).From(words).Where(wordGroup.IsNull())
+	nullParts, err := expectIDs(db, nulls, 2, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts, nullParts), nil
+}
+
+// caseNullsLastDesc: NULLS LAST descending over the non-NULL rows (emulated on
+// MySQL/SQLite), so the descending order is 3 (id 4), 2 (id 1), 1 (id 3).
+func caseNullsLastDesc(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).Where(wordGroup.IsNotNull()).
+		OrderBy(squill.Desc(wordGroup).NullsLast())
+	parts, err := expectOrder(db, q, 4, 1, 3)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
+}
+
+// caseOffsetOnly: OFFSET without LIMIT (MySQL needs its 2^64-1 literal, SQLite
+// -1). Two rows are skipped, so three remain.
+func caseOffsetOnly(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).OrderBy(squill.Asc(wordID)).Offset(2)
+	parts, err := expectIDs(db, q, 3, 4, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
+}
+
+// caseTupleIn: row-value IN pairs the columns. (1,"Bob") must not match id 1
+// ("Alice"), which an id-only render would do.
+func caseTupleIn(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).
+		Where(squill.Row(wordID, wordName).In(
+			squill.RowVals(int64(1), "Bob"),
+			squill.RowVals(int64(3), "Bob"),
+		))
+	parts, err := expectIDs(db, q, 3)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
+}
+
+// caseUpsertMerge: the second insert conflicts on the primary key and updates
+// only the name, so hits must keep the original value and one row must exist.
+// PostgreSQL/SQLite render ON CONFLICT, MySQL ON DUPLICATE KEY UPDATE.
+func caseUpsertMerge(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	setup := []squill.Statement{
+		db.RawSQL(`DROP TABLE IF EXISTS squill_upsert`),
+		db.RawSQL(`CREATE TABLE squill_upsert (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL, hits INT NOT NULL)`),
+		db.InsertInto(upsert).Columns("id", "name", "hits").
+			Values(int64(1), "first", int64(1)),
+		db.InsertInto(upsert).Columns("id", "name", "hits").
+			Values(int64(1), "second", int64(2)).
+			OnConflict("id").DoUpdate("name"),
+	}
+	check := db.RawSQL(fmt.Sprintf(`SELECT 1 WHERE (SELECT COUNT(*) FROM squill_upsert) <> 1
+UNION ALL SELECT 1 WHERE (SELECT %[1]s FROM squill_upsert WHERE %[2]s = 1) <> 'second'
+UNION ALL SELECT 1 WHERE (SELECT %[3]s FROM squill_upsert WHERE %[2]s = 1) <> 1`,
+		db.Dialect().Quote("name"), db.Dialect().Quote("id"), db.Dialect().Quote("hits")))
+	return setup, check, nil
+}
