@@ -9,9 +9,13 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.9` (final `0.2.x` slice) - in progress: joins moved into `join.go` with
-call-order/interchange tests and godoc examples; the full examples expansion
-follows.
+`0.2.10` candidate - remaining example layers: `exec`, functions/aggregates,
+predicates, set operations, raw SQL/types, and DML/DDL extensions.
+
+## [0.2.9] - 2026-12-22
+
+Join/condition file split, DDL split, call-order/interchange tests and the
+examples expansion (42 per-dialect examples).
 
 ### Changed
 
@@ -684,9 +688,12 @@ missing benchmarks.
   coverage. `0.2.8`: named constraints, `AddColumn` options/IF NOT EXISTS,
   `DROP COLUMN IF EXISTS`, `DROP TABLE CASCADE`, MySQL constraint kinds,
   `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`,
-  schemas, CTE `SEARCH`/`CYCLE`, `SELECT INTO`; catalog 221/221. `0.2.9`: joins moved to
-  `join.go`, join/interchange tests, examples expansion (final slice). Each
-  `0.2.x` candidate is handed off for explicit approval before it is released.
+  schemas, CTE `SEARCH`/`CYCLE`, `SELECT INTO`; catalog 221/221. `0.2.9`:
+  joins to `join.go`, conditions to `conditions.go`, DDL split, and two examples
+  batches (42 per-dialect examples). `0.2.10` (current): remaining example
+  layers (`exec`, functions, predicates, set ops, raw/types, DML/DDL extras).
+  Each `0.2.x` candidate is handed off for explicit approval before it is
+  released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
 - `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
   `exec` cannot be tagged independently: it is a package in the same module, so
