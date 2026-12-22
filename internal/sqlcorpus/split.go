@@ -185,7 +185,7 @@ func splitStatements(src string, d dialect, delim string) []string {
 	trimmed := out[:0]
 	for _, s := range out {
 		s = strings.TrimSpace(strings.Trim(s, ";"))
-		if isSQLStatement(s) {
+		if isSQLStatement(s, d) {
 			trimmed = append(trimmed, s)
 		}
 	}
@@ -230,9 +230,13 @@ var sqlKeywords = map[string]bool{
 	"LISTEN": true, "NOTIFY": true, "SECURITY": true, "IMPORT": true, "LOAD": true, "HANDLER": true,
 }
 
+// sqliteExcluded lists keywords that are SQL elsewhere but are TCL commands far
+// more often than SQL inside a SQLite test file.
+var sqliteExcluded = map[string]bool{"SET": true, "DO": true, "LOAD": true, "IMPORT": true}
+
 // isSQLStatement reports whether s opens with a statement keyword. Parenthesised
 // set-operation branches are unwrapped first.
-func isSQLStatement(s string) bool {
+func isSQLStatement(s string, d dialect) bool {
 	s = strings.TrimSpace(s)
 	for strings.HasPrefix(s, "(") {
 		s = strings.TrimSpace(s[1:])
@@ -244,5 +248,9 @@ func isSQLStatement(s string) bool {
 	for end < len(s) && isIdentByte(s[end]) {
 		end++
 	}
-	return sqlKeywords[strings.ToUpper(s[:end])]
+	word := strings.ToUpper(s[:end])
+	if d.name == DialectSQLite && sqliteExcluded[word] {
+		return false
+	}
+	return sqlKeywords[word]
 }

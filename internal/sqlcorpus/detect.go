@@ -216,7 +216,8 @@ func (f *Finding) dialects() []string {
 
 // Findings collects one Finding per construct.
 type Findings struct {
-	byID map[string]*Finding
+	byID       map[string]*Finding
+	classified int
 }
 
 func newFindings() *Findings {
@@ -224,6 +225,9 @@ func newFindings() *Findings {
 }
 
 func (f *Findings) add(dialect, stmt string, ids []string) {
+	if len(ids) > 0 {
+		f.classified++
+	}
 	for _, id := range ids {
 		fd := f.byID[id]
 		if fd == nil {

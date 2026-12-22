@@ -9,26 +9,40 @@ import (
 // Each suite needs its own pre-pass: PostgreSQL files are psql scripts, SQLite
 // tests are TCL with SQL inside braces, and MySQL tests are the mysqltest DSL.
 func extractStatements(src string, s Source) []string {
+	var out []string
 	switch s.Dialect {
 	case DialectPostgreSQL:
-		return splitStatements(stripCopyData(src), postgresDialect, ";")
+		out = splitStatements(stripCopyData(src), postgresDialect, ";")
 
 	case DialectSQLite:
-		var out []string
 		for _, block := range sqliteBlocks(src) {
 			out = append(out, splitStatements(block, sqliteDialect, ";")...)
 		}
-		return out
 
 	case DialectMySQL:
-		var out []string
 		for _, chunk := range mysqlChunks(src) {
 			clean := stripMySQLDirectives(chunk.text)
 			out = append(out, splitStatements(clean, mysqlDialect, chunk.delim)...)
 		}
-		return out
 	}
-	return nil
+	return dedupeExact(out)
+}
+
+// dedupeExact drops statements that were found twice. A SQLite test nests SQL
+// inside several brace layers, so the same statement is visited more than once;
+// shape-level dedupe in Run cannot be the only defence because it would report
+// every nested statement as a duplicate.
+func dedupeExact(stmts []string) []string {
+	seen := make(map[string]bool, len(stmts))
+	out := stmts[:0]
+	for _, s := range stmts {
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
 }
 
 // stripCopyData drops the inline rows of `COPY ... FROM stdin`, which are data,
@@ -60,9 +74,11 @@ func isCopyFromStdin(line string) bool {
 	return strings.HasPrefix(t, "copy ") && strings.Contains(t, "stdin")
 }
 
-// sqliteBlocks returns the leaf brace blocks of a SQLite TCL test file. Nested
-// blocks are descended into, because the SQL sits inside `execsql { ... }`
-// inside `do_test ... { ... }` inside `if {...} { ... }`.
+// sqliteBlocks returns the brace blocks of a SQLite TCL test file. Every block
+// is returned, outer ones included, and nested blocks are walked separately:
+// the SQL sits inside `execsql { ... }` inside `do_test ... { ... }`, and a
+// block whose text merely *contains* a brace (a JSON literal, say) must still be
+// scanned as SQL. Duplicates are collapsed by dedupeExact.
 func sqliteBlocks(src string) []string {
 	var out []string
 	var walk func(from, to int)
@@ -75,12 +91,8 @@ func sqliteBlocks(src string) []string {
 			if !ok {
 				continue
 			}
-			inner := src[i+1 : end]
-			if strings.ContainsRune(inner, '{') {
-				walk(i+1, end)
-			} else {
-				out = append(out, inner)
-			}
+			out = append(out, src[i+1:end])
+			walk(i+1, end)
 			i = end
 		}
 	}
@@ -162,7 +174,7 @@ func mysqlChunks(src string) []mysqlChunk {
 		if ln.start > start {
 			out = append(out, mysqlChunk{text: src[start:ln.start], delim: delim})
 		}
-		if d := strings.Trim(strings.TrimSuffix(m[1], ";"), `"'`); d != "" {
+		if d := strings.Trim(m[1], `"'`); d != "" {
 			delim = d
 		} else {
 			delim = ";"

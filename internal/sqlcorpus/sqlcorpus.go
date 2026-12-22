@@ -45,6 +45,8 @@ type Config struct {
 	// CacheDir holds downloaded upstream files so repeat builds work offline.
 	// Defaults to OutDir/.cache.
 	CacheDir string
+	// BaseURLs overrides a suite's download base URL, keyed by Suite.
+	BaseURLs map[string]string
 	// Client is the HTTP client used for downloads.
 	Client *http.Client
 	// Log receives progress and warnings. Nil discards them.
@@ -165,9 +167,6 @@ func Run(cfg Config) (*Stats, error) {
 			}
 			kept, dropped := dedupe(src.Dialect, extractStatements(string(data), src), seen, cfg.MaxStatements)
 
-			if seen[src.Dialect] == nil {
-				seen[src.Dialect] = map[string]bool{}
-			}
 			for _, stmt := range kept {
 				findings.add(src.Dialect, stmt, detect(stmt))
 			}
@@ -253,6 +252,9 @@ func load(cfg Config, src Source, name string) ([]byte, string, error) {
 	}
 
 	url := src.BaseURL + name
+	if base, ok := cfg.BaseURLs[src.Suite]; ok {
+		url = strings.TrimSuffix(base, "/") + "/" + name
+	}
 	cached := filepath.Join(cfg.CacheDir, src.Suite, name)
 	if data, err := os.ReadFile(cached); err == nil {
 		return data, url, nil

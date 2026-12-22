@@ -18,3 +18,7 @@ _site/
 dist/
 coverage
 coverage-*
+
+# harvested corpus output (cmd/sqlcorpus writes it; the statements stay local so
+# each engine's licence stays with the engine)
+testdata/sql/reference/
