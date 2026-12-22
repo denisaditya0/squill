@@ -259,6 +259,7 @@ type dialect struct {
 	seqValue               sequenceValueStyle
 	cycleUsing             bool
 	features               map[Feature]SupportLevel // custom dialect cells
+	row                    map[Feature]SupportLevel // built-in capability row, resolved once
 	typeMap                map[typeKind]string      // custom type names
 	useFuncPlaceholder     bool                     // append placeholders via placeholder func
 }
@@ -270,6 +271,13 @@ func (d *dialect) appendQuoted(dst []byte, s string) []byte {
 	q := d.quoteChar
 	if q == 0 {
 		return append(dst, d.quote(s)...)
+	}
+	if strings.IndexByte(s, q) < 0 {
+		// Common case: no quote character to double. One scan plus two bulk
+		// appends beats the per-byte copy loop below.
+		dst = append(dst, q)
+		dst = append(dst, s...)
+		return append(dst, q)
 	}
 	dst = append(dst, q)
 	for i := 0; i < len(s); i++ {
@@ -374,6 +382,11 @@ func (d *dialect) Support(f Feature) SupportLevel {
 			return lvl
 		}
 		return SupportNone
+	}
+	// row is featureSupport[d.id] resolved once at startup, so a capability
+	// check on a render hot path is a single map lookup instead of two.
+	if d.row != nil {
+		return d.row[f]
 	}
 	return featureSupport[d.id][f]
 }
@@ -647,3 +660,14 @@ var (
 	// Oracle is an alias for Oracle12.
 	Oracle Dialect = Oracle12
 )
+
+// init resolves each built-in dialect's capability row once, so every
+// Support/Supports check on a render path is a single map lookup instead of
+// two. Custom dialects keep their own feature map and are left alone.
+func init() {
+	for _, d := range BuiltinDialects() {
+		if b, ok := d.(*dialect); ok && b.features == nil {
+			b.row = featureSupport[b.id]
+		}
+	}
+}

@@ -50,9 +50,32 @@ from request input is an injection sink. The typed form costs nothing:
 // raw SQL: works, and is a string interpolation hole
 q := db.Select(usersID).From(users).Where("deleted_at IS NULL")
 
-// same query, no hole
-q := db.Select(usersID).From(users).Where(squill.Raw("deleted_at IS NULL"))
+// typed: no hole, nothing to escape — where most "string conditions"
+// in a port should end up
+usersDeletedAt := squill.NewField[time.Time](users, "deleted_at")
+q := db.Select(usersID).From(users).Where(usersDeletedAt.IsNull())
 ```
+
+`Raw` is the **last resort**, for predicates the typed layer does not model
+(dialect-specific operators, JSONB paths). Almost every string condition has a
+typed equivalent:
+
+| raw string | typed |
+|---|---|
+| `"id = 7"` | `usersID.Eq(int64(7))` |
+| `"id <> 7"` | `usersID.Ne(int64(7))` |
+| `"deleted_at IS NULL"` | `usersDeletedAt.IsNull()` |
+| `"deleted_at IS NOT NULL"` | `usersDeletedAt.IsNotNull()` |
+| `"total BETWEEN 10 AND 20"` | `ordersTotal.Between(10.0, 20.0)` |
+| `"total NOT BETWEEN ..."` | `ordersTotal.NotBetween(lo, hi)` |
+| `"name LIKE 'a%'"` | `usersName.Like("a%")` — `EscapeLike` any user input first |
+| `"name ILIKE 'a%'"` | `usersName.ILike("a%")` |
+| `"status IN ('a','b')"` | `usersStatus.In("a", "b")` — spread an existing `[]T` as `In(vals...)` |
+| `"user_id = users.id"` | `ordersUserID.EqField(usersID)` |
+| `"a IS DISTINCT FROM b"` | `a.IsDistinctFrom(b)` |
+| `"total > (SELECT ...)"` | `squill.Any(ordersTotal, ">", sub)` |
+| `"EXISTS (SELECT ...)"` | `squill.Exists(sub)` |
+| `"(a OR b) AND NOT c"` | `squill.And(squill.Or(a, b), squill.Not(c))` |
 
 Dynamic filters accumulate as `[]squill.Expr`, never `[]any`:
 
@@ -81,8 +104,8 @@ change, not scheduled) would then be a no-op for your code.
 1. **One factory per dialect**, created once: `pg.Default`, `oracle.V11`, …
 2. **Generate the schema** with `cmd/squill-gen -rows` so table/column
    identifiers are code, not strings (`users`, `UsersID`, `User`).
-3. **Rewrite conditions as `Expr`** — `Field.Eq(...)`, `In(...)`,
-   `squill.Raw(...)` instead of bare strings (§2).
+3. **Rewrite conditions as `Expr`** — `Field.Eq(...)`, `.IsNull()`, `In(...)`,
+   and `squill.Raw(...)` only for what has no typed form (§2).
 4. **Replace `Build()` with `ToSQL()`** and hand the result to `exec.Exec` /
    `exec.Query` / `exec.WithTx`, or straight to `database/sql`.
 5. **Swap scanning** to `exec.StructAll[T]` / `StructScan[T]` against the

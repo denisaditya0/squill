@@ -13,6 +13,10 @@ type ctx struct {
 	buf  []byte
 	args []any
 	err  error
+	// argBase is the number of arguments already emitted by an enclosing
+	// context; nested renders start numbering after it without allocating a
+	// prefix slice.
+	argBase int
 	// unqualified makes column nodes render without their table qualifier
 	// (used inside RETURNING, where several dialects reject "table"."col").
 	unqualified bool
@@ -34,7 +38,7 @@ func (c *ctx) ident(s string) {
 
 func (c *ctx) bind(v any) {
 	c.args = append(c.args, v)
-	n := len(c.args)
+	n := c.argBase + len(c.args)
 	if a, ok := c.d.(placeholderAppender); ok {
 		c.buf = a.appendPlaceholder(c.buf, n)
 		return
@@ -100,12 +104,17 @@ func writeSubquerySQL(c *ctx, q Expr) {
 }
 
 func render(d Dialect, n Expr) (string, []any, error) {
-	c := &ctx{d: d, buf: make([]byte, 0, 256)}
+	c := newCtx(d, 256)
 	n.writeSQL(c)
 	if c.err != nil {
 		return "", nil, c.err
 	}
 	return string(c.buf), c.args, nil
+}
+
+// newCtx builds a render context for d with a pre-sized output buffer.
+func newCtx(d Dialect, capHint int) *ctx {
+	return &ctx{d: d, buf: make([]byte, 0, capHint)}
 }
 
 // writePaginated renders a statement body into a temporary buffer so the
@@ -132,8 +141,10 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 	if c.err != nil {
 		return
 	}
-	base := len(c.args)
-	sub := &ctx{d: c.d, args: make([]any, base)}
+	// The sub-context numbers its placeholders from the enclosing count via
+	// argBase, so no prefix argument slice has to be allocated or copied.
+	sub := newCtx(c.d, len(c.buf)+32)
+	sub.argBase = c.argBase + len(c.args)
 	writeCore(sub)
 	if sub.err != nil {
 		c.fail(sub.err)
@@ -145,5 +156,5 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 		return
 	}
 	c.write(stmt)
-	c.args = append(c.args, sub.args[base:]...)
+	c.args = append(c.args, sub.args...)
 }

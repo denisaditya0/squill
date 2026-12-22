@@ -136,3 +136,51 @@ func BenchmarkUnion3BranchesPG(b *testing.B) {
 	}
 	benchRender(b, pg.Default.Union(sub()).UnionAll(sub()).UnionAll(sub()).OrderBy(squill.Asc(usersID)).Limit(10))
 }
+
+// Clone copies a built statement. Builders are reusable, so this covers the
+// copy path rather than a render.
+func BenchmarkSelectClonePG(b *testing.B) {
+	base := pg.Default.Select(usersID, usersName).From(users).
+		LeftJoin(orders, ordersUserID.EqField(usersID)).
+		Where(usersActive.Eq(true), ordersTotal.Gt(int64(100))).
+		GroupBy(usersID).OrderBy(squill.Desc(usersID)).Limit(20).Offset(5)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if c := base.Clone(); c == nil {
+			b.Fatal("Clone returned nil")
+		}
+	}
+}
+
+// Deep And/Or nesting exercises flattenConds rather than a flat condition list.
+func BenchmarkDeepAndOrPG(b *testing.B) {
+	q := pg.Default.Select(usersID).From(users).
+		Where(squill.And(
+			usersActive.Eq(true),
+			squill.Or(
+				usersEmail.Eq("a@b.c"),
+				squill.And(
+					ordersTotal.Gt(int64(10)),
+					squill.Or(usersName.Eq("bob"), usersName.Eq("alice")),
+					squill.Not(ordersTotal.Lt(int64(0))),
+				),
+			),
+			squill.Or(usersID.In(int64(1), int64(2), int64(3))),
+		))
+	benchRender(b, q)
+}
+
+// CTE + named window in one statement: nested node rendering rather than a
+// single flat SELECT.
+func BenchmarkCTEWindowPG(b *testing.B) {
+	cte := pg.Default.With("active_users",
+		pg.Default.Select(usersID, usersName, usersActive).From(users).Where(usersActive.Eq(true))).
+		Materialized()
+	w := squill.Window("w", squill.PartitionBy(usersActive), squill.OrderBy(squill.Desc(usersID)))
+	q := pg.Default.
+		Select(cte.Ref().Col("id"), squill.RowNumber().OverNamed("w")).
+		From(cte.Ref()).With(cte).Window(w).
+		OrderBy(squill.Desc(usersID))
+	benchRender(b, q)
+}

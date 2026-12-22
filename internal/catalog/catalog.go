@@ -180,11 +180,57 @@ func Load(root string) (*Catalog, error) {
 }
 
 type rawFunctionSnapshot struct {
-	Dialect       string            `json:"dialect"`
-	Source        string            `json:"source"`
-	HarvestedAt   string            `json:"harvested_at"`
-	ServerVersion string            `json:"server_version"`
-	Functions     []json.RawMessage `json:"functions"`
+	Dialect       string          `json:"dialect"`
+	Source        string          `json:"source"`
+	HarvestedAt   string          `json:"harvested_at"`
+	ServerVersion string          `json:"server_version"`
+	Functions     json.RawMessage `json:"functions"`
+}
+
+// countArrayElements counts the top-level elements of a JSON array without
+// building them, so validating a harvested snapshot costs one decode pass
+// instead of one allocation per entry (Oracle snapshots carry thousands).
+func countArrayElements(raw []byte) (int, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return 0, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	tok, err := dec.Token()
+	if err != nil {
+		return 0, fmt.Errorf("functions: %w", err)
+	}
+	if d, ok := tok.(json.Delim); !ok || d != '[' {
+		return 0, errors.New("functions: must be a JSON array")
+	}
+	count, depth := 0, 0
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return 0, errors.New("functions: unexpected end of array")
+			}
+			return 0, fmt.Errorf("functions: %w", err)
+		}
+		if d, ok := tok.(json.Delim); ok {
+			switch d {
+			case '{', '[':
+				if depth == 0 {
+					count++
+				}
+				depth++
+			case '}', ']':
+				if depth == 0 {
+					return count, nil // outer array closed
+				}
+				depth--
+			}
+			continue
+		}
+		if depth == 0 {
+			count++ // scalar element
+		}
+	}
 }
 
 // FunctionSummary describes one dialect's harvested function inventory.
@@ -220,6 +266,10 @@ func LoadFunctions(root string, c *Catalog) ([]FunctionSummary, error) {
 		if err := json.Unmarshal(data, &snap); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
+		count, err := countArrayElements(snap.Functions)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
 		if !c.HasDialect(snap.Dialect) {
 			return nil, fmt.Errorf("%s: unknown dialect %q", path, snap.Dialect)
 		}
@@ -229,7 +279,7 @@ func LoadFunctions(root string, c *Catalog) ([]FunctionSummary, error) {
 		found[snap.Dialect] = FunctionSummary{
 			Dialect:       snap.Dialect,
 			Harvested:     true,
-			Count:         len(snap.Functions),
+			Count:         count,
 			Source:        snap.Source,
 			HarvestedAt:   snap.HarvestedAt,
 			ServerVersion: snap.ServerVersion,
@@ -248,11 +298,11 @@ func LoadFunctions(root string, c *Catalog) ([]FunctionSummary, error) {
 }
 
 type rawTypeSnapshot struct {
-	Dialect       string            `json:"dialect"`
-	Source        string            `json:"source"`
-	HarvestedAt   string            `json:"harvested_at"`
-	ServerVersion string            `json:"server_version"`
-	Types         []json.RawMessage `json:"types"`
+	Dialect       string          `json:"dialect"`
+	Source        string          `json:"source"`
+	HarvestedAt   string          `json:"harvested_at"`
+	ServerVersion string          `json:"server_version"`
+	Types         json.RawMessage `json:"types"`
 }
 
 // TypeSummary describes one dialect's harvested data-type inventory.
@@ -290,6 +340,10 @@ func LoadTypes(root string, c *Catalog) ([]TypeSummary, error) {
 		if err := json.Unmarshal(data, &snap); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
+		count, err := countArrayElements(snap.Types)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
 		if !c.HasDialect(snap.Dialect) {
 			return nil, fmt.Errorf("%s: unknown dialect %q", path, snap.Dialect)
 		}
@@ -299,7 +353,7 @@ func LoadTypes(root string, c *Catalog) ([]TypeSummary, error) {
 		found[snap.Dialect] = TypeSummary{
 			Dialect:       snap.Dialect,
 			Harvested:     true,
-			Count:         len(snap.Types),
+			Count:         count,
 			Source:        snap.Source,
 			HarvestedAt:   snap.HarvestedAt,
 			ServerVersion: snap.ServerVersion,

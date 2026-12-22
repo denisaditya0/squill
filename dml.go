@@ -342,11 +342,12 @@ func (b *InsertBuilder) writeInsertHead(c *ctx) {
 		c.writeByte(')')
 	}
 	c.write(" VALUES ")
-	n := 0
-	for _, row := range b.rows {
-		n += len(row)
+	// Size the arg slice from the row shape instead of walking every value: the
+	// common case is rectangular rows where one bind per value dominates, and
+	// append grows the remainder when an expression binds more.
+	if n := len(b.rows); n > 0 {
+		c.reserveArgs(n * len(b.rows[0]))
 	}
-	c.reserveArgs(n)
 	for i, row := range b.rows {
 		if i > 0 {
 			c.write(", ")

@@ -100,6 +100,7 @@ func loadCoverage(file, modulePath, base string) (*coverageSummary, error) {
 	defer f.Close()
 
 	byPkg := make(map[string]*covTally)
+	pkgByFile := make(map[string]string, 256)
 	var total covTally
 	sc := bufio.NewScanner(f)
 	lineNo := 0
@@ -124,7 +125,13 @@ func loadCoverage(file, modulePath, base string) (*coverageSummary, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s:%d: bad execution count: %v", file, lineNo, err)
 		}
-		pkg := packageName(m[1], modulePath, base)
+		// A profile lists many blocks per file; resolve each file's package
+		// once instead of re-splitting the path on every line.
+		pkg, ok := pkgByFile[m[1]]
+		if !ok {
+			pkg = packageName(m[1], modulePath, base)
+			pkgByFile[m[1]] = pkg
+		}
 		t := byPkg[pkg]
 		if t == nil {
 			t = &covTally{}

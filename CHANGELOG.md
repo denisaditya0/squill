@@ -17,6 +17,22 @@ real-engine conformance, with no signature changes. See
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
 
+### Performance
+
+- Render hot path (no API change): a dialect resolves its capability row once, so
+  every `Support`/`Supports` check is a single lookup instead of two;
+  identifier quoting scans for the quote character (`strings.IndexByte`) instead
+  of copying byte by byte; `writePaginated` numbers nested placeholders from a
+  base offset instead of allocating and copying a prefix argument slice; INSERT
+  reserves placeholder capacity from the row shape instead of counting every
+  value first. Paginated renders 14 -> 12 allocations, unions 17 -> 15, wide
+  aliased joins 18 -> 16; single-statement renders are unchanged.
+- `internal/catalog` counts harvested function/type entries without
+  materializing one `json.RawMessage` per entry; `internal/site` resolves a
+  coverage file's package once per file instead of once per line.
+- `bench_test.go` gains `Clone`, deep `And`/`Or` nesting, and CTE + named-window
+  benchmarks.
+
 ## [0.3.9] - 2026-12-22
 
 Post-audit `exec` hardening: struct scanning resolves its column→field plan

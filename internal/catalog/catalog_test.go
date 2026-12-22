@@ -319,3 +319,65 @@ func TestLoadCodegenMaps(t *testing.T) {
 		}
 	}
 }
+
+func TestCountArrayElements(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want int
+	}{
+		{"empty", `[]`, 0},
+		{"null", `null`, 0},
+		{"blank", ` `, 0},
+		{"objects", `[{"a":1},{"b":[1,2,{"c":3}]},{"d":"x,y]"}]`, 3},
+		{"scalars", `[1,"two",true,null]`, 4},
+		{"nested arrays", `[[1,2],[3,4],[]]`, 3},
+		{"single string", `["a]b"]`, 1},
+		{"whitespace", "\n [ { } , { } ] \n", 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := countArrayElements([]byte(tc.in))
+			if err != nil {
+				t.Fatalf("countArrayElements(%q): %v", tc.in, err)
+			}
+			if got != tc.want {
+				t.Errorf("countArrayElements(%q) = %d, want %d", tc.in, got, tc.want)
+			}
+		})
+	}
+
+	for _, bad := range []string{`{"a":1}`, `"str"`, `[1,2`, `[1,`} {
+		if _, err := countArrayElements([]byte(bad)); err == nil {
+			t.Errorf("countArrayElements(%q) should fail", bad)
+		}
+	}
+}
+
+func TestLoadFunctionsCountsWithoutMaterialising(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+	writeTestFile(t, filepath.Join(root, "catalog", "functions", "p1.json"), `{
+  "dialect": "mysql",
+  "source": "test",
+  "functions": [{"name": "now"}, {"name": "lower"}, {"name": "upper"}]
+}`)
+
+	c, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	sums, err := LoadFunctions(root, c)
+	if err != nil {
+		t.Fatalf("LoadFunctions: %v", err)
+	}
+	for _, s := range sums {
+		if s.Dialect == "mysql" {
+			if !s.Harvested || s.Count != 3 {
+				t.Fatalf("mysql summary = %+v, want harvested with count 3", s)
+			}
+			return
+		}
+	}
+	t.Fatalf("no summary for mysql in %+v", sums)
+}
