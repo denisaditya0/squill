@@ -32,6 +32,15 @@ review still open).
 - `fuzz_raw_test.go`: `FuzzRawPlaceholders` pins the `Raw` contract — each
   unescaped `?` consumes exactly one bound arg, `??` is a literal `?`, and any
   mismatch is an error; ran 10s locally (~190k execs) without failures.
+- **`exec/example_test.go`** (new): `Example_structAll` and `Example_prepare`
+  run against an in-file fake `database/sql/driver` (no third-party deps) and
+  show `exec.StructAll`, `exec.Prepare`/`Stmt.SQL`/`StmtAll` in godoc form.
+- **`examples_dml_extra_test.go`**: `INSERT ... SELECT`, `DefaultValues`,
+  `DoNothing`, `OnConstraint`, `UPDATE ... FROM`, `DELETE ... USING` across all
+  five dialects (including the fail-closed errors).
+- **`examples_ddl_extra_test.go`**: `TRUNCATE`, `DROP TABLE ... IF EXISTS
+  CASCADE`, `DROP INDEX IF EXISTS`, CTAS, `DROP VIEW IF EXISTS`,
+  `DROP SEQUENCE IF EXISTS` across all five dialects.
 
 ## [0.2.9] - 2026-12-22
 
