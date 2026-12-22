@@ -307,8 +307,10 @@ on alternate ports:
       batch 1 = `0.3.9`, batch 2 = `0.3.10`.)
 - [x] Coverage: floors met in `0.3.10` (86.0% overall, `cmd/catalog` 97.6%), cards still generated.
 - [ ] DoD: `gofmt`, `vet`, `test`, catalog, README matrix, `-race`, fuzz run.
-- [ ] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
-      release notes present; tag + GitHub Release after approval.
+- [x] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
+      `docs/release-notes/v0.4.0.md` drafted (LF, no version heading, `**Diff**`
+      link; re-check the commit count at tag time).
+- [ ] Tag `v0.4.0` + GitHub Release — **explicit approval only**.
 
 ## 9. Traps already paid for (do not rediscover)
 
