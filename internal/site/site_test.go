@@ -198,7 +198,11 @@ func TestRunRepo(t *testing.T) {
 		"<code>SelectBuilder.Clone</code>",
 		"<code>SelectBuilder.Window</code>",
 		"Package <code>pg</code>",
+		"Package <code>codegen</code>",
+		"<code>ParseSchemaJSON</code>",
+		"<code>ParseDDL.unsupported</code>",
 		"func ExampleSelectBuilder_Clone()",
+		"func ExampleGenerate()",
 		`SELECT &#34;users&#34;.&#34;id&#34;`,
 	} {
 		if !strings.Contains(examplesPage, want) {
@@ -251,6 +255,22 @@ func TestParseExampleFile(t *testing.T) {
 	}
 	if strings.Contains(docs[1].Code, "// Output:") {
 		t.Errorf("code should stop at the function end (no trailing Output comment):\n%s", docs[1].Code)
+	}
+}
+
+func TestExtractExamplesInternalPackages(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "internal", "codegen", "example_test.go"),
+		"package codegen_test\n\nfunc ExampleParseDDL() {}\n")
+	groups, err := extractExamples(root)
+	if err != nil {
+		t.Fatalf("extractExamples: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Package != "codegen" || len(groups[0].Examples) != 1 {
+		t.Fatalf("groups = %+v, want one codegen example", groups)
+	}
+	if groups[0].Examples[0].Name != "ExampleParseDDL" {
+		t.Errorf("example = %+v", groups[0].Examples[0])
 	}
 }
 

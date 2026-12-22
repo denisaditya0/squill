@@ -2,7 +2,7 @@
 
 This document records the survey of SQL query builders across languages that
 informed the `0.2.x` core-completion slices, and the ordered handoff plan:
-`0.3.x` codegen, `0.4.0` interop + pre-1.0 API hardening, `0.5.x` migration
+`0.3.x` codegen, `0.4.0` pre-1.0 API hardening, `0.5.x` migration
 tools. Each release candidate is prepared on `main` and handed off for explicit
 approval before a tag is pushed.
 
@@ -45,12 +45,15 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
    go-sqlbuilder `FlavorConfig` suggest a lighter public custom-dialect helper
    over `features.go` (`0.2.x` follow-up; `Dialect` interface stays).
 6. **Interpolation for non-`database/sql` drivers** (go-sqlbuilder
-   `Interpolate`, SQLKit/Doobie tags): squill binds values by default, so this
-   is an explicit opt-in with a security warning. Scheduled for `0.4.0` as an
-   **`ctx` render mode**, not a post-hoc lexer over `(sql, args)`: the dialect
-   that rendered the statement is the only one that can quote the args
-   correctly, and re-parsing `$1`/`?`/`:1` outside string literals is a second
-   parser to keep correct. See the `0.4.0` handoff below.
+   `Interpolate`, SQLKit/Doobie tags): **deferred**, not planned for `0.4.0`.
+   squill binds values by default and the inline-literal writer deliberately
+   fails closed (NUL, PostgreSQL backslash, MySQL non-ASCII), so a general
+   interpolator either refuses real-world text or needs a new charset-safe hex
+   literal path — new security surface for an offline-only convenience. A
+   consumer that needs literal SQL today can keep a local interpolator; if it
+   ever ships it must be a **`ctx` render mode** (the dialect that rendered the
+   statement is the only one that can quote its args) and must error when the
+   statement came from a different dialect, never silently emit wrong literals.
 7. **Struct helpers**: go-sqlbuilder `Struct`, Dapper/SqlKata helpers →
    `exec.StructScan` today; struct→SQL builders arrive with `0.3.0` codegen
    (squill stays non-ORM: no relations/lazy loading/identity map/sessions).
@@ -114,7 +117,7 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.0` | Codegen (`cmd/squill-gen`) slice 1: `squill-schema/1` JSON -> `schema.go`, dialect type maps in `catalog/codegen`, alias fallback, filters, determinism/gofmt contracts (see [`codegen.md`](codegen.md)) | implemented on `main` (tag pending) |
 | `0.3.1` | Codegen (`cmd/squill-gen`) slice 2: PostgreSQL `-ddl` (positioned lexer/parser, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, multi-file merge) | implemented on `main` (tag pending) |
 | `0.3.2`-`0.3.6` | Codegen continued per [`codegen.md`](codegen.md): row structs, `harvest`, `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening | in progress |
-| `0.4.0` | **Interop + pre-1.0 API hardening** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; `DB.Interpolate`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
+| `0.4.0` | **Pre-1.0 API hardening + conformance** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -139,16 +142,18 @@ constraints:
   (`Table`/`Field` only, never interpolated SQL).
 - **Approval gates**: any DB driver dependency; each release tag. `0.3.0` is not
   tagged until the codegen definition of done is green and reviewed.
-- **Later**: `0.4.0` interop + pre-1.0 API hardening (handoff below), then
+- **Later**: `0.4.0` pre-1.0 API hardening + conformance (handoff below), then
   `0.5.x` migration/portability (own-AST analyzer, retargeting design),
   `0.6.0` SQL-first import/advisor (separate module), `0.7.0` dialect expansion.
 
-### Handoff to `0.4.0` (interop + pre-1.0 API hardening)
+### Handoff to `0.4.0` (pre-1.0 API hardening + conformance)
 
 `0.4.0` is the **last** window for breaking changes; every item here is an API
-decision that only gets more expensive after `v1.0.0`. Non-goal: renaming `DB`
-(churn for cosmetics; add `func (db *DB) Supports(f Feature) bool` instead,
-which is patch-sized and belongs in `0.3.x`).
+decision that only gets more expensive after `v1.0.0`.
+
+Non-goals: renaming `DB` (churn for cosmetics; add
+`func (db *DB) Supports(f Feature) bool` instead, which is patch-sized and
+belongs in `0.3.x`), and `DB.Interpolate` (deferred — see takeaway 6 above).
 
 1. **Parameter budget** (`MaxParams`/`MaxInList`). Servers reject over-budget
    statements after a *successful* build, which is the worst moment to find
@@ -163,24 +168,7 @@ which is patch-sized and belongs in `0.3.x`).
    documents that it does not split. An over-budget `In(...)` fails closed with
    an error naming the limit and `InChunked`, never a silent `OR` rewrite.
 
-2. **`DB.Interpolate(Statement) (string, error)`** as a render mode, not a
-   lexer over `(sql, args)`: add `interpolate bool` to `ctx` so `c.bind`
-   writes a literal instead of a placeholder. The dialect that rendered the
-   statement is the only one that can quote its args, so post-parsing `$1`/`?`/
-   `:1` outside string literals would be a second parser and a dialect-mismatch
-   trap. `DB.Interpolate` therefore needs an internal `writeSQL(*ctx)`
-   assertion; a foreign `Statement` that only implements `ToSQL` returns an
-   error rather than falling back to a scanner. Literal contract: reuse
-   `writeStringLiteral` semantics (NUL rejected, PostgreSQL backslash rejected,
-   MySQL non-ASCII rejected), which means the naive version **fails closed** on
-   exactly the strings a slow-query log or HTTP gateway carries — decide
-   explicitly whether to add a charset-safe hex literal path (`X'..'`/`0x..`)
-   for arbitrary text. `time.Time` needs per-dialect form
-   (Oracle `TO_TIMESTAMP('...','YYYY-MM-DD HH24:MI:SS.FF')`, others a quoted
-   literal), `nil` -> `NULL`, `[]byte` -> hex. A new literal sink is a
-   `docs/security.md` gate before the tag.
-
-3. **Typed conditions**: `Where`/`Having`/`Update.Where`/`Delete.Where`/
+2. **Typed conditions**: `Where`/`Having`/`Update.Where`/`Delete.Where`/
    `Insert.Where` take `...Expr` so a request-derived string is a compile error
    instead of raw SQL (`expr.go` `toExpr`). `Raw` is already the escape hatch.
    `Select`/`From`/`GroupBy`/`OrderBy` keep `...any` (SQL-first ergonomics).
@@ -190,7 +178,7 @@ which is patch-sized and belongs in `0.3.x`).
    `docs/migrating-from-go-sqlbuilder.md` guide, which the `utils.Query`-style
    portable app needs anyway.
 
-4. **Real-engine conformance**: the matrix is currently asserted only as
+3. **Real-engine conformance**: the matrix is currently asserted only as
    strings against a fake `database/sql/driver`, so an emulation can be
    syntactically perfect and semantically wrong (`ILIKE` -> `LOWER() LIKE
    LOWER()` under non-ASCII collations; `NULLS LAST` as a leading boolean sort

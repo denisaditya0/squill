@@ -485,6 +485,14 @@ L1 fixtures are recorded once from a real server and reviewed like code, the
 same discipline as the version-stamped snapshots in
 [`catalog/SOURCES.md`](../catalog/SOURCES.md).
 
+Beyond L0-L3, the repository's own examples are executable tests *and* site
+content: `internal/codegen/example_test.go` holds `Example...` functions with
+asserted `// Output:` blocks, and `internal/site` publishes them under
+"Package `codegen`" on the generated `examples.html` (see `exampleSources` in
+`internal/site/examples.go`). A snippet shown on the Pages site is therefore
+guaranteed to compile and produce exactly what it prints - there is no
+hand-copied documentation to drift.
+
 L2 runs the real pipeline with no Go driver at all:
 
 ```sh

@@ -420,7 +420,9 @@ Live artifacts are built into `_site/` by the Pages workflow
 - `catalog.html` — full construct + function-inventory dashboard
 - `examples.html` — every runnable godoc example, extracted from the
   repository's `*_test.go` files (function source + the asserted
-  `// Output:` block); parsing only, examples are never executed by `cmd/site`
+  `// Output:` block); parsing only, examples are never executed by `cmd/site`.
+  The scanned packages are `exampleSources` in `internal/site/examples.go`
+  (`squill`, `pg`, `mysql`, `sqlite`, `oracle`, `exec`, `codegen`)
 - `coverage.html` / `coverage.txt` — `go tool cover -html` / `-func` output of
   the same `coverage.out`
 

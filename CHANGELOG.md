@@ -61,12 +61,12 @@ Tags pending approval: `v0.3.0` (codegen slice 1) and `v0.3.1` (PostgreSQL
 
 ### Changed - roadmap
 
-- **Roadmap renumbered**: `0.4.0` is now **interop + pre-1.0 API hardening**
-  (parameter budget + chunking, `DB.Interpolate`, typed `Where(...Expr)`,
-  real-engine conformance CI) and migration tools moved to `0.5.x`, pushing
+- **Roadmap renumbered**: `0.4.0` is now **pre-1.0 API hardening + conformance**
+  (parameter budget + chunking, typed `Where(...Expr)`, real-engine conformance
+  CI) and migration tools moved to `0.5.x`, pushing
   SQL-first import/advisor to `0.6.0` and dialect expansion to `0.7.0`; `0.4.0`
-  is the last window for breaking changes. See
-  [`docs/roadmap.md`](docs/roadmap.md).
+  is the last window for breaking changes. `DB.Interpolate` is deferred (see
+  [`docs/roadmap.md`](docs/roadmap.md)).
 
 ### Fixed
 

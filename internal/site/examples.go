@@ -29,8 +29,23 @@ type exampleGroup struct {
 	Examples []exampleDoc
 }
 
-// exampleDirs lists the packages that ship runnable examples, in site order.
-var exampleDirs = []string{"", "pg", "mysql", "sqlite", "oracle", "exec"}
+// exampleSource maps a directory with *_test.go examples to its display
+// package name.
+type exampleSource struct {
+	Dir     string
+	Package string
+}
+
+// exampleSources lists the packages that ship runnable examples, in site order.
+var exampleSources = []exampleSource{
+	{"", "squill"},
+	{"pg", "pg"},
+	{"mysql", "mysql"},
+	{"sqlite", "sqlite"},
+	{"oracle", "oracle"},
+	{"exec", "exec"},
+	{"internal/codegen", "codegen"},
+}
 
 // extractExamples parses every *_test.go file under root, so examples can be
 // grouped by concern (example_test.go, examples_ddl_test.go, ...) while still
@@ -40,8 +55,8 @@ var exampleDirs = []string{"", "pg", "mysql", "sqlite", "oracle", "exec"}
 // fixture) still builds.
 func extractExamples(root string) ([]exampleGroup, error) {
 	var groups []exampleGroup
-	for _, dir := range exampleDirs {
-		files, err := filepath.Glob(filepath.Join(root, dir, "*_test.go"))
+	for _, src := range exampleSources {
+		files, err := filepath.Glob(filepath.Join(root, src.Dir, "*_test.go"))
 		if err != nil {
 			return nil, err
 		}
@@ -64,14 +79,10 @@ func extractExamples(root string) ([]exampleGroup, error) {
 		if len(docs) == 0 {
 			continue
 		}
-		pkg := dir
-		if pkg == "" {
-			pkg = "squill"
-		}
 		for i := range docs {
-			docs[i].Package = pkg
+			docs[i].Package = src.Package
 		}
-		groups = append(groups, exampleGroup{Package: pkg, Examples: docs})
+		groups = append(groups, exampleGroup{Package: src.Package, Examples: docs})
 	}
 	return groups, nil
 }
