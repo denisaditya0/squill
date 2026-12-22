@@ -90,7 +90,7 @@ the mechanics explicit); the remaining differences are deliberate non-goals
 
 ## Version handoff plan (`0.2.x` before codegen)
 
-Current published: `v0.2.10` (end of the `0.2.x` line). Each candidate is prepared on `main` and handed off
+Current published: `v0.2.11` - the `0.2.x` line is closed. Next: `0.3.0` codegen (see Handoff below). Each candidate is prepared on
 for explicit approval before its tag is pushed.
 
 | Version | Scope (candidate handed off on `main` first) | Status |
@@ -103,12 +103,28 @@ for explicit approval before its tag is pushed.
 | `0.2.8` | **DDL completion + CTE/SELECT extras**: the 9 planned catalog forms (named constraints in `CREATE TABLE`, `AddColumn` NOT NULL/DEFAULT/IF NOT EXISTS, `DROP COLUMN IF EXISTS`, MySQL `DROP CHECK`/`DROP FOREIGN KEY`/`DROP INDEX`, `DROP TABLE CASCADE/RESTRICT`, `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`, `CREATE/DROP SCHEMA`); CTE `SEARCH`/`CYCLE` (`CYCLE ... USING` on PG), `SELECT ... INTO`; catalog now 221/221 | released (`v0.2.8`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
 | `0.2.9` | **Final `0.2.x` slice**: joins to `join.go`, conditions to `conditions.go`, DDL split (`index.go`/`alter.go`), call-order/interchange tests; examples expansion batches 1-2 (42 examples, every one printing all five dialects, auto-published to `examples.html`) | released (`v0.2.9`) |
 | `0.2.10` | **Remaining example layers + hardening**: 59 per-dialect examples incl. `exec` fake driver; security/dialect-extension docs; `Raw` fuzz; race/concurrency tests; MySQL/PostgreSQL literal + multibyte hardening; custom-dialect builder (`NewDialect`) | released (`v0.2.10`) |
-| `0.2.11` | **Final `0.2.x` maintenance**: require Go 1.27 (`go.mod`; CI/Pages follow `go-version-file`); no API changes - v0.2.10 remains the feature release | **prepared - awaiting tag approval** |
+| `0.2.11` | **Final `0.2.x` maintenance**: require Go 1.27 (`go.mod`; CI/Pages follow `go-version-file`); no API changes - v0.2.10 remains the feature release | released (`v0.2.11`) |
 | `0.2.x` hardening | Benchmarks remain **local/internal only** (no comparison dependencies committed); `Clone`/`StmtCache` race tests (done); `Raw`/`RawSQL` fuzz (done); MySQL legacy-multibyte review (done); custom dialect helper (done) | done / internal |
-| `0.3.0` | Codegen: `cmd/squill-gen` — offline DDL + live DSN introspection → generated `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions`; optional SQL-first parsing | later |
+| `0.3.0` | Codegen (`cmd/squill-gen`): offline DDL/JSON first (stdlib-only), then live DSN introspection in a separate module with driver approval; generates `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions` | next (handoff below) |
 | `0.4.0` | Migration tools: cross-dialect portability checks, schema and row copy using generated rows | later |
 | `0.5.0` | **SQL-first import/advisor (after `0.3.0`/`0.4.0`)**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser, Go 1.26+) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.6.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder (moved after SQL-first import) | planned |
+
+### Handoff to `0.3.0` (codegen)
+
+- **Toolchain**: Go 1.27 (module directive); core and `exec` stay zero third-party
+  dependencies — keep the generator in `cmd/squill-gen`, and put any driver-based
+  live introspection in a **separate nested module** only after explicit approval.
+- **Inputs**: offline `-ddl`/`-json` (stdlib subset parser) first; live `-dsn`
+  introspection second. Use `catalog/types/*.json` + `catalog/functions/*.json`
+  for mapping; unknown DB types fall back to `squill.NativeType`/`[]byte`, never silence.
+- **Outputs**: deterministic, gofmt-clean Go (schema vars + `NewField[T]`, optional
+  row structs with `db` tags); generated identifiers are the trust boundary
+  (`Table`/`Field` only, never interpolated SQL).
+- **Approval gates**: any DB driver dependency; each release tag. `0.3.0` is not
+  tagged until the codegen definition of done is green and reviewed.
+- **Later**: `0.4.0` migration/portability (own-AST analyzer, retargeting design),
+  then `0.5.0` SQL-first import/advisor (separate module), `0.6.0` dialect expansion.
 
 Rules: catalog stays 100% implemented (221/221); every dialect-specific
 behavior is a `features.go` cell with
