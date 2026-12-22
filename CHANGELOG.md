@@ -83,6 +83,41 @@ tag versions both (see *Versioning* at the bottom).
   The curated 117-file set yields 24,546 unique statements. Nothing it produces
   is committed: MySQL's suite is GPL-2.0 and the rest is regenerable.
 
+## [0.3.11] - 2026-12-22
+
+Follow-through from two real ports: every statement those services hand-wrote
+renders from a node, the catalog is back to 100%, and the helper gaps a port hit
+are closed. No breaking change; `0.4.0` stays additive.
+
+### Added
+
+- `squill.C` / `NewUnqualifiedField[T]` - unqualified, dialect-quoted columns for
+  single-table statements.
+- `squill.Index(expr, n)` - array subscripting, `(array_agg(x ORDER BY y))[1]`.
+- `SubInterval(anchor, n, unit)` + `pg.ClockTimestamp`/`StatementTimestamp`/
+  `LocalTimestamp`; `pg.Ago`/`oracle.Ago`/`mysql.Ago` are the `now()`-anchored
+  shorthand. `now()` is the transaction start, so a reclaim loop can now say
+  which clock it means.
+- `pg.AnyOf(col, vals)` - `("col" = ANY($1))` with one array bind; closes the last
+  planned catalog row. PostgreSQL only; the driver must encode the slice.
+- `pg.WasInserted()` - `(xmax = 0)` for `RETURNING`, one upsert reports
+  insert-vs-update.
+- `oracle.ToDate(v, format)` - `TO_DATE(:1, 'YYYY-MM-DD')`, model inlined through
+  an allowlist and failing closed otherwise.
+- `sqlite.Ago(n, unit)` - `datetime('now', '-35 minutes')`; unknown units fail
+  closed because SQLite ignores unrecognised modifiers silently.
+- `squill.Err(err)` - an expression whose render fails with a fixed error.
+- `.NeExpr`, `.GtExpr`, `.GteExpr`, `.LtExpr`, `.LteExpr` - compare a column with
+  an expression without dropping to `Op`.
+
+### Changed
+
+- The statement corpus is local-only: `testdata/sql/corpus/` is gitignored (it
+  held application SQL), `docs/sql-corpus.md` keeps the construct list and a new
+  *Binding: literal vs bound* section, and the verdict vocabulary
+  (`typed`/`weird`/`fragment`/`raw`) is enforced by a test.
+- Catalog: 230/230 implemented, 0 planned.
+
 ## [0.3.10] - 2026-12-22
 
 Remaining post-audit slice plus two fixes from real port evaluations: a silent

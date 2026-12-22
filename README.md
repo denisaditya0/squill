@@ -378,8 +378,13 @@ Next (ordered, each handed off before release):
   from real ports: `Or(...)` inside an `AND` chain now keeps its parentheses
   (it rendered `a AND b OR c`, a wider filter), `squill.Index(expr, n)` adds
   array subscripting, and the render path allocates less on paginated
-  statements. CI now runs the suite once per push with `-race`, gates coverage
+  statements. CI runs the suite once per push with `-race`, gates coverage
   floors, and fuzzes nightly.
+- `0.3.11` (**released**: `v0.3.11`) - the port follow-through: unqualified
+  columns (`C`, `NewUnqualifiedField`), interval arithmetic with an explicit
+  anchor (`SubInterval`, `pg.Ago`), `pg.AnyOf` for `= ANY($1)`,
+  `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err` and the
+  `*Expr` comparators; catalog back to 230/230 with 0 planned.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

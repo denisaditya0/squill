@@ -10,7 +10,7 @@ does not relax any rule there.
 
 | Item | State |
 |---|---|
-| Latest release | `v0.3.10` (tag + GitHub Release), all `v0.3.0`–`v0.3.10` published |
+| Latest release | `v0.3.11` (tag + GitHub Release), all `v0.3.0`–`v0.3.11` published |
 | In progress | `0.4.0` — W1 parameter budget/chunking (additive) |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |

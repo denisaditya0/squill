@@ -8,6 +8,7 @@ Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy
 [`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
 [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/),
+[`docs/sql-corpus.md`](docs/sql-corpus.md) (raw corpus + local engine-corpus builder),
 [`catalog/SOURCES.md`](catalog/SOURCES.md) (construct/function inventory + harvest queries).
 
 The GitHub Pages site (landing page, catalog/progress dashboard, coverage
@@ -77,6 +78,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `gen/` | public `squill/gen` codegen package: schema model, `squill-schema/1`/`squill-harvest/1` decoders, DDL parser, naming/type mapping, generator, `Introspect`/`Run` (driver linked by the caller) |
 | `internal/fakedriver/` | stdlib-only `database/sql` driver for codegen L0 tests |
 | `scripts/livecheck.ps1` | L3 driver-parity harness: throwaway module + real driver, never committed |
+| `internal/sqlcorpus/` + `cmd/sqlcorpus/` | internal reference-corpus builder: harvests the PostgreSQL/SQLite/MySQL regression suites, normalizes + shape-dedupes statements, writes `testdata/sql/reference/` (gitignored) with `gap-report.md`/`reference.md`; never shipped |
 | `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `gen`/`cmd/squill-gen`) |
 | `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1 PostgreSQL, 0.3.6 all dialects), `-rows` (0.3.2), `harvest` (0.3.3 PostgreSQL, 0.3.5 all dialects), `-dsn` (0.3.4) - see [`docs/codegen.md`](docs/codegen.md) |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
@@ -99,6 +101,34 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
    (PowerShell: `$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS`)
 6. Update `docs/reference.md`; the Pages dialect matrix is generated from
    `features.go` automatically (no HTML edits).
+
+### Port or fix a statement from the internal corpus
+`docs/sql-corpus.md` is our own corpus: one tagged statement per row (`P*`
+PostgreSQL, `M*` MySQL, `S*` SQLite, `O*` Oracle), the node that builds it, and a
+status. Its **§Open items** is the reference for "what is actually missing":
+
+- **corrected** — shapes a row used to call `fragment`/`raw` that render today
+  (recursive `depth + 1`, data-modifying CTE, `($1 || ' days')::interval`,
+  SQLite `datetime()`). Each is pinned by a test in `corpus_render_test.go`;
+  never restore them to `Raw`, and change test + row together if a render moves.
+- **still missing** — the one construct with no node (`expr.any_array_param`,
+  a bound `= ANY($1)`); see `catalog/constructs.json` for the rest.
+- **deliberate traps** — double-bound placeholders, inlined `LIMIT`/`OFFSET`,
+  `Raw` refusing `$n`, verbatim `Raw` strings. Documented decisions, not bugs.
+- **no spec yet** — shapes where squill has no policy (value-built intervals
+  across dialects, typed SQLite `datetime()` helpers, data-modifying CTE
+  portability). Ask before inventing one; the decision goes in that section
+  first, with a render test.
+
+`testdata/sql/corpus/*.sql` holds the statements themselves (LF, one tag per
+block, `go test . -run TestCorpus` keeps them and the doc in step).
+
+### Harvest the engine corpora (optional tooling, not our corpus)
+`go run ./cmd/sqlcorpus` writes a gitignored local corpus from the PostgreSQL,
+SQLite and MySQL regression suites, plus `gap-report.md` (which constructs the
+engines exercise, ranked) and `reference.md` (engine-tested statements per
+construct). Use it to *pick* work or to see real syntax; it is not evidence that
+our corpus row is right. Never commit its output (MySQL is GPL-2.0).
 
 ### Add or complete a construct (progress tracking)
 1. Flip its `"status"` to `"implemented"` in `catalog/constructs.json` only
@@ -148,6 +178,7 @@ tests across dialects, update `docs/reference.md`.
 gofmt -l . ; go vet ./... ; go test ./... -count=1
 go test ./... -cover
 go run ./cmd/catalog            # validate catalog + print progress summary
+go run ./cmd/sqlcorpus          # local engine corpus + gap/reference reports (gitignored)
 # local Pages preview (needs a coverage profile):
 go test ./... -count=1 -coverprofile=coverage.out
 go run ./cmd/site -out _site -coverage coverage.out
