@@ -90,7 +90,7 @@ the mechanics explicit); the remaining differences are deliberate non-goals
 
 ## Version handoff plan (`0.2.x` before codegen)
 
-Current published: `v0.2.9`. Each candidate is prepared on `main` and handed off
+Current published: `v0.2.10` (end of the `0.2.x` line). Each candidate is prepared on `main` and handed off
 for explicit approval before its tag is pushed.
 
 | Version | Scope (candidate handed off on `main` first) | Status |
@@ -102,7 +102,7 @@ for explicit approval before its tag is pushed.
 | `0.2.7` | DDL depth: `ALTER TABLE` modify column type/default/nullability, add/drop constraint, rename table; `CREATE/DROP VIEW` (`OR REPLACE` dialects), `CREATE/DROP SEQUENCE`, `CREATE TABLE AS SELECT`, generated/temp columns; index expressions/`DESC`/`INCLUDE`; MySQL `INSERT IGNORE`/`REPLACE`; catalog coverage for the 0.2.3–0.2.7 surface (209/218, 9 planned) | released (`v0.2.7`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
 | `0.2.8` | **DDL completion + CTE/SELECT extras**: the 9 planned catalog forms (named constraints in `CREATE TABLE`, `AddColumn` NOT NULL/DEFAULT/IF NOT EXISTS, `DROP COLUMN IF EXISTS`, MySQL `DROP CHECK`/`DROP FOREIGN KEY`/`DROP INDEX`, `DROP TABLE CASCADE/RESTRICT`, `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`, `CREATE/DROP SCHEMA`); CTE `SEARCH`/`CYCLE` (`CYCLE ... USING` on PG), `SELECT ... INTO`; catalog now 221/221 | released (`v0.2.8`; verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g) |
 | `0.2.9` | **Final `0.2.x` slice**: joins to `join.go`, conditions to `conditions.go`, DDL split (`index.go`/`alter.go`), call-order/interchange tests; examples expansion batches 1-2 (42 examples, every one printing all five dialects, auto-published to `examples.html`) | released (`v0.2.9`) |
-| `0.2.10` | **Remaining example layers + hardening**: 59 per-dialect examples incl. `exec` fake driver; security/dialect-extension docs; `Raw` fuzz; race/concurrency tests; MySQL multibyte + PostgreSQL backslash literal hardening; optional custom-dialect builder (`NewDialect`) | **prepared - awaiting tag approval** |
+| `0.2.10` | **Remaining example layers + hardening**: 59 per-dialect examples incl. `exec` fake driver; security/dialect-extension docs; `Raw` fuzz; race/concurrency tests; MySQL/PostgreSQL literal + multibyte hardening; custom-dialect builder (`NewDialect`) | released (`v0.2.10`) |
 | `0.2.x` hardening | Benchmarks remain **local/internal only** (no comparison dependencies committed); `Clone`/`StmtCache` race tests (done); `Raw`/`RawSQL` fuzz (done); MySQL legacy-multibyte review (done); custom dialect helper (done) | done / internal |
 | `0.3.0` | Codegen: `cmd/squill-gen` — offline DDL + live DSN introspection → generated `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions`; optional SQL-first parsing | later |
 | `0.4.0` | Migration tools: cross-dialect portability checks, schema and row copy using generated rows | later |

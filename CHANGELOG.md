@@ -9,9 +9,13 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.10` candidate - remaining example layers, security/dialect-extension docs
-and `0.2.x` hardening (race and multibyte reviews done; benchmarks stay
-local/internal, no comparison dependencies committed).
+No unreleased changes yet - `0.3.0` (`cmd/squill-gen` codegen) is next.
+
+## [0.2.10] - 2026-12-22
+
+Final `0.2.x` slice: remaining example layers, custom-dialect builder,
+security/trust-boundary docs and hardening (SQLite/PostgreSQL literal and
+multibyte reviews, fuzz, race tests, catalog 221/221).
 
 ### Added
 
