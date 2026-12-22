@@ -2,7 +2,10 @@
 # - generated site HTML is never committed; Go templates use .tmpl and are
 #   embedded by internal/site;
 # - catalog/harvest/*.sql are SQL query scripts for catalog snapshots, not
-#   application code.
+#   application code;
+# - scripts/livecheck.ps1 is a throwaway driver-parity harness (L3) that builds
+#   a temporary module, never part of the build.
 *.html linguist-vendored
 *.tmpl linguist-vendored
 *.sql linguist-vendored
+*.ps1 linguist-vendored
