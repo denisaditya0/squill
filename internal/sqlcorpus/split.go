@@ -14,6 +14,7 @@ type dialect struct {
 	hashComments     bool // # to end of line (MySQL)
 	nestedComments   bool // /* /* */ */ (PostgreSQL)
 	psqlMeta         bool // \command to end of line (psql scripts)
+	copyData         bool // `COPY ... FROM stdin` is followed by raw data lines
 }
 
 var (
@@ -22,6 +23,7 @@ var (
 		dollarQuotes:   true,
 		nestedComments: true,
 		psqlMeta:       true,
+		copyData:       true,
 	}
 	sqliteDialect = dialect{name: DialectSQLite, brackets: true}
 	mysqlDialect  = dialect{name: DialectMySQL, backslashEscapes: true, hashComments: true}
@@ -55,13 +57,14 @@ func splitStatements(src string, d dialect, delim string) []string {
 		cur.WriteString(s)
 		lastWS = false
 	}
-	flush := func() {
+	flush := func() string {
 		s := strings.TrimSpace(cur.String())
 		cur.Reset()
 		lastWS = false
 		if s != "" {
 			out = append(out, s)
 		}
+		return s
 	}
 	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v' }
 
@@ -170,8 +173,13 @@ func splitStatements(src string, d dialect, delim string) []string {
 			writeSpace()
 
 		case strings.HasPrefix(src[i:], delim):
-			flush()
+			stmt := flush()
 			i += len(delim)
+			// A psql COPY payload is data, not SQL: jump over it here, at the
+			// top level, so a dollar-quoted body that mentions COPY is safe.
+			if d.copyData && isCopyFromStdin(stmt) {
+				i = skipCopyData(src, i)
+			}
 
 		default:
 			// A lone '}' or ')' left over from the surrounding test harness ends
@@ -185,11 +193,37 @@ func splitStatements(src string, d dialect, delim string) []string {
 	trimmed := out[:0]
 	for _, s := range out {
 		s = strings.TrimSpace(strings.Trim(s, ";"))
+		if d.psqlMeta && hasPsqlVariable(s) {
+			continue
+		}
 		if isSQLStatement(s, d) {
 			trimmed = append(trimmed, s)
 		}
 	}
 	return trimmed
+}
+
+// hasPsqlVariable reports psql's `:'name'` interpolation, which is not SQL: a
+// psql script uses it for file names (`COPY t FROM :'file'`) and no engine (or
+// future parser) can execute the statement as written. The quoted form is used
+// so a slice expression like `arr[1:2]` is not caught.
+func hasPsqlVariable(s string) bool {
+	inQuote := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\'':
+			if inQuote && i+1 < len(s) && s[i+1] == '\'' {
+				i++
+				continue
+			}
+			inQuote = !inQuote
+		case ':':
+			if !inQuote && i+1 < len(s) && s[i+1] == '\'' {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isIdentByte(c byte) bool {

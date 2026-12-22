@@ -24,6 +24,17 @@ func gapReport(stats *Stats, f *Findings, cat *catalog.Catalog) string {
 	b.WriteString("Statement counts are per corpus entry after shape-level dedupe, so they\n")
 	b.WriteString("measure how often the engines reach for a construct, not query runtime.\n\n")
 
+	seenImplemented, implementedTotal := 0, 0
+	for _, c := range cat.Constructs {
+		if c.Status != catalog.StatusImplemented {
+			continue
+		}
+		implementedTotal++
+		if f.get(c.ID) != nil {
+			seenImplemented++
+		}
+	}
+
 	b.WriteString("## Corpus\n\n")
 	b.WriteString("| dialect | files | statements | duplicate / dropped |\n")
 	b.WriteString("|---|---:|---:|---:|\n")
@@ -36,6 +47,8 @@ func gapReport(stats *Stats, f *Findings, cat *catalog.Catalog) string {
 	if stats.Skipped > 0 {
 		fmt.Fprintf(&b, "%d upstream file(s) were missing and skipped.\n\n", stats.Skipped)
 	}
+	fmt.Fprintf(&b, "The corpus exercises %d of the %d implemented constructs (%.1f%%).\n\n",
+		seenImplemented, implementedTotal, percent(seenImplemented, implementedTotal))
 
 	var planned, implemented []*Finding
 	for _, fd := range f.sorted() {
@@ -103,16 +116,21 @@ func gapReport(stats *Stats, f *Findings, cat *catalog.Catalog) string {
 	}
 
 	unclassified := stats.Statements - f.classified
-	pct := 0.0
-	if stats.Statements > 0 {
-		pct = 100 * float64(unclassified) / float64(stats.Statements)
-	}
+	pct := percent(unclassified, stats.Statements)
 	b.WriteString("## Unclassified statements\n\n")
 	fmt.Fprintf(&b, "%d of %d statements (%.1f%%) matched no detector. These are usually\n", unclassified, stats.Statements, pct)
 	b.WriteString("harness leftovers, engine internals (catalog/system-table probes) or syntax the\n")
 	b.WriteString("detector table in `internal/sqlcorpus/detect.go` does not know yet; add a row\n")
 	b.WriteString("there when a real construct is hiding in them.\n")
 	return b.String()
+}
+
+// percent is a shared 0..100 ratio that reads 0 for an empty input.
+func percent(part, whole int) float64 {
+	if whole == 0 {
+		return 0
+	}
+	return 100 * float64(part) / float64(whole)
 }
 
 // reference renders one engine-tested statement per construct, split by dialect,
@@ -141,7 +159,7 @@ func reference(summary string, f *Findings, cat *catalog.Catalog) string {
 		}
 	}
 
-	for i, group := range []struct {
+	for _, group := range []struct {
 		title string
 		ids   []string
 	}{
@@ -150,9 +168,6 @@ func reference(summary string, f *Findings, cat *catalog.Catalog) string {
 	} {
 		if len(group.ids) == 0 {
 			continue
-		}
-		if i > 0 {
-			b.WriteString("\n")
 		}
 		fmt.Fprintf(&b, "## %s\n\n", group.title)
 		for _, id := range group.ids {

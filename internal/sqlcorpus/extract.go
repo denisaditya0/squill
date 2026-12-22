@@ -12,7 +12,7 @@ func extractStatements(src string, s Source) []string {
 	var out []string
 	switch s.Dialect {
 	case DialectPostgreSQL:
-		out = splitStatements(stripCopyData(src), postgresDialect, ";")
+		out = splitStatements(src, postgresDialect, ";")
 
 	case DialectSQLite:
 		for _, block := range sqliteBlocks(src) {
@@ -45,33 +45,28 @@ func dedupeExact(stmts []string) []string {
 	return out
 }
 
-// stripCopyData drops the inline rows of `COPY ... FROM stdin`, which are data,
-// not SQL, and would otherwise be scanned as statements.
-func stripCopyData(src string) string {
-	var b strings.Builder
-	b.Grow(len(src))
-	skipping := false
-	for _, ln := range lineSpans(src) {
-		text := ln.text
-		if skipping {
-			if strings.TrimSpace(text) == `\.` {
-				skipping = false
-			}
-			b.WriteString("\n")
-			continue
-		}
-		b.WriteString(text)
-		b.WriteString("\n")
-		if isCopyFromStdin(text) {
-			skipping = true
-		}
-	}
-	return b.String()
+// isCopyFromStdin reports whether a statement opens a psql COPY payload, whose
+// following lines are data until a `\.` terminator.
+func isCopyFromStdin(stmt string) bool {
+	t := strings.ToLower(strings.TrimSpace(stmt))
+	return strings.HasPrefix(t, "copy ") && strings.Contains(t, "stdin")
 }
 
-func isCopyFromStdin(line string) bool {
-	t := strings.ToLower(strings.TrimSpace(line))
-	return strings.HasPrefix(t, "copy ") && strings.Contains(t, "stdin")
+// skipCopyData returns the offset just past the `\.` line that ends a COPY
+// payload, or len(src) when the terminator is missing.
+func skipCopyData(src string, from int) int {
+	for from < len(src) {
+		nl := strings.IndexByte(src[from:], '\n')
+		if nl < 0 {
+			return len(src)
+		}
+		line := src[from : from+nl]
+		from += nl + 1
+		if strings.TrimSpace(line) == `\.` {
+			return from
+		}
+	}
+	return from
 }
 
 // sqliteBlocks returns the brace blocks of a SQLite TCL test file. Every block
@@ -158,8 +153,6 @@ type mysqlChunk struct {
 	delim string
 }
 
-var mysqlDelimiterRe = regexp.MustCompile(`(?i)^[\t ]*(?:--[\t ]*)?delimiter[\t ]+(\S+)[\t ]*$`)
-
 // mysqlChunks cuts a mysqltest file at `delimiter` directives so each chunk can
 // be split with the delimiter that is in force for it.
 func mysqlChunks(src string) []mysqlChunk {
@@ -167,21 +160,55 @@ func mysqlChunks(src string) []mysqlChunk {
 	delim := ";"
 	start := 0
 	for _, ln := range lineSpans(src) {
-		m := mysqlDelimiterRe.FindStringSubmatch(strings.TrimSpace(ln.text))
-		if m == nil {
+		next, ok := delimiterDirective(strings.TrimSpace(ln.text), delim)
+		if !ok {
 			continue
 		}
 		if ln.start > start {
 			out = append(out, mysqlChunk{text: src[start:ln.start], delim: delim})
 		}
-		if d := strings.Trim(m[1], `"'`); d != "" {
-			delim = d
-		} else {
-			delim = ";"
-		}
+		delim = next
 		start = ln.end
 	}
 	return append(out, mysqlChunk{text: src[start:], delim: delim})
+}
+
+// delimiterDirective parses a `delimiter <new>` line, with or without the `--`
+// prefix. mysqltest terminates the directive line with the delimiter still in
+// force, so `delimiter ;//` means "back to ;" and `delimiter //;` means "// now".
+// The older dotted form (`--delimiter $$` on its own line) has to keep working
+// too, so a trailing current delimiter is only stripped when something is left.
+func delimiterDirective(line, cur string) (string, bool) {
+	rest := ""
+	switch {
+	case len(line) >= 9 && strings.EqualFold(line[:9], "delimiter") &&
+		len(line) > 9 && (line[9] == ' ' || line[9] == '\t'):
+		rest = line[9:]
+	case strings.HasPrefix(line, "--"):
+		body := strings.TrimSpace(line[2:])
+		if len(body) <= 9 || !strings.EqualFold(body[:9], "delimiter") ||
+			(body[9] != ' ' && body[9] != '\t') {
+			return "", false
+		}
+		rest = body[9:]
+	default:
+		return "", false
+	}
+
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return "", false
+	}
+	if i := strings.IndexAny(rest, " \t"); i >= 0 {
+		rest = rest[:i]
+	}
+	if token := rest; token != cur && len(token) > len(cur) && strings.HasSuffix(token, cur) {
+		rest = token[:len(token)-len(cur)]
+	}
+	if rest == "" {
+		return "", false
+	}
+	return rest, true
 }
 
 // mysqlDirectiveRe matches the mysqltest statements that are not SQL. Words that
@@ -198,6 +225,27 @@ var mysqlDirectiveRe = regexp.MustCompile(`^(?:` +
 	`[{}]` +
 	`)`)
 
+// mysqlBlockOpeners are the mysqltest DSL words whose block header ends a line
+// with `{`. Only those lines are scaffolding: a SQL line that happens to end in
+// `{` (a literal wrapped across lines) must survive.
+var mysqlBlockOpeners = []string{"if", "else", "elseif", "while", "for"}
+
+func isMySQLBlockOpener(t string) bool {
+	if !strings.HasSuffix(t, "{") {
+		return false
+	}
+	word := t
+	if i := strings.IndexAny(word, " \t("); i > 0 {
+		word = word[:i]
+	}
+	for _, opener := range mysqlBlockOpeners {
+		if strings.EqualFold(word, opener) {
+			return true
+		}
+	}
+	return false
+}
+
 // stripMySQLDirectives removes mysqltest control lines and block scaffolding,
 // keeping the lines in between (which is where the SQL is).
 func stripMySQLDirectives(src string) string {
@@ -209,7 +257,7 @@ func stripMySQLDirectives(src string) string {
 			b.WriteString("\n")
 			continue
 		}
-		if mysqlDirectiveRe.MatchString(t) || strings.HasSuffix(t, "{") {
+		if mysqlDirectiveRe.MatchString(t) || isMySQLBlockOpener(t) {
 			b.WriteString("\n")
 			continue
 		}

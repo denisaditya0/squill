@@ -77,6 +77,55 @@ func TestSplitStatementsFiltersHarnessText(t *testing.T) {
 	}
 }
 
+func TestHasPsqlVariable(t *testing.T) {
+	cases := []struct {
+		stmt string
+		want bool
+	}{
+		{"COPY aggtest FROM :'filename'", true},
+		{"COPY t TO :'file' csv", true},
+		{"SELECT arr[1:2] FROM t", false},
+		{"SELECT ':notavar' AS s", false},
+		{"SELECT 'it''s :''x''' AS s", false},
+		{"SELECT a::int FROM t", false},
+	}
+	for _, c := range cases {
+		if got := hasPsqlVariable(c.stmt); got != c.want {
+			t.Errorf("hasPsqlVariable(%q) = %v want %v", c.stmt, got, c.want)
+		}
+	}
+}
+
+func TestSplitStatementsDropsPsqlVariables(t *testing.T) {
+	src := "COPY t FROM :'file';\nSELECT arr[1:2] FROM t;\n"
+	got := splitStatements(src, postgresDialect, ";")
+	want := []string{"SELECT arr[1:2] FROM t"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %#v want %#v", got, want)
+	}
+}
+
+func TestIsSQLStatement(t *testing.T) {
+	cases := []struct {
+		stmt string
+		d    dialect
+		want bool
+	}{
+		{"SELECT 1", postgresDialect, true},
+		{"(SELECT 1)", postgresDialect, true},
+		{"select 1", sqliteDialect, true},
+		{"set x 1", sqliteDialect, false}, // TCL, not SQL, inside a SQLite test
+		{"set x 1", postgresDialect, true},
+		{"}", postgresDialect, false},
+		{"SHORT", postgresDialect, false},
+	}
+	for _, c := range cases {
+		if got := isSQLStatement(c.stmt, c.d); got != c.want {
+			t.Errorf("isSQLStatement(%q, %s) = %v want %v", c.stmt, c.d.name, got, c.want)
+		}
+	}
+}
+
 func TestDollarTag(t *testing.T) {
 	cases := []struct {
 		in   string

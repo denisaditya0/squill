@@ -256,6 +256,9 @@ func load(cfg Config, src Source, name string) ([]byte, string, error) {
 		url = strings.TrimSuffix(base, "/") + "/" + name
 	}
 	cached := filepath.Join(cfg.CacheDir, src.Suite, name)
+	if _, err := os.Stat(cached + ".missing"); err == nil {
+		return nil, "", fmt.Errorf("%s: %w", url, errNotFound)
+	}
 	if data, err := os.ReadFile(cached); err == nil {
 		return data, url, nil
 	}
@@ -270,6 +273,11 @@ func load(cfg Config, src Source, name string) ([]byte, string, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
+		// Remember the miss so an offline rebuild degrades the same way instead
+		// of trying the network for every file that was never there.
+		if err := os.MkdirAll(filepath.Dir(cached), 0o755); err == nil {
+			_ = os.WriteFile(cached+".missing", nil, 0o644)
+		}
 		return nil, "", fmt.Errorf("%s: %w", url, errNotFound)
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -373,7 +381,9 @@ var (
 // shape blanks out the parts of a statement that vary between test cases, so two
 // statements that only differ in literals collapse to one corpus entry.
 func shape(stmt string) string {
-	stmt = shapeDollarRe.ReplaceAllString(stmt, "$$?$$")
+	// ReplaceAllLiteralString: "$" is metacharacter syntax in the replacement
+	// template, and the placeholder itself is dollar-quoted.
+	stmt = shapeDollarRe.ReplaceAllLiteralString(stmt, "$$?$$")
 	stmt = shapeStringRe.ReplaceAllString(stmt, "'?'")
 	return shapeNumberRe.ReplaceAllString(stmt, "?")
 }
