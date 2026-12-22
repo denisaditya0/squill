@@ -58,6 +58,12 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `select.go` | `DB`, `SelectBuilder` (projection/grouping/order/pagination/locking) |
 | `join.go` | join kinds, `joinClause`, `InnerJoin`/`LeftJoin`/`RightJoin`/`FullJoin`/`CrossJoin` (+ `*JoinUsing`, `Natural*Join`), join writer |
 | `dml.go` | `InsertBuilder`, `UpdateBuilder`, `DeleteBuilder`, `writeReturning` |
+| `ddl.go` | `DropTableBuilder`, `TruncateBuilder` (drop/truncate statements) |
+| `index.go` | `CreateIndexBuilder`, `DropIndexBuilder`, `indexItem` (expressions/`DESC`/`INCLUDE`/`USING`/`CONCURRENTLY`) |
+| `alter.go` | `AlterTableBuilder`, `ColumnOption`s, `ConstraintKind`, ALTER action writer |
+| `create.go` | `CreateTableBuilder`, `ColumnBuilder`, column constraints, `writeColumn`, DDL literals |
+| `create_as.go` | `CreateTableAsBuilder` (CTAS / temporary CTAS) |
+| `view.go` / `sequence.go` / `schema.go` | `CREATE/DROP VIEW`, `CREATE/DROP SEQUENCE` (+`NextVal`/`CurrVal`), `CREATE/DROP SCHEMA` |
 | `cte.go` | `CTE`, `writeWith` |
 | `union.go` | `UnionBuilder`, `ValuesBuilder` |
 | `grouping.go` | `Rollup`/`Cube`/`GroupingSets`, `Lateral` |
