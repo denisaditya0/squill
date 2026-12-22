@@ -16,3 +16,5 @@
 coverage.out
 _site/
 dist/
+coverage
+coverage-*
