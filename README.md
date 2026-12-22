@@ -341,11 +341,11 @@ capability matrix as the single source of truth.
 
 Next (ordered, each handed off before release):
 
-- `0.3.0`/`0.3.1` (**released**: `v0.3.0`, `v0.3.1`; `0.3.2` on `main`, tag
-  pending) - `cmd/squill-gen`: `squill-schema/1` JSON -> generated `schema.go`
-  (`Table`/`Field` constants) with dialect type maps in `catalog/codegen/`, the
-  PostgreSQL `-ddl` parser (allowlist, fail-closed diagnostics), and `-rows`
-  row structs with `db` tags for `exec.StructScan`.
+- `0.3.0`-`0.3.2` (**released**: `v0.3.0`, `v0.3.1`, `v0.3.2`) - `cmd/squill-gen`:
+  `squill-schema/1` JSON -> generated `schema.go` (`Table`/`Field` constants)
+  with dialect type maps in `catalog/codegen/`, the PostgreSQL `-ddl` parser
+  (allowlist, fail-closed diagnostics), and `-rows` row structs with `db` tags
+  for `exec.StructScan`.
 - `0.3.3`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
   `harvest`, `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking

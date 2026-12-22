@@ -116,8 +116,8 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.2.x` hardening | Benchmarks remain **local/internal only** (no comparison dependencies committed); `Clone`/`StmtCache` race tests (done); `Raw`/`RawSQL` fuzz (done); MySQL legacy-multibyte review (done); custom dialect helper (done) | done / internal |
 | `0.3.0` | Codegen (`cmd/squill-gen`) slice 1: `squill-schema/1` JSON -> `schema.go`, dialect type maps in `catalog/codegen`, alias fallback, filters, determinism/gofmt contracts (see [`codegen.md`](codegen.md)) | released (`v0.3.0`) |
 | `0.3.1` | Codegen (`cmd/squill-gen`) slice 2: PostgreSQL `-ddl` (positioned lexer/parser, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, multi-file merge) | released (`v0.3.1`) |
-| `0.3.2` | Codegen (`cmd/squill-gen`) slice 3: `rows.go` row structs with `db` tags for `exec.StructScan`, `-row-suffix`, nullable pointer/`sql.Null[T]` fields | implemented on `main` (tag pending) |
-| `0.3.2`-`0.3.6` | Codegen continued per [`codegen.md`](codegen.md): row structs (`0.3.2`), `harvest`, `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening | in progress |
+| `0.3.2` | Codegen (`cmd/squill-gen`) slice 3: `rows.go` row structs with `db` tags for `exec.StructScan`, `-row-suffix`, nullable pointer/`sql.Null[T]` fields | released (`v0.3.2`) |
+| `0.3.3`-`0.3.6` | Codegen continued per [`codegen.md`](codegen.md): `harvest`, `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening | in progress |
 | `0.4.0` | **Pre-1.0 API hardening + conformance** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |

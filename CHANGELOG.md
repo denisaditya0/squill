@@ -9,10 +9,14 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.2` (row structs) is implemented on `main`; tag pending. `0.3.3`
-(`harvest`) is next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.3` (`harvest`) is next; see [`docs/codegen.md`](docs/codegen.md).
 
-### Added - `0.3.2`
+## [0.3.2] - 2026-12-22
+
+Codegen slice 3: `rows.go` row structs with `db` tags for `exec.StructScan`.
+No public Go API changes (the generator is still internal).
+
+### Added
 
 - **`-rows`**: emits `rows.go` with one struct per table for
   `exec.StructAll`/`exec.StructScan` - `db:"<column>"` tags, fields in column
