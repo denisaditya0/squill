@@ -95,8 +95,30 @@ func TestParseHarvestFixture(t *testing.T) {
 	if len(users.PrimaryKey) != 1 || users.PrimaryKey[0] != "id" {
 		t.Errorf("primary key = %v", users.PrimaryKey)
 	}
+	assertGeneratesGolden(t, s)
+}
 
-	// The harvest pipeline must generate exactly the JSON pipeline's output.
+// TestParseHarvestLivePostgres16Fixture is the L1 contract fixture: it was
+// captured verbatim from `squill-gen harvest | psql -At` against PostgreSQL
+// 16.16, so it pins the real output types ("character varying(120)",
+// "timestamp with time zone") rather than the hand-written fixture's spelling.
+func TestParseHarvestLivePostgres16Fixture(t *testing.T) {
+	src, err := os.ReadFile("../../testdata/harvest/pg_live16.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ParseHarvest(src, "")
+	if err != nil {
+		t.Fatalf("ParseHarvest: %v", err)
+	}
+	if s.Dialect != "postgresql" || len(s.Names) != 1 || len(s.Names[0].Tables) != 3 {
+		t.Fatalf("schema = %+v", s)
+	}
+	assertGeneratesGolden(t, s)
+}
+
+func assertGeneratesGolden(t *testing.T, s Schema) {
+	t.Helper()
 	tm, err := LoadTypeMap("../../catalog/codegen/postgresql.json")
 	if err != nil {
 		t.Fatal(err)

@@ -30,8 +30,12 @@ tag versions both (see *Versioning* at the bottom).
   weekly): real PostgreSQL 16 service, `harvest` -> `psql -At` -> `-json` ->
   diff against the committed golden.
 - Tests: harvest TSV fixture must generate the identical `schema.go` as the
-  JSON and DDL fixtures; harvest SQL escaping/scoping tests; CLI tests for the
-  subcommand and TSV equivalence/conflicts.
+  JSON and DDL fixtures; a second fixture (`pg_live16.tsv`) is verbatim
+  PostgreSQL 16.16 output; harvest SQL escaping/scoping tests; CLI tests for
+  the subcommand and TSV equivalence/conflicts.
+- **Verified against PostgreSQL 16.16** (live, `CREATE EXTENSION ltree` schema):
+  `harvest` → `psql -At` → `-json` produced a golden-identical `schema.go`,
+  including real `format_type` spellings.
 
 ### Docs - `0.3.3`
 

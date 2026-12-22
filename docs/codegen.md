@@ -272,6 +272,12 @@ CI runs the loop against a real server in the **Codegen live** workflow
 (`.github/workflows/codegen-live.yml`, manual/weekly): schema fixture →
 `harvest` → `psql -At` → `-json` → diff against the committed golden.
 
+The loop was verified against **PostgreSQL 16.16**: `testdata/harvest/pg_live16.tsv`
+is the verbatim server output (including `character varying(120)` and
+`timestamp with time zone`), and a test asserts it generates the same golden
+`schema.go` as the hand-written fixtures - so real `format_type` spellings are
+pinned, not assumed.
+
 This is the recommended production path: it keeps credentials in tools that
 are already audited and needs no new dependency.
 
