@@ -115,6 +115,35 @@ automatically:
 Also verify `Supports` semantics: only `SupportNative` counts as `Supports == true`;
 emulated features must still render successfully.
 
+## Optional capability interfaces (fail-closed)
+
+The `Dialect` interface itself is mandatory: `Name`, `Quote`, `Placeholder`,
+`Support`, `Supports`, `CompilePagination`, `RenderType`, `IdentityStyle`,
+`UpsertStyle`, `StringAggStyle`. A custom dialect must implement `RenderType`
+for every logical `Type` it accepts; unmapped pairs return `*UnsupportedError`.
+
+Everything else is an optional interface implemented by `*dialect`; a custom
+dialect that omits one is treated as **unsupported** (never guessed):
+
+| Interface | Unlocks | If omitted |
+|---|---|---|
+| `tiesPaginator` | `CompilePaginationTies` (`FETCH ... WITH TIES`) | `FeatureFetchWithTies` fails closed |
+| `lockOfStyler` | `FOR UPDATE OF` target form (tables vs columns) | `FeatureLockOf` fails closed |
+| `intervalStyler` | `INTERVAL '1' DAY` vs `INTERVAL 1 DAY` | range-interval frames/literals fail closed |
+| `jsonAggNamer` | `JSON_AGG` / `JSON_ARRAYAGG` / `json_group_array` | `FeatureJSONAgg` fails closed |
+| `bitXorNamer` | bitwise XOR operator (`#` / `^`) | `FeatureBitwiseXor` fails closed |
+| `alterStyler` | `ALTER COLUMN` / `MODIFY COLUMN` / `MODIFY (...)` forms | ALTER column actions fail closed |
+| `tempTabler` | `TEMPORARY` / `GLOBAL TEMPORARY` | temporary tables fail closed |
+| `generatedColumnStyler` | generated column `STORED` vs `VIRTUAL` | `FeatureGeneratedColumn` fails closed |
+| `indexUsingPlacer` | placement of `USING method` in `CREATE INDEX` | `FeatureIndexUsing` fails closed |
+| `sequenceValueStyler` | `nextval('s')` vs `s.NEXTVAL` | `FeatureSequenceValues` fails closed |
+| `cycleClauser` | whether `CYCLE` requires `USING path` | `FeatureCTECycleUsing` fails closed |
+| `cascadeStyler` | `CASCADE` / `RESTRICT` / `CASCADE CONSTRAINTS` keywords | `FeatureDropTableCascade` fails closed |
+
+Document new optional hooks here and in the reference when you add one; extend
+`TestSupportLevelsMatchBehavior` so every `SupportNative`/`SupportEmulated`/
+`SupportNone` cell is actually rendered or rejected by the node.
+
 ### 5. Regenerate docs
 
 - `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
@@ -128,6 +157,8 @@ emulated features must still render successfully.
 
 - [ ] `dialectID` + complete `featureSupport` row (test enforces completeness)
 - [ ] `quote`, `placeholder`, `paginate`; placeholder numbering 1-based
+- [ ] `RenderType` mapping for every logical `Type` you accept (unmapped = unsupported)
+- [ ] optional capability interfaces implemented or deliberately omitted (fail closed)
 - [ ] `BuiltinDialects()` includes it in a sensible order
 - [ ] subpackage wrapper with `Default` + `RawSQL`
 - [ ] added to every test matrix; pagination cases added

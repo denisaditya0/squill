@@ -9,8 +9,29 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.2.10` candidate - remaining example layers: `exec`, functions/aggregates,
-predicates, set operations, raw SQL/types, and DML/DDL extensions.
+`0.2.10` candidate - remaining example layers, security/dialect-extension docs
+and `0.2.x` hardening (raw placeholder fuzzing landed; benchmarks/race/multibyte
+review still open).
+
+### Changed
+
+- **`docs/security.md`**: trust-boundary and checklist now cover the literal
+  and identifier sinks added since 0.2.4 — `AtTimeZone` zone, `NextVal`/
+  `CurrVal` sequence names, CTE `Cycle` values, `COLLATE`/window/constraint/
+  view/sequence/schema identifiers, index `USING` methods, interval-unit
+  allowlist and inline counts — plus the DDL "expressions cannot bind" rule.
+- **`docs/adding-a-dialect.md`**: documents the mandatory `Dialect` methods
+  (including `RenderType`) and the optional capability interfaces
+  (`tiesPaginator`, `lockOfStyler`, `intervalStyler`, `jsonAggNamer`,
+  `bitXorNamer`, `alterStyler`, `tempTabler`, `generatedColumnStyler`,
+  `indexUsingPlacer`, `sequenceValueStyler`, `cycleClauser`, `cascadeStyler`)
+  with their fail-closed behavior when omitted.
+
+### Tests
+
+- `fuzz_raw_test.go`: `FuzzRawPlaceholders` pins the `Raw` contract — each
+  unescaped `?` consumes exactly one bound arg, `??` is a literal `?`, and any
+  mismatch is an error; ran 10s locally (~190k execs) without failures.
 
 ## [0.2.9] - 2026-12-22
 

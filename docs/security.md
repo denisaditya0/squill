@@ -91,6 +91,17 @@ Future helpers that fit here: a generic whitelist lookup (map key → typed
   These values must still be code constants, never user input. On PostgreSQL
   with `standard_conforming_strings=off`, backslashes would need extra care —
   keep literals constant-only there too.
+- Later features added more inline **literal/identifier sinks**, all documented
+  as code-constant-only and all escaped/quoted by the builder:
+  `AtTimeZone(zone)` (Oracle only accepts a literal zone),
+  `NextVal`/`CurrVal(seq)` (PostgreSQL string literal, Oracle quoted
+  identifier), CTE `Cycle(..., to, def)` mark values, `Collate(name)` and
+  `Window(name)`/constraint/view/sequence/schema names (quoted identifiers),
+  `CreateIndex.Using(method)` (identifier-validated token),
+  `IntervalValue`/frame interval **units** (allowlisted to
+  `YEAR/MONTH/DAY/HOUR/MINUTE/SECOND`), and inline counts
+  (`NTILE`, `NTH_VALUE`, interval counts, Oracle `WAIT n`, pagination).
+  Never derive any of them from request data.
 - `Default(float)` rejects `NaN`/`±Inf` instead of emitting invalid SQL.
 
 ### 3. LIKE / ILIKE patterns are not parameter-injection, but are wildcard-injectable
@@ -118,6 +129,14 @@ pattern at construction; invalid names fail at `ToSQL()`. Raw table strings in
 `Raw`/plain expression strings bypass validation and quote nothing — keep them
 constants. Savepoint names in `exec.Tx.Savepoint/RollbackTo` are validated with
 the identifier pattern (tested with an injection attempt).
+
+Newer identifier/name positions follow the same rule: `Collate(collation)`,
+`Window(name)`, view/sequence/schema names, ALTER constraint names and index
+`Using(method)` are quoted as identifiers (method additionally validated
+against the identifier pattern); `DropConstraint` names and `ConstraintKind`
+are typed. Enumeration positions use allowlists instead of strings where the
+value is not an identifier: `IntervalUnit` (interval frames/literals),
+`ExtractField`, referential actions.
 
 ### 5. Emulation must not silently diverge
 
@@ -168,9 +187,16 @@ explicit design decision.
 
 ### 8. DDL builders and codegen (codegen future)
 
-- DDL builders (`CreateTable`, `CreateIndex`, `AlterTable`, `DropTable`,
-  `DropIndex`, `Truncate`) quote table/column identifiers and escape string
-  literals as described in §2; dynamic names still belong in code constants.
+- DDL builders (`CreateTable`, `CreateTableAs`, `CreateIndex`, `DropIndex`,
+  `AlterTable`, `DropTable`, `Truncate`, `CreateView`, `DropView`,
+  `CreateSequence`, `DropSequence`, `CreateSchema`, `DropSchema`) quote
+  table/column/object identifiers and escape string literals as described in
+  §2; dynamic names still belong in code constants.
+- DDL expressions (column `DEFAULT`/`GENERATED`, table/index `CHECK` and partial
+  `WHERE`, `ColumnDefaultExpr`, `Cycle` values) **cannot bind parameters**:
+  `writeDDLExpr` rejects an expression that adds bound arguments instead of
+  emitting a placeholder the server cannot accept. Use constants or `Raw`
+  literal SQL there.
 - Codegen (`cmd/squill-gen`, future):
   - Introspection queries must be read-only and limit output to the target schema.
   - Generated schema files are the trust boundary for identifiers; review their
@@ -184,6 +210,12 @@ explicit design decision.
   `StringAgg` separator escaping, identifiers/aliases with embedded quote
   characters, the custom-`Dialect` fallback path, and `Raw` placeholder/arg
   mismatch errors.
+- New literal/identifier sinks have positive escaping tests:
+  `operators_test.go` (`COLLATE` quote doubling, `AT TIME ZONE` literal
+  escaping, `INTERVAL` unit rejection, `Using` method validation),
+  `ddl28_test.go` (`NEXTVAL`/`CURRVAL` escaping), `ddl_extra_test.go` /
+  `ddl28_test.go` (DDL bind rejection for checks, generated columns, index
+  expressions).
 - Placeholder/arg mismatch errors for `Raw` and `RawSQL` (both directions).
 - Savepoint name rejection tests.
 - Unknown dialect features return `*UnsupportedError`.
@@ -205,6 +237,11 @@ explicit design decision.
 ## Review checklist
 
 - [ ] No user input reaches identifier/type/function/raw SQL positions.
+- [ ] New literal/identifier sinks are documented as code-constant-only, escaped
+      via `writeSQLStringLiteral` / quoted via `c.ident`, and tested.
+- [ ] DDL expressions reject bound parameters (`writeDDLExpr`).
+- [ ] Token positions use allowlists/typed values (`IntervalUnit`,
+      `ExtractField`, `ConstraintKind`, referential actions, `Using` methods).
 - [ ] Values use `bindVal` / `c.bind` (never `fmt.Sprintf` into SQL).
 - [ ] Dynamic choices are whitelisted to typed code values.
 - [ ] New dialect behavior is `native` / `emulated` / `unsupported` in
