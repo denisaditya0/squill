@@ -124,6 +124,10 @@
 
     { "id": "fn.generic", "area": "functions", "kind": "function", "node": "Func[T](name, args...)", "status": "implemented", "dialects": "all" },
     { "id": "fn.catalog.scalar", "area": "functions", "kind": "function", "node": "curated scalar wrappers per dialect (now, lower, upper, length, substr, round, abs, coalesce, nullif)", "status": "implemented", "dialects": "all" },
+{ "id": "fn.to_date", "area": "functions", "kind": "function", "node": "oracle.ToDate", "status": "implemented", "dialects": ["oracle12", "oracle11"] },
+{ "id": "fn.sqlite_datetime", "area": "functions", "kind": "function", "node": "sqlite.Ago", "status": "implemented", "dialects": ["sqlite"] },
+{ "id": "expr.upsert_inserted_probe", "area": "expressions", "kind": "expression", "node": "pg.WasInserted", "status": "implemented", "dialects": ["postgresql"] },
+{ "id": "expr.any_array_value", "area": "expressions", "kind": "expression", "node": "pg.AnyOf", "status": "implemented", "dialects": ["postgresql"] },
 
     { "id": "agg.count", "area": "aggregates", "kind": "aggregate", "node": "Count / CountStar", "status": "implemented", "dialects": "all" },
     { "id": "agg.count_distinct", "area": "aggregates", "kind": "aggregate", "node": "CountDistinct", "status": "implemented", "dialects": "all" },
@@ -209,7 +213,7 @@
     { "id": "expr.bitwise_xor", "area": "expressions", "kind": "expression", "node": "BitXor", "status": "implemented", "dialects": ["postgresql", "mysql"] },
     { "id": "expr.array_ops", "area": "expressions", "kind": "expression", "node": "pg.ArrayContains / ArrayContainedBy / ArrayOverlaps", "status": "implemented", "dialects": ["postgresql"] },
 { "id": "expr.array_subscript", "area": "expressions", "kind": "expression", "node": "Index", "status": "implemented", "dialects": ["postgresql"] },
-{ "id": "expr.any_array_param", "area": "expressions", "kind": "expression", "node": "col = ANY(bound array)", "status": "planned", "dialects": ["postgresql"] },
+{ "id": "expr.any_array_param", "area": "expressions", "kind": "expression", "node": "col = ANY(bound array) - pg.AnyOf", "status": "implemented", "dialects": ["postgresql"] },
     { "id": "types.time", "area": "types", "kind": "type", "node": "Time / TimeTZ", "status": "implemented", "dialects": ["postgresql", "mysql", "sqlite"] },
     { "id": "types.bit", "area": "types", "kind": "type", "node": "Bit(n)", "status": "implemented", "dialects": ["postgresql", "mysql"] },
     { "id": "types.interval", "area": "types", "kind": "type", "node": "IntervalType", "status": "implemented", "dialects": ["postgresql", "oracle12", "oracle11"] },

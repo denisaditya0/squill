@@ -324,6 +324,12 @@ db.CreateTable("users").
 | Cast | `Cast[T](x, type)` | ✅ | see §4 |
 | Scalar wrappers | `Lower`, `Upper`, `Length`, `Substr`, `Coalesce`, `NullIf`, `Round`, `Abs` | ✅ | portable names mapped through `Func`; non-Expr args bound |
 | Per-dialect "now" | `pg.Now()`, `mysql.Now()`, `sqlite.Now()`, `oracle.Now()` | ✅ | `now()`, `NOW()`, `CURRENT_TIMESTAMP`, `SYSTIMESTAMP` |
+| PostgreSQL anchors | `pg.ClockTimestamp()`, `pg.StatementTimestamp()`, `pg.LocalTimestamp()` | ✅ | `clock_timestamp()`, `statement_timestamp()`, `LOCALTIMESTAMP`; `now()` is the *transaction* start |
+| Oracle date parsing | `oracle.ToDate(v, format)`, `ValidDateFormat(format)` | ✅ | `TO_DATE(:1, 'YYYY-MM-DD')`: value bound, model inlined through an allowlist; unsafe model fails closed |
+| SQLite time window | `sqlite.Ago(n, unit)` | ✅ | `datetime('now', '-35 minutes')`; unknown unit fails closed (SQLite ignores unknown modifiers silently) |
+| Upsert split | `pg.WasInserted()` | ✅ | `(xmax = 0)` for `RETURNING` |
+| Bound array equality | `pg.AnyOf(col, vals)` | ✅ PG | `("col" = ANY($1))` - one array bind, unlike `In`; driver must encode the slice (pgx yes, `lib/pq` via `pq.Array`) |
+| Fail-closed helper | `Err(err)` | ✅ | expression whose render fails with a fixed error |
 | Aggregates | `Count`, `CountStar`, `CountDistinct`, `Sum[T]`, `Avg[T]`, `Min[T]`, `Max[T]` | ✅ | return `*Agg[T]` (embeds `Value[T]`): predicates + chained modifiers work on the result |
 | Aggregate modifiers | `Agg.Distinct()`, `Agg.OrderBy(...)`, `Agg.Filter(cond)`, `Agg.WithinGroup(...)` | ✅ | `Filter`: native PG/SQLite, `CASE WHEN` emulation MySQL/Oracle. `OrderBy`: native PG/SQLite (3.44+), else `*UnsupportedError`. `WithinGroup`: native PG/Oracle, else `*UnsupportedError` |
 | Ordered-set aggregates | `PercentileCont(frac, expr)`, `PercentileDisc(frac, expr)` | ✅ | `PERCENTILE_*(?) WITHIN GROUP (ORDER BY expr)`; fraction bound; PG/Oracle native |
@@ -420,6 +426,20 @@ CLI: `cmd/squill-gen` (`-json`, `-ddl`, `-dsn`, `harvest`, `-rows`,
 parity, throwaway module) and `.github/workflows/codegen-live.yml` (L2, real
 PostgreSQL).
 
+Corpus tooling: `cmd/sqlcorpus` (package `internal/sqlcorpus`, internal and
+never shipped) harvests the PostgreSQL, SQLite and MySQL regression suites into
+a **gitignored** local corpus plus two reports:
+
+- `gap-report.md` - the catalog constructs the engines actually exercise, with
+  the `planned` ones ranked by frequency (the evidence-ranked backlog);
+- `reference.md` - one engine-tested statement per construct, per dialect, to
+  implement a node against.
+
+`go run ./cmd/sqlcorpus` fetches and caches upstream (or reads a local clone
+with `-src`), dedupes by statement shape and writes to
+`testdata/sql/reference/`. Nothing it produces is committed: the MySQL suite is
+GPL, and the corpus is regenerable. See [`docs/sql-corpus.md`](sql-corpus.md).
+
 ## 9. Where to update what
 
 | Change | Files to touch |
@@ -474,6 +494,7 @@ Nothing generated is committed (`_site/` is gitignored). Local preview:
 | README sync | generated matrix matches `featureSupport` | `TestREADMESupportMatrixInSync` |
 | Exec / tx | exact driver call log: BEGIN/COMMIT/ROLLBACK, panic rollback, savepoints, injection-name rejection | `exec/exec_test.go` (fake `database/sql/driver`, zero deps) |
 | Exec helpers | scanning (callbacks + structs), prepared-statement reuse, batch/fetch failure paths | `exec/fetch_test.go`, `exec/prepare_scan_test.go`, `exec/stmt_cache_test.go` |
+| Engine regression corpus (local) | extractor/normalizer/dedup/classifier against fixtures; live corpus is generated, never committed | `internal/sqlcorpus/*_test.go`, `cmd/sqlcorpus/main_test.go` |
 
 Coverage numbers are not stored in this document (they would go stale): the
 landing page cards are computed from `coverage.out` on every deploy and the full

@@ -26,6 +26,22 @@ tag versions both (see *Versioning* at the bottom).
 - `docs/sql-corpus.md` + `testdata/sql/corpus/*.sql` - the raw statements from
   the two evaluating services, one line per construct with a status
   (`typed`, `fragment`, `raw`). Doubles as parser input for `0.6.0`.
+- `pg.AnyOf(col, vals)` - `("col" = ANY($1))` with **one** array bind, the shape
+  a "changed only" probe wants. PostgreSQL only, and the driver must encode the
+  slice (pgx does; `lib/pq` needs `pq.Array`; a JSON transport that flattens
+  params cannot, so use `Field.In(...)` there). This closes the last planned
+  catalog row: 230/230 implemented.
+- `oracle.ToDate(v, "YYYY-MM-DD")` - `TO_DATE(:1, 'YYYY-MM-DD')`, value bound and
+  format inlined through an allowlist (`ValidDateFormat`); an unsafe model fails
+  closed at render.
+- `sqlite.Ago(n, unit)` - `datetime('now', '-35 minutes')`; SQLite ignores an
+  unknown modifier silently, so an unknown unit fails closed instead of turning
+  a window into "never".
+- `pg.WasInserted()` - `(xmax = 0)` for `RETURNING`, so one upsert reports
+  insert-vs-update.
+- `squill.Err(err)` - an expression whose render fails with a fixed error, so a
+  dialect helper can validate arguments when it builds a node and still surface
+  the problem from `ToSQL`.
 - `pg.Ago` / `oracle.Ago` / `mysql.Ago` - "n <unit> in the past" as an
   expression: `updatedAt.LtExpr(pg.Ago(35, squill.IntervalMinute))` renders
   `"updated_at" < (now() - INTERVAL '35' MINUTE)`. MySQL uses its own unquoted
@@ -41,10 +57,25 @@ tag versions both (see *Versioning* at the bottom).
 
 ### Internal
 
-- Catalog gained the constructs the added nodes implied: `expr.col_unqualified`,
-  `expr.interval_arithmetic`, `expr.current_timestamp`, `expr.array_subscript`,
-  and one tracked gap - `expr.any_array_param` (a bound `col = ANY(array)`,
-  which `.In(...)` does not express) - 225/226 implemented (99.6%).
+- Catalog is back to 230/230 implemented (100%), 0 planned: it gained
+  `expr.col_unqualified`, `expr.interval_arithmetic`, `expr.current_timestamp`,
+  `expr.array_subscript`, `expr.any_array_value`, `expr.upsert_inserted_probe`,
+  `fn.to_date` and `fn.sqlite_datetime`, and the one tracked gap
+  (`expr.any_array_param`) is closed by `pg.AnyOf`.
+- `corpus_test.go`: the statement corpus is local-only now (`testdata/sql/corpus/`
+  is ignored - it held application SQL), so the tag tests skip when it is
+  absent; a new check pins the verdict vocabulary (`typed`/`weird`/`fragment`/
+  `raw`) so a `typed` row cannot quietly become a guess.
+- `cmd/sqlcorpus` + `internal/sqlcorpus` (internal, never shipped): harvests the
+  PostgreSQL, SQLite and MySQL regression suites into a gitignored local corpus
+  and writes two reports - `gap-report.md` (catalog constructs the engines
+  actually exercise, `planned` ones ranked by frequency) and `reference.md` (one
+  engine-tested statement per construct and dialect). Each suite gets its own
+  pre-pass (psql meta-commands and `COPY ... stdin` payloads, TCL brace blocks,
+  mysqltest directives with a changing `delimiter`), then statements are split
+  with the engine's quoting rules, whitespace-normalized and deduped by shape.
+  The curated 117-file set yields 24,546 unique statements. Nothing it produces
+  is committed: MySQL's suite is GPL-2.0 and the rest is regenerable.
 
 ## [0.3.10] - 2026-12-22
 

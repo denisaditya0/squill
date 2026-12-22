@@ -34,6 +34,42 @@ func corpusFiles(t *testing.T) []string {
 	return files
 }
 
+// corpusStatuses is the vocabulary docs/sql-corpus.md may use. "typed" is a
+// claim, not a guess: a typed row must name the node that renders it.
+var corpusStatuses = map[string]bool{
+	"typed":    true,
+	"weird":    true, // typed, but the call site reads oddly (recorded, not hidden)
+	"fragment": true, // built, with one Raw leaf
+	"raw":      true, // no node; the statement is RawSQL
+}
+
+// TestCorpusStatusVocabulary keeps the verdict column honest. Rows whose status
+// cell is exactly one quoted word are checked against the vocabulary above;
+// free-form cells (the "Was" column of the Open items table) are skipped.
+func TestCorpusStatusVocabulary(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("docs", "sql-corpus.md"))
+	if err != nil {
+		t.Fatalf("read docs/sql-corpus.md: %v", err)
+	}
+	statusRe := regexp.MustCompile("^\\s*`([a-z-]+)`\\s*$")
+	for _, line := range strings.Split(string(doc), "\n") {
+		if !strings.HasPrefix(line, "| ") {
+			continue
+		}
+		cells := strings.Split(line, "|")
+		if len(cells) < 4 {
+			continue
+		}
+		m := statusRe.FindStringSubmatch(cells[3])
+		if m == nil {
+			continue // not a status cell (header, legend prose, Open items "Was")
+		}
+		if !corpusStatuses[m[1]] {
+			t.Errorf("unknown corpus status %q in row: %s", m[1], strings.TrimSpace(line))
+		}
+	}
+}
+
 func TestCorpusTagsMatchDocs(t *testing.T) {
 	files := corpusFiles(t)
 
