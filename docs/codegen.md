@@ -1,9 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.7` released** (`v0.3.0`-`v0.3.7`); **`0.3.8`** (post-audit
-codegen hardening, [`audit-0.3.7.md`](audit-0.3.7.md)) implemented on `main`, tag
-pending. Next is `0.4.0` (pre-1.0 API hardening), which carries the deferred
-core/exec/site/CI audit items. Companion to
+Status: **`0.3.0`-`0.3.8` released** (`v0.3.0`-`v0.3.8`); the `0.3.x` codegen
+line is complete. Next is `0.4.0` (pre-1.0 API hardening), which carries the
+deferred core/exec/site/CI audit items. Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -697,7 +696,7 @@ README matrix sync).
 | `0.3.5` | **released** - `harvest` for MySQL, SQLite and Oracle 12c/11g (`information_schema`, `pragma_table_info`, `all_tab_columns`), dialect-aware `-schema` filtering, client invocations documented; SQLite PK NOT NULL quirk fixed | SQL-shape tests per dialect; live parity: sqlite3 and MySQL 8.4 output generates identical code to the hand-written fixtures; per-dialect TSV fixtures for Oracle |
 | `0.3.6` | **released** - `-ddl` for MySQL, SQLite and Oracle 12c/11g: backticks, `AUTO_INCREMENT`/`AUTOINCREMENT`, inline keys and `ON UPDATE`, MySQL table options, `WITHOUT ROWID`/`STRICT`, Oracle `ENABLE`/`USING INDEX`/physical options, `USE` for MySQL, qualified-name requirement; read-only Oracle live check | each dialect's DDL fixture generates the same code as its harvest TSV; Oracle 26ai SYS.OBJ$ fixture captured via sqlplus |
 | `0.3.7` | **released** - hardening: `FuzzParseDDL`/`FuzzParseSchemaJSON`/`FuzzParseHarvest`, DSN redaction in driver errors, `Codegen live` workflow for PostgreSQL/MySQL/SQLite, generated Pages codegen section | fuzz runs (79k+ execs on DDL, no panic), redaction test, site test for the codegen section |
-| `0.3.8` | **implemented** - post-audit codegen hardening: harvest header/literal injection fixes, Go type-expression validation, Oracle read-only transaction, atomic ownership-checked writes, DSN file/caps/redaction, tag quoting, O(n²) removals, wide-catalog benchmarks | regression tests per fix; `go test ./gen -bench .`; see [`audit-0.3.7.md`](audit-0.3.7.md) |
+| `0.3.8` | **released** - post-audit codegen hardening: harvest header/literal injection fixes, Go type-expression validation, Oracle read-only transaction, atomic ownership-checked writes, DSN file/caps/redaction, tag quoting, O(n²) removals, wide-catalog benchmarks | regression tests per fix; `go test ./gen -bench .`; see [`audit-0.3.7.md`](audit-0.3.7.md) |
 
 Approval gates are unchanged: every tag needs explicit approval. `0.3.4`
 already carries the public-API promotion; future `gen.Config` changes are

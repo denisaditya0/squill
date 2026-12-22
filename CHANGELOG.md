@@ -9,11 +9,17 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.8` (post-audit codegen hardening) is implemented on `main`; tag pending.
-`0.4.0` (interop + pre-1.0 API hardening) is next; see
-[`docs/roadmap.md`](docs/roadmap.md) and [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
+`0.4.0` (interop + pre-1.0 API hardening, including the deferred audit items)
+is next; see [`docs/roadmap.md`](docs/roadmap.md) and
+[`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
 
-### Security - `0.3.8`
+## [0.3.8] - 2026-12-22
+
+Codegen slice 9: post-audit hardening from the security and performance review
+of `0.3.7` ([`audit-0.3.7.md`](audit-0.3.7.md)). No public API changes beyond the
+additive `gen.WriteFiles`/`gen.GeneratedHeader`.
+
+### Security
 
 - **Harvest SQL no longer puts schema names in the comment header**; a name with
   a newline could terminate `--` and the remainder executed on multi-statement
@@ -32,7 +38,7 @@ tag versions both (see *Versioning* at the bottom).
 - **DSN redaction now also removes the password** (raw and percent-encoded), not
   just the full DSN string.
 
-### Fixed - `0.3.8`
+### Fixed
 
 - **Wide catalogs**: duplicate-column detection in harvest is O(1) per row
   (was O(n²)), DDL duplicate/ALTER lookups use a per-namespace table index,
@@ -48,7 +54,7 @@ tag versions both (see *Versioning* at the bottom).
 - **Diagnostics quote identifiers** (`%q`) so DB-controlled names cannot inject
   terminal escapes or forge log lines.
 
-### Internal - `0.3.8`
+### Internal
 
 - `gen/bench_test.go`: wide-catalog benchmarks (`ParseHarvestWide` 10k columns,
   `ParseDDLWide` 500 tables, `GenerateWide` 8000 columns).

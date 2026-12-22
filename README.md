@@ -362,7 +362,7 @@ Next (ordered, each handed off before release):
   DDL/JSON/harvest parsers, DSN redaction in driver errors, `Codegen live`
   workflow for PostgreSQL/MySQL/SQLite, generated codegen section on the Pages
   site. This closes the `0.3.x` line.
-- `0.3.8` (implemented on `main`, tag pending) - post-audit codegen hardening:
+- `0.3.8` (**released**: `v0.3.8`) - post-audit codegen hardening:
   harvest header/literal injection fixes, Go type-expression validation, Oracle
   read-only transaction, atomic ownership-checked writes, DSN/caps/tag fixes,
   O(n²) removals and wide-catalog benchmarks. See
