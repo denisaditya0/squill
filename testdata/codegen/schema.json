@@ -1,0 +1,45 @@
+{
+  "format": "squill-schema/1",
+  "dialect": "postgresql",
+  "namespaces": [
+    {
+      "name": "public",
+      "tables": [
+        {
+          "name": "users",
+          "columns": [
+            { "name": "id", "type": "bigint", "nullable": false, "identity": true },
+            { "name": "email", "type": "text", "nullable": false },
+            { "name": "display_name", "type": "varchar(120)", "nullable": true },
+            { "name": "created_at", "type": "timestamptz", "nullable": false },
+            { "name": "meta", "type": "jsonb", "nullable": true },
+            { "name": "score", "type": "numeric(12,2)", "nullable": true }
+          ],
+          "primary_key": ["id"],
+          "unique": [["email"]]
+        },
+        {
+          "name": "user_events",
+          "columns": [
+            { "name": "id", "type": "uuid", "nullable": false },
+            { "name": "user_id", "type": "bigint", "nullable": false },
+            { "name": "payload", "type": "jsonb", "nullable": false }
+          ],
+          "primary_key": ["id"],
+          "foreign_keys": [
+            { "columns": ["user_id"], "ref_table": "users", "ref_columns": ["id"], "on_delete": "cascade" }
+          ]
+        },
+        {
+          "name": "documents",
+          "columns": [
+            { "name": "id", "type": "bigserial", "nullable": false },
+            { "name": "path", "type": "ltree", "nullable": false },
+            { "name": "tags", "type": "text[]", "nullable": true }
+          ],
+          "primary_key": ["id"]
+        }
+      ]
+    }
+  ]
+}

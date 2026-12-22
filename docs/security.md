@@ -210,7 +210,7 @@ explicit design decision.
   `writeDDLExpr` rejects an expression that adds bound arguments instead of
   emitting a placeholder the server cannot accept. Use constants or `Raw`
   literal SQL there.
-- Codegen (`cmd/squill-gen`, future):
+- Codegen (`cmd/squill-gen`, future - spec: [`codegen.md`](codegen.md)):
   - Introspection queries must be read-only and limit output to the target schema.
   - Generated schema files are the trust boundary for identifiers; review their
     diffs like code.

@@ -315,6 +315,113 @@ func LoadTypes(root string, c *Catalog) ([]TypeSummary, error) {
 	return out, nil
 }
 
+type rawCodegenMap struct {
+	Dialect string `json:"dialect"`
+	Note    string `json:"note"`
+	Default string `json:"default"`
+	Types   []struct {
+		SQL     string   `json:"sql"`
+		Go      string   `json:"go"`
+		Imports []string `json:"imports"`
+	} `json:"types"`
+}
+
+// CodegenMapSummary describes one dialect's SQL -> Go type map
+// (catalog/codegen/<dialect>.json), consumed by cmd/squill-gen.
+type CodegenMapSummary struct {
+	Dialect string
+	Defined bool
+	Count   int
+	File    string
+	Default string
+}
+
+// codegenAllowedImports mirrors internal/codegen: generated files may only
+// import these stdlib packages.
+var codegenAllowedImports = map[string]bool{
+	"database/sql":  true,
+	"encoding/json": true,
+	"time":          true,
+}
+
+// LoadCodegenMaps reads and validates codegen type maps from
+// catalog/codegen/. Orthogonal to catalog/types/ snapshots, which describe
+// server type inventories rather than Go mappings.
+func LoadCodegenMaps(root string, c *Catalog) ([]CodegenMapSummary, error) {
+	dir := filepath.Join(root, "catalog", "codegen")
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	found := make(map[string]CodegenMapSummary)
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.DisallowUnknownFields()
+		var m rawCodegenMap
+		if err := dec.Decode(&m); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		var trailing any
+		if err := dec.Decode(&trailing); err != io.EOF {
+			return nil, fmt.Errorf("%s: unexpected trailing data after JSON object", path)
+		}
+		if !c.HasDialect(m.Dialect) {
+			return nil, fmt.Errorf("%s: unknown dialect %q", path, m.Dialect)
+		}
+		if _, dup := found[m.Dialect]; dup {
+			return nil, fmt.Errorf("%s: duplicate type map for dialect %q", path, m.Dialect)
+		}
+		switch m.Default {
+		case "", "alias", "bytes":
+		default:
+			return nil, fmt.Errorf("%s: unknown default %q (want \"alias\" or \"bytes\")", path, m.Default)
+		}
+		if len(m.Types) == 0 {
+			return nil, fmt.Errorf("%s: no types mapped", path)
+		}
+		seen := make(map[string]bool, len(m.Types))
+		for i, t := range m.Types {
+			if t.SQL == "" || t.Go == "" {
+				return nil, fmt.Errorf("%s: types[%d]: missing sql or go", path, i)
+			}
+			key := strings.Join(strings.Fields(strings.ToLower(t.SQL)), " ")
+			if seen[key] {
+				return nil, fmt.Errorf("%s: duplicate type %q", path, t.SQL)
+			}
+			seen[key] = true
+			for _, imp := range t.Imports {
+				if !codegenAllowedImports[imp] {
+					return nil, fmt.Errorf("%s: types[%d] (%s): import %q is not allowed", path, i, t.SQL, imp)
+				}
+			}
+		}
+		found[m.Dialect] = CodegenMapSummary{
+			Dialect: m.Dialect,
+			Defined: true,
+			Count:   len(m.Types),
+			File:    e.Name(),
+			Default: m.Default,
+		}
+	}
+	out := make([]CodegenMapSummary, 0, len(c.Dialects))
+	for _, d := range c.Dialects {
+		if s, ok := found[d.ID]; ok {
+			out = append(out, s)
+		} else {
+			out = append(out, CodegenMapSummary{Dialect: d.ID})
+		}
+	}
+	return out, nil
+}
+
 type AreaStat struct {
 	Area        string
 	Total       int

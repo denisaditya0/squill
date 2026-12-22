@@ -34,6 +34,10 @@ func run(root string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	maps, err := catalog.LoadCodegenMaps(root, c)
+	if err != nil {
+		return err
+	}
 	r := catalog.BuildReport(c, fns)
 	fmt.Fprintf(w, "constructs: %d/%d implemented (%.1f%%), %d planned\n", r.Implemented, r.Total, r.Percent, r.Planned)
 	for _, d := range r.Dialects {
@@ -51,6 +55,13 @@ func run(root string, w io.Writer) error {
 			fmt.Fprintf(w, "  types     %-8s %d harvested (%s)\n", t.Dialect, t.Count, t.Source)
 		} else {
 			fmt.Fprintf(w, "  types     %-8s not harvested\n", t.Dialect)
+		}
+	}
+	for _, m := range maps {
+		if m.Defined {
+			fmt.Fprintf(w, "  codegen   %-8s %d types mapped (%s)\n", m.Dialect, m.Count, m.File)
+		} else {
+			fmt.Fprintf(w, "  codegen   %-8s not defined\n", m.Dialect)
 		}
 	}
 	return nil

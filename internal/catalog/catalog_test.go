@@ -268,3 +268,54 @@ func TestLoadTypes(t *testing.T) {
 		t.Errorf("duplicate error = %v", err)
 	}
 }
+
+func TestLoadCodegenMaps(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+	writeTestFile(t, filepath.Join(root, "catalog", "codegen", "postgresql.json"),
+		`{"dialect":"postgresql","default":"alias","types":[{"sql":"bigint","go":"int64"},{"sql":"text","go":"string"}]}`)
+
+	c, err := Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	maps, err := LoadCodegenMaps(root, c)
+	if err != nil {
+		t.Fatalf("LoadCodegenMaps: %v", err)
+	}
+	if len(maps) != 2 {
+		t.Fatalf("rows = %d, want 2", len(maps))
+	}
+	if m := maps[0]; !m.Defined || m.Count != 2 || m.File != "postgresql.json" || m.Default != "alias" {
+		t.Errorf("postgresql map = %+v", m)
+	}
+	if m := maps[1]; m.Defined || m.Count != 0 {
+		t.Errorf("mysql map should be undefined: %+v", m)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{"unknown dialect", `{"dialect":"oracle","types":[{"sql":"a","go":"string"}]}`, "unknown dialect"},
+		{"bad json", `{not json`, "invalid character"},
+		{"bad default", `{"dialect":"postgresql","default":"magic","types":[{"sql":"a","go":"string"}]}`, "unknown default"},
+		{"no types", `{"dialect":"postgresql","types":[]}`, "no types mapped"},
+		{"missing go", `{"dialect":"postgresql","types":[{"sql":"a"}]}`, "missing sql or go"},
+		{"dup type", `{"dialect":"postgresql","types":[{"sql":"a","go":"string"},{"sql":"A","go":"string"}]}`, "duplicate type"},
+		{"bad import", `{"dialect":"postgresql","types":[{"sql":"a","go":"big.Int","imports":["math/big"]}]}`, "not allowed"},
+		{"unknown field", `{"dialect":"postgresql","types":[{"sql":"a","go":"string"}],"extra":1}`, "unknown field"},
+	} {
+		root := t.TempDir()
+		writeTestFile(t, filepath.Join(root, "catalog", "constructs.json"), sampleCatalog)
+		writeTestFile(t, filepath.Join(root, "catalog", "codegen", "bad.json"), tc.content)
+		c, err := Load(root)
+		if err != nil {
+			t.Fatalf("%s: Load: %v", tc.name, err)
+		}
+		if _, err := LoadCodegenMaps(root, c); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.wantErr)
+		}
+	}
+}

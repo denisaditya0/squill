@@ -112,7 +112,8 @@ accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - [`CHANGELOG.md`](CHANGELOG.md) - releases, `0.1.x` hardening plan, versioning
 - [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
-- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.6.0` plan (`0.3.0` codegen → `0.4.0` migrations → `0.5.0` SQL-first import/advisor → `0.6.0` dialect expansion)
+- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.7.0` plan (`0.3.x` codegen → `0.4.0` interop + pre-1.0 API hardening → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion)
+- [`docs/codegen.md`](docs/codegen.md) - `cmd/squill-gen` specification and shipped `0.3.x` slices (JSON/DDL/live sources, type mapping, output contract, L0-L3 test layers)
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
 - Landing page: <https://denisaditya0.github.io/squill/> · catalog & progress: <https://denisaditya0.github.io/squill/catalog.html> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
@@ -293,7 +294,9 @@ err = exec.WithTx(ctx, db, func(tx *exec.Tx) error {
 })
 ```
 
-// Prepared statement + struct scanning:
+Prepared statement + struct scanning:
+
+```go
 stmt, err := exec.Prepare(ctx, db, pg.Select(ID, Name).From(Users).Where(ID.Eq(int64(7))))
 defer stmt.Close()
 userList, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])
@@ -311,8 +314,9 @@ embedded structs, pointer/`sql.Scanner` NULL fields), and
 
 Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 `docs/roadmap.md` records the cross-language SQL-builder survey and the
-`0.2.x` → `0.6.0` handoff plan (`0.3.0` codegen, `0.4.0` migrations, `0.5.0`
-SQL-first import/advisor, `0.6.0` dialect expansion).
+`0.2.x` → `0.7.0` handoff plan (`0.3.x` codegen, `0.4.0` interop + pre-1.0 API
+hardening, `0.5.x` migrations, `0.6.0` SQL-first import/advisor, `0.7.0` dialect
+expansion).
 
 ## Notes
 
@@ -337,15 +341,23 @@ capability matrix as the single source of truth.
 
 Next (ordered, each handed off before release):
 
-- `0.3.0` - `cmd/squill-gen`: schema codegen from offline DDL/JSON first
-  (stdlib-only), then optional live DSN introspection in a separate module;
-  emits typed `Table`/`Field` schema files and row structs.
-- `0.4.0` - migration tools: cross-dialect portability checks and schema/row
-  copy driven by squill's own AST plus the capability matrix.
-- `0.5.0` - SQL-first import/advisor as an optional separate module: parse raw
+- `0.3.0` (**on `main`**, tag pending) - `cmd/squill-gen` slice 1: `squill-schema/1`
+  JSON -> generated `schema.go` (`Table`/`Field` constants), dialect type maps
+  in `catalog/codegen/`, unknown types as generated `[]byte` aliases.
+- `0.3.1`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
+  PostgreSQL DDL, row structs, `harvest`, `-dsn` + public `squill/gen`,
+  MySQL/SQLite/Oracle, hardening.
+- `0.4.0` - **interop + pre-1.0 API hardening** (last window for breaking
+  changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
+  `DB.Interpolate`, typed `Where(...Expr)`, and real-engine conformance tests
+  (PostgreSQL/MySQL/SQLite per PR, Oracle nightly) plus `-race` and fuzzing in
+  CI. See [`docs/roadmap.md`](docs/roadmap.md).
+- `0.5.x` - migration tools: cross-dialect portability/retargeting checks and
+  schema/row copy driven by squill's own AST plus the capability matrix.
+- `0.6.0` - SQL-first import/advisor as an optional separate module: parse raw
   SQL/DDL into squill nodes for a documented safe subset, plus advisor reports;
   unsupported constructs fail closed, never a silent transpile.
-- `0.6.0` - dialect expansion (SQL Server / MariaDB / DuckDB) through the
+- `0.7.0` - dialect expansion (SQL Server / MariaDB / DuckDB) through the
   custom-dialect builder.
 
 Run `go test ./...` from this directory.

@@ -1,0 +1,540 @@
+# Codegen (`cmd/squill-gen`) - design specification
+
+Status: **`0.3.0` implemented on `main`** (tag pending) - `-json` pipeline,
+type mapping, `schema.go` output. Remaining slices `0.3.1`-`0.3.6` (see
+[Slices](#slices)). Companion to
+[`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
+[`docs/security.md`](security.md) §8.
+
+Codegen turns a schema description into squill schema constants - and nothing
+else. It is the answer to "where do `Table`/`Field` values come from?" in a
+language without macros: the values are **generated Go**, checked by the
+compiler, reviewed like any other code.
+
+## Goals
+
+1. Generate `squill.NewTable` / `squill.NewField[T]` declarations (and
+   optional row structs) from:
+   - **`-ddl`** - SQL DDL text, offline, parsed in-process;
+   - **`-json`** - a `squill-schema/1` document, offline;
+   - **`-dsn`** - a live database through `database/sql`.
+
+`0.3.0` implements `-json` only. `-ddl`, `harvest` and `-dsn` fail closed with
+a `not implemented in <version> (planned for <version>)` diagnostic until
+their slice lands; `-rows` does the same.
+2. Zero third-party dependencies in this module. A database driver is linked
+   by the *caller*, never by squill (see [`-dsn`](#-dsn-live-introspection)).
+3. Deterministic, `gofmt`-clean output: regenerating against the same input is
+   a byte-identical no-op.
+4. Fail closed. Unsupported or unrecognized input is an error with a source
+   position - never a silent skip, never a guessed type.
+
+## Non-goals
+
+- Not an ORM: no relations, lazy loading, identity map, sessions
+  (`AGENTS.md` → *Do not*).
+- No query generation, no SQL string emission with values, no migrations
+  (`0.4.0`), no SQL parsing for advisory/import (`0.5.0`).
+- No fake/replayed database. jOOQ's `DDLDatabase` applies scripts to an
+  in-memory H2 and reverse-engineers the result; we build the schema model
+  directly - fewer moving parts, identical determinism, no hidden engine.
+- No index/constraint re-emission, no DDL authoring. Indexes are read for
+  future advisor work (`0.5.0`) and otherwise ignored.
+
+## Trust boundaries
+
+Applies [`docs/security.md`](security.md) §8:
+
+- **Generated identifiers are code.** They enter the codebase through review
+  and go through `Table`/`Field` only - never interpolated into SQL text.
+- **The generator never builds SQL from input.** Introspection queries are
+  constants (from `catalog/harvest/*.sql`); DDL/JSON input is parsed, never
+  executed.
+- **Secrets never reach argv, output or errors.** `-dsn` accepts only
+  `env:NAME` or `file:PATH`; a literal DSN is rejected with an error that
+  repeats neither the value nor its length.
+- **Live reads are read-only, scoped and bounded.** One connection, session set
+  read-only, schema-scoped queries, context deadline (default 30s).
+- **Output contains no metadata** - no timestamps, no server versions, no
+  DSN. Both for determinism and to avoid fingerprinting schemas into source
+  control.
+
+## Package layout
+
+| Release | Layout |
+|---|---|
+| `0.3.0`-`0.3.3` | `internal/codegen` (model, sources, generator) + `cmd/squill-gen` (thin CLI) |
+| `0.3.4`+ | `internal/codegen` promoted to public **`squill/gen`**; `cmd/squill-gen` stays a thin wrapper; `gen.Config` frozen at `0.3.4` |
+
+Keeping the API internal until the live path exists avoids freezing `Config`
+against an incomplete picture, and avoids documenting a public package twice.
+
+```go
+// squill/gen (public from 0.3.4)
+type Config struct {
+    Dialect   string        // "postgresql" | "mysql" | "sqlite" | "oracle12" | "oracle11"
+    Package   string        // Go package name for the generated files
+    Out       string        // output directory
+    Schema    []string      // namespaces to include (source-specific default)
+    Tables    []string      // optional include list (Go-agnostic SQL names)
+    Exclude   []string      // optional exclude list
+    Rows      bool          // emit row structs with `db` tags
+    NullStyle string        // "pointer" (default) | "sql"
+    Strict    bool          // unknown SQL types are errors instead of warnings
+    Driver    string        // database/sql driver name; -dsn only
+    DSN       string        // "env:NAME" or "file:PATH"; -dsn only
+    Timeout   time.Duration // default 30s
+}
+
+type Introspector interface {
+    Describe(ctx context.Context, f Filter) (Schema, error)
+}
+
+func Run(ctx context.Context, cfg Config) error
+func Generate(s Schema, cfg Config) (files map[string][]byte, err error)
+```
+
+`Run` = pick exactly one `Introspector` from the flags → `Describe` →
+`Generate` → write files. `Generate` is pure: same `Schema` + `Config` always
+yields the same bytes, which is what makes the determinism test cheap.
+
+## CLI
+
+Exactly one source flag is required. Flags whose slice has not landed fail
+closed with `not implemented in <version> (planned for <version>)`; they are
+never silently ignored.
+
+| Flag | Since | Meaning |
+|---|---|---|
+| `-json PATH` | `0.3.0` | `squill-schema/1` document |
+| `-dialect ID` | `0.3.0` | optional with `-json` (taken from the document); required for other sources |
+| `-pkg NAME` | `0.3.0` | required; generated package name |
+| `-out DIR` | `0.3.0` | required; created if missing |
+| `-types PATH` | `0.3.0` | type map file; default `catalog/codegen/<dialect>.json` |
+| `-schema NAME` | `0.3.0` | repeatable; include namespaces (`path.Match`) |
+| `-table`, `-exclude` | `0.3.0` | repeatable; table filters (`path.Match`, may be `schema.table`) |
+| `-null-style` | `0.3.0` | `pointer` (default) or `sql` (`sql.Null[T]`); takes effect with `-rows` in `0.3.2` |
+| `-strict` | `0.3.0` | unknown SQL type → error instead of warning + alias |
+| `-version` | `0.3.0` | print version |
+| `-ddl PATH` | `0.3.1` | DDL file; repeatable, applied in order |
+| `harvest` (subcommand) | `0.3.3` | print introspection SQL for a dialect |
+| `-rows` | `0.3.2` | also emit row structs |
+| `-dsn env:NAME` | `0.3.4` | live introspection; literal DSN rejected |
+| `-driver NAME` | `0.3.4` | `database/sql` driver name (must be linked by the caller) |
+| `-timeout` | `0.3.4` | live introspection deadline |
+
+Exit codes: `0` success, `1` failure, `2` usage error. Diagnostics to stderr in
+one shape:
+
+```text
+squill-gen: schema.sql:12:5: unsupported DDL statement "CREATE INDEX"
+squill-gen: warning: unknown SQL type "ltree" for public.docs.path (generated as Ltree)
+squill-gen: codegen: generated identifier "UsersID" collides (column users.id and column users.i_d)
+```
+
+## Schema model
+
+```go
+type Schema struct {
+    Dialect string
+    Names   []Namespace
+}
+
+type Namespace struct {
+    Name   string
+    Tables []Table
+}
+
+type Table struct {
+    Name       string
+    Columns    []Column
+    PrimaryKey []string
+    Unique     [][]string
+    ForeignKeys []ForeignKey
+}
+
+type Column struct {
+    Name     string
+    SQLType  string // verbatim source type text, e.g. "numeric(12,2)", "text[]"
+    Nullable bool
+    Default  string // informational only; never emitted as SQL
+    Identity bool   // serial/identity/auto_increment
+}
+
+type ForeignKey struct {
+    Columns    []string
+    RefTable   string
+    RefColumns []string
+    OnDelete   string // lowercase, informational
+}
+```
+
+Diagnostics metadata (`source`, `server_version`, `harvested_at`) is carried on
+a separate struct for logging and **must not** reach generated output.
+
+## Schema JSON v1
+
+`-json` accepts exactly one format. `harvest` emits the same format, so the
+pipeline is closed and hand-written files are equivalent to harvested ones.
+
+```json
+{
+  "format": "squill-schema/1",
+  "dialect": "postgresql",
+  "namespaces": [
+    {
+      "name": "public",
+      "tables": [
+        {
+          "name": "users",
+          "columns": [
+            { "name": "id", "type": "bigint", "nullable": false, "identity": true },
+            { "name": "email", "type": "text", "nullable": false }
+          ],
+          "primary_key": ["id"],
+          "unique": [["email"]],
+          "foreign_keys": [
+            { "columns": ["org_id"], "ref_table": "orgs", "ref_columns": ["id"], "on_delete": "cascade" }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Rules:
+
+- `format` must be `squill-schema/1`; unknown versions are an error.
+- `dialect` must be one of the ids in `features.go` / `catalog/constructs.json`.
+- Array order is authoritative: `namespaces`, `tables`, `columns` and
+  `primary_key` keep source order; the generator sorts for output.
+- `nullable` is required; `identity`, `unique`, `foreign_keys` are optional.
+- Unknown `type` strings are legal input - mapping decides (see
+  [type mapping](#type-mapping)); unmapped types become named `[]byte` aliases
+  with a warning, never silence.
+- A `name` containing a NUL is rejected. Tabs are only constrained by the
+  harvest TSV path (`0.3.3`).
+- Unrecognized keys are errors (not warnings), so a typo cannot silently drop
+  a column attribute.
+
+## Harvest: live introspection without a driver
+
+`0.3.3` adds a subcommand that **prints SQL**. The user runs it with whatever
+client they already have, and feeds the result back to `-json`:
+
+```sh
+go run ./cmd/squill-gen harvest -dialect postgresql -schema public > introspect.sql
+psql "$DATABASE_URL" -At -f introspect.sql > schema.json
+go run ./cmd/squill-gen -json schema.json -dialect postgresql -pkg dbschema -out internal/dbschema
+```
+
+- The emitted SQL returns **one row containing the v1 document**: PostgreSQL
+  `json_build_object` + `json_agg`, MySQL `JSON_OBJECT`/`JSON_ARRAYAGG`,
+  SQLite `json_object`/`json_group_array`, Oracle 12c+ `JSON_OBJECT`/
+  `JSON_ARRAYAGG`.
+- Oracle 11g has no JSON functions: `-format tsv` emits `VALUES`-style rows
+  instead, pipe-delimited, with a documented escape rule (identifier tabs are
+  rejected rather than guessed).
+- The queries are derived from `catalog/harvest/*.sql` so there is one source
+  of truth for catalog interrogation (same discipline as
+  [`catalog/SOURCES.md`](../catalog/SOURCES.md) snapshots).
+- Emitted SQL is read-only and schema-scoped. It is printed, never executed by
+  squill, so no driver and no DSN are involved.
+
+This is the recommended production path: it works in air-gapped and
+least-privileged environments, keeps credentials in tools that are already
+audited, and leaves `go.mod` untouched.
+
+## `-dsn`: live introspection through `database/sql`
+
+`0.3.4` adds the one-command form. It works **only** if the caller linked a
+driver, which is the Go equivalent of jOOQ's `jooqCodegen("...")` dependency
+scoping:
+
+```go
+// The user's own module owns the driver. squill never does.
+package main
+
+import (
+    "context"
+    "os"
+
+    "github.com/denisaditya0/squill/gen"
+    _ "github.com/jackc/pgx/v5/stdlib"
+)
+
+func main() {
+    err := gen.Run(context.Background(), gen.Config{
+        Dialect: "postgresql", Schema: []string{"public"},
+        Driver: "pgx", DSN: "env:SQUILL_DSN",
+        Package: "dbschema", Out: "internal/dbschema",
+    })
+    if err != nil {
+        os.Exit(1)
+    }
+}
+```
+
+Without a linked driver, the error is the standard `database/sql` one, and the
+doc tells the user what to do:
+
+```text
+squill-gen: sql: unknown driver "pgx" (forgotten import?) - build your own main
+importing a driver; see docs/codegen.md §-dsn
+```
+
+Operational rules:
+
+- Exactly one connection: `SetMaxOpenConns(1)`, `SetConnMaxIdleTime(0)`,
+  `defer db.Close()`, context deadline (default 30s).
+- Session set read-only per dialect before introspection:
+  PostgreSQL `SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY`;
+  MySQL `SET SESSION TRANSACTION READ ONLY`; SQLite `PRAGMA query_only=ON`;
+  Oracle `SET TRANSACTION READ ONLY`.
+- Every introspection scan target is text (`[]byte`/`string`/`sql.NullString`),
+  never a driver-typed value - this is what keeps the fake-driver tests
+  faithful and driver variance out of generated code.
+- Errors name the failed query (a short constant label), never the DSN, never
+  bound values.
+
+## DDL subset
+
+`-ddl` parses DDL text with a hand-written, positioned scanner. Supported
+surface grows per dialect; everything else **fails closed**.
+
+Supported (`0.3.1`, PostgreSQL):
+
+```sql
+CREATE TABLE [IF NOT EXISTS] [schema.]name (
+    col type [NOT NULL | NULL] [DEFAULT literal] [PRIMARY KEY] [UNIQUE]
+             [REFERENCES t (c) [ON DELETE action]] [GENERATED {ALWAYS|BY DEFAULT} AS IDENTITY],
+    [CONSTRAINT name] PRIMARY KEY (a, b),
+    [CONSTRAINT name] UNIQUE (a),
+    [CONSTRAINT name] FOREIGN KEY (a) REFERENCES t (b),
+    [CONSTRAINT name] CHECK (expr)            -- parsed and recorded, not enforced
+);
+CREATE SCHEMA [IF NOT EXISTS] name;
+ALTER TABLE name ADD COLUMN ...               -- single-column add only
+```
+
+Per-dialect additions at `0.3.6`: MySQL `AUTO_INCREMENT`, `` ` `` quoting,
+inline `ENUM(...)`, `UNSIGNED`; SQLite `STRICT`, affinity names, `WITHOUT ROWID`;
+Oracle `VARCHAR2`/`NUMBER`/`DATE`, `GENERATED ALWAYS AS IDENTITY`, `ENABLE`/`DISABLE`.
+
+Ignored statements (documented allowlist; `-strict` turns them into errors):
+`CREATE INDEX`, `CREATE EXTENSION`, `CREATE SEQUENCE`, `COMMENT ON`, `GRANT`,
+`SET`, `USE`, and bare `--`/`/* */` comments.
+
+Immediately rejected: `CREATE TYPE`, `CREATE VIEW`, `CREATE TABLE ... AS`,
+`PARTITION BY`, `INHERITS`, generated stored columns
+(`GENERATED ALWAYS AS (expr) STORED`), triggers, and anything unrecognized.
+
+Identifier folding follows the dialect, because it changes generated names:
+
+| Dialect | `CREATE TABLE Users` → table name |
+|---|---|
+| PostgreSQL | `users` (unquoted folds down) |
+| Oracle | `USERS` (unquoted folds up) |
+| MySQL | `Users` (preserved) |
+| SQLite | `Users` (preserved) |
+
+Quoted identifiers (`"Users"`, `` `Users` ``) are preserved verbatim, including
+mixed case and dots.
+
+Multiple `-ddl` files are applied in flag order. Duplicate `CREATE TABLE` for
+the same qualified name is an error (merge semantics belong to migrations,
+`0.4.0`).
+
+## Generated output contract
+
+Two files at most: `schema.go`, and `rows.go` when `-rows` is set (`0.3.2`+).
+
+```go
+// Code generated by squill-gen. DO NOT EDIT.
+
+package dbschema
+
+import (
+    "encoding/json"
+    "time"
+
+    "github.com/denisaditya0/squill"
+)
+
+// Native SQL types without a Go mapping are declared as byte-slice aliases.
+type Ltree []byte
+
+var Users = squill.NewTable("users")
+
+var (
+    UsersID        = squill.NewField[int64](Users, "id")
+    UsersEmail     = squill.NewField[string](Users, "email")
+    UsersCreatedAt = squill.NewField[time.Time](Users, "created_at")
+    UsersMeta      = squill.NewField[json.RawMessage](Users, "meta")
+    UsersDocPath   = squill.NewField[Ltree](Users, "doc_path")
+)
+```
+
+Rules:
+
+- First line must match Go's generated-code convention
+  (`^// Code generated .* DO NOT EDIT\.$`) so linters and `go/format`
+  tooling recognize it. No timestamps, versions, server names or DSNs.
+- Formatting via `go/format`; a file that `gofmt` would change is a generator
+  bug, not a user problem.
+- Tables are emitted in sorted name order; columns in source ordinal order;
+  aliases sorted by name.
+- Go names: snake_case → CamelCase with a fixed initialism list
+  (`id`→`ID`, `url`→`URL`, `api`→`API`, `sql`→`SQL`, `uuid`→`UUID`, ...);
+  segments are lower-cased before titling, so source casing does not leak in.
+  A leading digit gets a `T` prefix.
+- Collisions are errors, never suffixes or guesswork: two columns mapping to
+  the same Go identifier, a table var colliding with another table var, or an
+  alias colliding with any generated identifier all fail with both source
+  names in the message.
+- Multiple namespaces prefix table vars (`PublicUsers` / `AuditUsers`) and
+  always qualify with `InSchema`. A single namespace omits `InSchema` when it
+  is the dialect default (`public`, `main`), and always omits it for MySQL and
+  Oracle, where the database/schema name is environment-specific.
+- `schema.go` imports only `squill` plus `time`, `encoding/json` or
+  `database/sql` when the mapped types need them. Unused imports are a
+  generator bug.
+- No build tags, no `init()`, no `func` bodies. Generated files contain data
+  declarations only.
+
+## Type mapping
+
+Mapping data lives in **`catalog/codegen/<dialect>.json`** - not in
+`catalog/types/`, because `internal/catalog.LoadTypes` validates every file in
+that directory against the harvest snapshot schema and would reject mapping
+entries. `internal/catalog.LoadCodegenMaps` validates the new directory
+(known dialect, non-empty entries, no duplicate SQL names, no unexpected
+imports) and `cmd/catalog` reports it.
+
+```json
+{
+  "dialect": "postgresql",
+  "default": "alias",
+  "types": [
+    { "sql": "bigint", "go": "int64" },
+    { "sql": "integer", "go": "int32" },
+    { "sql": "text", "go": "string" },
+    { "sql": "numeric", "go": "string" },
+    { "sql": "timestamptz", "go": "time.Time", "imports": ["time"] },
+    { "sql": "jsonb", "go": "json.RawMessage", "imports": ["encoding/json"] },
+    { "sql": "text[]", "go": "[]string" }
+  ]
+}
+```
+
+- Lookup is by normalized type text (lowercased, whitespace collapsed,
+  parenthesized suffix dropped): `numeric(12,2)` resolves through the
+  `numeric` entry, `TIMESTAMP(6) WITH TIME ZONE` through
+  `timestamp with time zone`.
+- `default` is `alias` (unnamed types become a declared `[]byte` alias) or
+  `bytes` (plain `[]byte`). Anything else is a validation error.
+- `imports` may only name `time`, `encoding/json` or `database/sql`; the
+  validator rejects others so generated files cannot acquire surprise
+  dependencies.
+- Exact numeric/decimal map to **`string`** by default. `float64` is lossless
+  only by accident and is forbidden; an explicit `-floats` opt-in can arrive
+  later with a warning.
+- Unknown types are **not** typed as `squill.NativeType`: that returns a
+  `Type` value, not a Go type, so it cannot be a `Field[T]` type argument. The
+  fallback is a generated named byte-slice alias (`type Ltree []byte`) used as
+  `NewField[Ltree]`, plus a stderr warning. `-strict` makes it an error.
+  `squill.NativeType("ltree")` remains available for casts. Never a silent
+  `string`.
+- Nullable columns: `pointer` style → `*T`; slices, `json.RawMessage` and
+  aliases are already nil-able and stay bare. `sql` style → `sql.Null[T]` and
+  adds the `database/sql` import.
+- Arrays of mapped elements → `[]T` up to three dimensions, otherwise the
+  element falls back to an alias (`text[]` → `[]string`, `ltree[]` → `[]Ltree`).
+- Domain/`ENUM`/range types are aliases; first-class support is a later slice.
+
+## Testing the live path (L0-L3)
+
+Four layers; only the last needs a driver, and it never enters the repo.
+
+| Layer | Proves | Where it runs | Dependencies |
+|---|---|---|---|
+| **L0** fake `database/sql` driver | `-dsn` code path: query order, text scans, filters, cancellation, cleanup, no-secret errors | `go test ./...` (CI) | stdlib only |
+| **L1** contract fixtures | vendor row shapes match what real servers returned | `go test ./...` (CI) | committed `testdata/introspect/*` |
+| **L2** docker + vendor CLI | real catalogs, real types, end-to-end `harvest`→`-json`→goldens | separate `workflow_dispatch`/nightly job | docker + `psql`/`mysql`/`sqlite3` (no Go driver) |
+| **L3** real driver parity | does *driver choice* change generated code? (expected: no) | local only, `scripts/livecheck.ps1` | driver linked in a temp module |
+
+L0 reuses the pattern already proven in `exec/exec_test.go` (a stdlib-only
+fake driver registered with `sql.Register`) and extracts it to
+`internal/fakedriver`, a programmable responder shared by `exec` and codegen
+tests. Because every introspection scan is text-only, the fake is faithful by
+construction.
+
+L1 fixtures are recorded once from a real server and reviewed like code, the
+same discipline as the version-stamped snapshots in
+[`catalog/SOURCES.md`](../catalog/SOURCES.md).
+
+L2 runs the real pipeline with no Go driver at all:
+
+```sh
+docker run -d --name pg -e POSTGRES_PASSWORD=x postgres:16
+go run ./cmd/squill-gen harvest -dialect postgresql -schema public > introspect.sql
+docker exec -i pg psql -U postgres -At < introspect.sql > schema.json
+go run ./cmd/squill-gen -json schema.json -pkg dbschema -out /tmp/out
+diff -r /tmp/out testdata/golden/pg
+```
+
+L3 materializes a throwaway module in the temp directory, so nothing with a
+driver can be committed by accident and driver versions can be pinned per run:
+
+```powershell
+# scripts/livecheck.ps1 -Driver pgx -Version v5.7.1 -Dialect postgresql
+# writes $env:TEMP\squill-livecheck\{go.mod,main.go} with
+#   require github.com/denisaditya0/squill v0.0.0
+#   replace github.com/denisaditya0/squill => <repo>
+# then `go run .` against $env:SQUILL_DSN
+```
+
+Assertions per L3 run: output byte-identical to the L2 result; read-only
+session statement accepted; no DSN or password substring in any error; open
+connections back to zero; deadline honored. Driver pairs to check:
+`pgx` vs `lib/pq`, `go-ora` vs `godror`, `modernc.org/sqlite` (first, cheapest,
+no cgo). Results are recorded in release notes the way `0.2.4`-`0.2.8` record
+"verified against PostgreSQL 16, MySQL 8.4, SQLite 3.40, Oracle 23ai/11g".
+
+Fuzz targets (L0/L1 support): `FuzzDDL` (never panics; errors carry a
+position) and `FuzzSchemaJSON` (never panics; bad shapes are errors).
+
+## Slices
+
+Each slice is independently useful and green under the existing
+definition of done (`gofmt`, `go vet`, `go test`, `go run ./cmd/catalog`,
+README matrix sync).
+
+| Version | Scope | Proof it works |
+|---|---|---|
+| `0.3.0` | **shipped** - `internal/codegen` model + generator, `-json` (v1) → `schema.go`, `catalog/codegen/<dialect>.json` maps for all 5 dialects, alias fallback, `-strict`, name/filter rules, `catalog` validation | golden output, regenerate-twice-diff-empty, `go/format` idempotence, `go build` of generated code in a temp module, per-case error tests |
+| `0.3.1` | PostgreSQL `-ddl` parser, ignore allowlist, fail-closed diagnostics | `testdata/ddl/pg/*.sql` goldens + one error test per rejected form |
+| `0.3.2` | Row structs (`-rows`), `db` tags, singularization decision | generated structs round-trip through `exec.StructScan` |
+| `0.3.3` | `harvest` subcommand (JSON, Oracle 11g TSV), pipeline docs | L2 docker job green; `-json` accepts harvest output |
+| `0.3.4` | `-dsn` via `database/sql`, public `squill/gen`, `go tool`/`go:generate` recipe, `internal/fakedriver` extraction | L0 tests for the full live path; L3 parity recorded in release notes |
+| `0.3.5` | MySQL, SQLite, Oracle DDL | per-dialect DDL corpora and goldens; identical struct/tag behaviour across dialects |
+| `0.3.6` | Hardening: fuzz targets, no-secret tests, L2 nightly stable, Pages codegen section | `go test -run Fuzz -fuzz FuzzDDL`; secrets test; docs complete |
+
+Approval gates are unchanged: every tag needs explicit approval, and `0.3.4`
+additionally needs sign-off on promoting `internal/codegen` to a public API.
+
+## Open questions
+
+1. **Singularization for row structs** - `-rows` needs a struct name per table
+   (`users` → `User`?). A naive `-s` strip is wrong often enough to be
+   annoying; options are an explicit `-structs` override file or "use the
+   CamelCased table name" (`Users`). Decide before `0.3.2`.
+2. **Numeric as `string`** - correct but ergonomically blunt. A `decimal`
+   helper type would need core support; defer unless users ask.
+3. **Multiple packages / multiple schemas in one run** - v1 emits one package
+   per run. Better than guessing later.
+4. **Indexes** - read now, ignored; first consumer is `0.5.0` advisor.
+5. **`-format tsv` for Oracle 11g** - pipe-delimited with a strict
+   no-tabs-in-identifiers rule; revisit if 11g matters enough to justify a
+   tiny quoting scheme.

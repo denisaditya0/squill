@@ -1,0 +1,28 @@
+{
+  "dialect": "sqlite",
+  "note": "SQLite STRICT types plus affinity names (catalog/types/sqlite.json). Affinity-based types are accepted by name; unmapped types become named []byte aliases.",
+  "default": "alias",
+  "types": [
+    { "sql": "integer", "go": "int64" },
+    { "sql": "int", "go": "int64" },
+    { "sql": "bigint", "go": "int64" },
+    { "sql": "real", "go": "float64" },
+    { "sql": "double", "go": "float64" },
+    { "sql": "float", "go": "float64" },
+    { "sql": "text", "go": "string" },
+    { "sql": "clob", "go": "string" },
+    { "sql": "varchar", "go": "string" },
+    { "sql": "nvarchar", "go": "string" },
+    { "sql": "char", "go": "string" },
+    { "sql": "nchar", "go": "string" },
+    { "sql": "blob", "go": "[]byte" },
+    { "sql": "any", "go": "[]byte" },
+    { "sql": "numeric", "go": "string" },
+    { "sql": "decimal", "go": "string" },
+    { "sql": "bool", "go": "bool" },
+    { "sql": "boolean", "go": "bool" },
+    { "sql": "date", "go": "time.Time", "imports": ["time"] },
+    { "sql": "datetime", "go": "time.Time", "imports": ["time"] },
+    { "sql": "json", "go": "json.RawMessage", "imports": ["encoding/json"] }
+  ]
+}

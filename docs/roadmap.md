@@ -1,9 +1,10 @@
 # Roadmap and cross-language SQL-builder survey
 
 This document records the survey of SQL query builders across languages that
-informed the `0.2.x` core-completion slices, and the ordered handoff plan before
-`0.3.0` codegen and `0.4.0` migration tools. Each release candidate is prepared
-on `main` and handed off for explicit approval before a tag is pushed.
+informed the `0.2.x` core-completion slices, and the ordered handoff plan:
+`0.3.x` codegen, `0.4.0` interop + pre-1.0 API hardening, `0.5.x` migration
+tools. Each release candidate is prepared on `main` and handed off for explicit
+approval before a tag is pushed.
 
 ## Cross-language survey (snapshot 2026-12-21)
 
@@ -44,9 +45,12 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
    go-sqlbuilder `FlavorConfig` suggest a lighter public custom-dialect helper
    over `features.go` (`0.2.x` follow-up; `Dialect` interface stays).
 6. **Interpolation for non-`database/sql` drivers** (go-sqlbuilder
-   `Interpolate`, SQLKit/Doobie tags): noted, intentionally lower priority —
-   squill binds values by default; any interpolation would be an explicit,
-   lexer-driven opt-in with a security warning.
+   `Interpolate`, SQLKit/Doobie tags): squill binds values by default, so this
+   is an explicit opt-in with a security warning. Scheduled for `0.4.0` as an
+   **`ctx` render mode**, not a post-hoc lexer over `(sql, args)`: the dialect
+   that rendered the statement is the only one that can quote the args
+   correctly, and re-parsing `$1`/`?`/`:1` outside string literals is a second
+   parser to keep correct. See the `0.4.0` handoff below.
 7. **Struct helpers**: go-sqlbuilder `Struct`, Dapper/SqlKata helpers →
    `exec.StructScan` today; struct→SQL builders arrive with `0.3.0` codegen
    (squill stays non-ORM: no relations/lazy loading/identity map/sessions).
@@ -55,7 +59,8 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
 9. **SQL-first input**: `sqlglot`/`sqlc` style DDL/SQL parsing could support
    codegen's offline mode and later migrations.
 10. **Migrations** (Knex/Diesel/Ecto/Flyway): squill renders DDL now; migration
-    planning/execution is `0.4.0` territory.
+    planning/execution is `0.5.x` territory (moved from `0.4.0` so `0.4.0` can
+    carry the pre-1.0 API breaks).
 
 ## jOOQ / SeaQuery cross-check (before `0.2.10`)
 
@@ -64,7 +69,7 @@ coverage auditable before tagging `0.2.10`:
 
 | Area | jOOQ | SeaQuery | squill 0.2.10 |
 |---|---|---|---|
-| Render for another dialect | `DSLContext`/`DSL.using` + `render` | `Query::to_string(backend)` | **not yet** — `0.4.0` portability/retargeting |
+| Render for another dialect | `DSLContext`/`DSL.using` + `render` | `Query::to_string(backend)` | **not yet** — `0.5.0` portability/retargeting |
 | Recursive CTE, `MATERIALIZED`, `SEARCH`/`CYCLE` | ✅ | recursive ✅; no SEARCH/CYCLE | ✅ all (`CYCLE ... USING` PG-only) |
 | CTE columns / clone | ✅ | ✅ | ✅ |
 | Row values, `ANY`/`ALL`/`SOME`, `IN (subquery)` | ✅ | ✅ | ✅ |
@@ -80,18 +85,19 @@ coverage auditable before tagging `0.2.10`:
 | Diagnostics/listeners/logging | ✅ | ✗ | **out of scope** |
 | Plain SQL templating (named params) | ✅ | `cust`/raw | `?`/`??` raw only, constant-only by design |
 | Batch / prepared cache | ✅ | ✗ | `exec.ExecBatch`, `exec.StmtCache` |
-| Codegen / migrations | ✅ codegen, Flyway | sea-orm-migration | `0.3.0` / `0.4.0` |
+| Codegen / migrations | ✅ codegen, Flyway | sea-orm-migration | `0.3.0` / `0.5.0` |
 | Dialect-specific `PIVOT`/`MATCH_RECOGNIZE`/`CONNECT BY`/`QUALIFY` | ✅ | partial/✗ | out; optional later via dialect expansion |
 
 Conclusion: no missing `0.2.x` item. The only direct design gap is render
-retargeting, which is `0.4.0` territory (the new custom-dialect builder makes
+retargeting, which is `0.5.0` territory (the new custom-dialect builder makes
 the mechanics explicit); the remaining differences are deliberate non-goals
 (ORM/result-mapping, diagnostics) or optional dialect expansions.
 
 ## Version handoff plan (`0.2.x` before codegen)
 
-Current published: `v0.2.11` - the `0.2.x` line is closed. Next: `0.3.0` codegen (see Handoff below). Each candidate is prepared on
-for explicit approval before its tag is pushed.
+Current published: `v0.2.11` - the `0.2.x` line is closed. Next: `0.3.0` codegen
+(see Handoff below and [`codegen.md`](codegen.md)). Each candidate is prepared
+on `main` and handed off for explicit approval before its tag is pushed.
 
 | Version | Scope (candidate handed off on `main` first) | Status |
 |---|---|---|
@@ -105,26 +111,101 @@ for explicit approval before its tag is pushed.
 | `0.2.10` | **Remaining example layers + hardening**: 59 per-dialect examples incl. `exec` fake driver; security/dialect-extension docs; `Raw` fuzz; race/concurrency tests; MySQL/PostgreSQL literal + multibyte hardening; custom-dialect builder (`NewDialect`) | released (`v0.2.10`) |
 | `0.2.11` | **Final `0.2.x` maintenance**: require Go 1.27 (`go.mod`; CI/Pages follow `go-version-file`); no API changes - v0.2.10 remains the feature release | released (`v0.2.11`) |
 | `0.2.x` hardening | Benchmarks remain **local/internal only** (no comparison dependencies committed); `Clone`/`StmtCache` race tests (done); `Raw`/`RawSQL` fuzz (done); MySQL legacy-multibyte review (done); custom dialect helper (done) | done / internal |
-| `0.3.0` | Codegen (`cmd/squill-gen`): offline DDL/JSON first (stdlib-only), then live DSN introspection in a separate module with driver approval; generates `Table`/`Field` schema, row structs, scan plans; uses `catalog/types` + `catalog/functions` | next (handoff below) |
-| `0.4.0` | Migration tools: cross-dialect portability checks, schema and row copy using generated rows | later |
-| `0.5.0` | **SQL-first import/advisor (after `0.3.0`/`0.4.0`)**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser, Go 1.26+) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
-| `0.6.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder (moved after SQL-first import) | planned |
+| `0.3.0` | Codegen (`cmd/squill-gen`) slice 1: `squill-schema/1` JSON -> `schema.go`, dialect type maps in `catalog/codegen`, alias fallback, filters, determinism/gofmt contracts (see [`codegen.md`](codegen.md)) | implemented on `main` (tag pending) |
+| `0.3.x` | Codegen continued per [`codegen.md`](codegen.md): `0.3.1` PostgreSQL DDL, `0.3.2` row structs, `0.3.3` `harvest`, `0.3.4` `-dsn` + public `squill/gen`, `0.3.5` MySQL/SQLite/Oracle, `0.3.6` hardening | in progress |
+| `0.4.0` | **Interop + pre-1.0 API hardening** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; `DB.Interpolate`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
+| `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
+| `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
+| `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
 
 ### Handoff to `0.3.0` (codegen)
+
+The operative specification is [`codegen.md`](codegen.md): slices
+`0.3.0`-`0.3.6`, schema JSON v1, the DDL subset, type mapping, the
+generated-output contract and the L0-L3 test layers. Summary of the binding
+constraints:
 
 - **Toolchain**: Go 1.27 (module directive); core and `exec` stay zero third-party
   dependencies — keep the generator in `cmd/squill-gen`, and put any driver-based
   live introspection in a **separate nested module** only after explicit approval.
 - **Inputs**: offline `-ddl`/`-json` (stdlib subset parser) first; live `-dsn`
   introspection second. Use `catalog/types/*.json` + `catalog/functions/*.json`
-  for mapping; unknown DB types fall back to `squill.NativeType`/`[]byte`, never silence.
+  for mapping and `catalog/codegen/<dialect>.json` for SQL -> Go types; unknown
+  DB types fall back to a generated `[]byte` alias (or `[]byte`), never silence.
+  `squill.NativeType` is for casts, not `Field[T]` type arguments.
 - **Outputs**: deterministic, gofmt-clean Go (schema vars + `NewField[T]`, optional
   row structs with `db` tags); generated identifiers are the trust boundary
   (`Table`/`Field` only, never interpolated SQL).
 - **Approval gates**: any DB driver dependency; each release tag. `0.3.0` is not
   tagged until the codegen definition of done is green and reviewed.
-- **Later**: `0.4.0` migration/portability (own-AST analyzer, retargeting design),
-  then `0.5.0` SQL-first import/advisor (separate module), `0.6.0` dialect expansion.
+- **Later**: `0.4.0` interop + pre-1.0 API hardening (handoff below), then
+  `0.5.x` migration/portability (own-AST analyzer, retargeting design),
+  `0.6.0` SQL-first import/advisor (separate module), `0.7.0` dialect expansion.
+
+### Handoff to `0.4.0` (interop + pre-1.0 API hardening)
+
+`0.4.0` is the **last** window for breaking changes; every item here is an API
+decision that only gets more expensive after `v1.0.0`. Non-goal: renaming `DB`
+(churn for cosmetics; add `func (db *DB) Supports(f Feature) bool` instead,
+which is patch-sized and belongs in `0.3.x`).
+
+1. **Parameter budget** (`MaxParams`/`MaxInList`). Servers reject over-budget
+   statements after a *successful* build, which is the worst moment to find
+   out. Expose the limits as an **optional** dialect interface
+   (`paramBudget{ maxParams() int; maxInList() int }`, 0 = no cap) — the same
+   pattern as `tiesPaginator` — so external `NewDialect` implementations keep
+   compiling. Reference values: PostgreSQL 65,535 binds, MySQL 65,535, SQLite
+   32,766 (999 before 3.32), Oracle 65,535 binds but **1,000 expressions per
+   `IN` list** (a separate knob). Chunking must live in the builder
+   (`InsertBuilder.Chunked`), because `exec` only sees `Statement`/`ToSQL` and
+   cannot re-render a subset of rows; `exec.ExecBatch` stays sequential and
+   documents that it does not split. An over-budget `In(...)` fails closed with
+   an error naming the limit and `InChunked`, never a silent `OR` rewrite.
+
+2. **`DB.Interpolate(Statement) (string, error)`** as a render mode, not a
+   lexer over `(sql, args)`: add `interpolate bool` to `ctx` so `c.bind`
+   writes a literal instead of a placeholder. The dialect that rendered the
+   statement is the only one that can quote its args, so post-parsing `$1`/`?`/
+   `:1` outside string literals would be a second parser and a dialect-mismatch
+   trap. `DB.Interpolate` therefore needs an internal `writeSQL(*ctx)`
+   assertion; a foreign `Statement` that only implements `ToSQL` returns an
+   error rather than falling back to a scanner. Literal contract: reuse
+   `writeStringLiteral` semantics (NUL rejected, PostgreSQL backslash rejected,
+   MySQL non-ASCII rejected), which means the naive version **fails closed** on
+   exactly the strings a slow-query log or HTTP gateway carries — decide
+   explicitly whether to add a charset-safe hex literal path (`X'..'`/`0x..`)
+   for arbitrary text. `time.Time` needs per-dialect form
+   (Oracle `TO_TIMESTAMP('...','YYYY-MM-DD HH24:MI:SS.FF')`, others a quoted
+   literal), `nil` -> `NULL`, `[]byte` -> hex. A new literal sink is a
+   `docs/security.md` gate before the tag.
+
+3. **Typed conditions**: `Where`/`Having`/`Update.Where`/`Delete.Where`/
+   `Insert.Where` take `...Expr` so a request-derived string is a compile error
+   instead of raw SQL (`expr.go` `toExpr`). `Raw` is already the escape hatch.
+   `Select`/`From`/`GroupBy`/`OrderBy` keep `...any` (SQL-first ergonomics).
+   Two mechanical breaks to document: `Where(conds...)` over a `[]any` stops
+   compiling (use `[]squill.Expr`), and `Where("deleted_at IS NULL")` becomes
+   `Where(squill.Raw("deleted_at IS NULL"))`. Ships with a
+   `docs/migrating-from-go-sqlbuilder.md` guide, which the `utils.Query`-style
+   portable app needs anyway.
+
+4. **Real-engine conformance**: the matrix is currently asserted only as
+   strings against a fake `database/sql/driver`, so an emulation can be
+   syntactically perfect and semantically wrong (`ILIKE` -> `LOWER() LIKE
+   LOWER()` under non-ASCII collations; `NULLS LAST` as a leading boolean sort
+   key; MySQL `LIMIT 18446744073709551615 OFFSET n`; Oracle `MERGE` upsert not
+   being statement-atomic like `ON CONFLICT`). Put the suite in a **nested
+   module with its own `go.mod`** so `go test ./...` stays dependency-free and
+   drivers never reach core/`exec` (explicit approval required, per the rules
+   below). Tier it: PostgreSQL 16 + MySQL 8 + SQLite on every PR; Oracle
+   `slim` 19c + MariaDB nightly, since `slim` alone will dominate the 15-minute
+   timeout. Also raise the existing tests to `-race` (they already exist but
+   run without it) and add a nightly `go test -fuzz=FuzzRawPlaceholders
+   -fuzztime=10m`.
+
+Patch-sized items that do not need a minor: the broken README code fence around
+the prepared-statement sample, the zero-value `ToSQL` nil-deref guard, and
+`DB.Supports`.
 
 Rules: catalog stays 100% implemented (221/221); every dialect-specific
 behavior is a `features.go` cell with

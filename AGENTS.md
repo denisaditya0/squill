@@ -5,6 +5,7 @@ Core renders SQL only; `squill/exec` is an optional `database/sql` runner.
 
 Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy),
 [`docs/security.md`](docs/security.md) (trust boundaries + checklist),
+[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+),
 [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/),
 [`catalog/SOURCES.md`](catalog/SOURCES.md) (construct/function inventory + harvest queries).
@@ -73,6 +74,9 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `catalog/constructs.json` | inventory of constructs + `implemented`/`planned` status per dialect | 
 | `catalog/functions/*.json` | harvested function snapshots per dialect (see `catalog/SOURCES.md`) |
 | `internal/catalog/` | shared loader/validator/progress report for `catalog/constructs.json` + function snapshots |
+| `internal/codegen/` | codegen model, `squill-schema/1` decoder, naming/type mapping and generator (public `squill/gen` from `0.3.4`) |
+| `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `cmd/squill-gen`) |
+| `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1), `-rows` (0.3.2), `harvest` (0.3.3), `-dsn` (0.3.4) - see [`docs/codegen.md`](docs/codegen.md) |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
 | `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |
