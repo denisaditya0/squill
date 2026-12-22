@@ -36,12 +36,25 @@ follows.
   `TestExtractExamplesScansAllTestFiles` pins the ordering.
 - **Examples expansion, batch 1** (`examples_queries_test.go`): nine runnable,
   output-asserted package examples that render the same query for all five
-  built-in dialects side by side — multi-aggregate `GROUP BY`/`HAVING`/`ORDER
+  built-in dialects side by side - multi-aggregate `GROUP BY`/`HAVING`/`ORDER
   BY`, recursive CTE, set operations, window frame, pagination, locking
   (including SQLite's `*UnsupportedError`), upsert (`ON CONFLICT`,
   `ON DUPLICATE KEY`, `MERGE`), `CREATE TABLE`, and `EXTRACT`/`COLLATE`
   rejections. They are generated into `examples.html` by `cmd/site`
   automatically.
+- **Examples expansion, batch 2**: `examples_ddl_test.go` (named constraints,
+  ALTER, index expressions/`DESC`/`INCLUDE`, views, sequences, schemas),
+  `examples_dml_test.go` (insert modifiers, `TargetWhere`, update/`RETURNING`),
+  `examples_cte_test.go` (`MATERIALIZED`, `SEARCH`, `CYCLE ... USING`),
+  `examples_select_test.go` (`SELECT INTO`, `ROLLUP`+`GROUPING`, scalar/`EXISTS`
+  subqueries), `examples_expressions_test.go` (`EXTRACT`, named window +
+  `EXCLUDE`), plus `pg.ArrayContains` in `pg/example_test.go`. Every example
+  prints all five dialects (including the `*UnsupportedError` contract) and is
+  auto-published to `examples.html`.
+- **DDL file split**: `ddl.go` now only holds `DROP TABLE`/`TRUNCATE`;
+  `index.go` owns `CREATE/DROP INDEX` (+ expressions/`DESC`/`INCLUDE`/`USING`/
+  `CONCURRENTLY`); `alter.go` owns `ALTER TABLE`, `ColumnOption` and
+  `ConstraintKind`. Pure moves, no API change.
 
 ## [0.2.8] - 2026-12-22
 
