@@ -194,7 +194,7 @@ func TestIntrospectValidation(t *testing.T) {
 	}{
 		{"no driver", gen.Config{Dialect: "postgresql"}, "driver"},
 		{"no dialect", gen.Config{Driver: "x"}, "dialect"},
-		{"non-postgres", gen.Config{Dialect: "mysql", Driver: "x", DSN: "env:NONE"}, "planned for 0.3.5"},
+		{"unknown dialect", gen.Config{Dialect: "nope", Driver: "x", DSN: "env:NONE"}, "unknown dialect"},
 	}
 	for _, c := range cases {
 		_, err := gen.Introspect(context.Background(), c.cfg)

@@ -1,0 +1,8 @@
+#squill-harvest/1
+#dialect	mysql
+app	users	id	bigint unsigned	0	1	1
+app	users	email	varchar(120)	0	0	2
+app	users	age	tinyint unsigned	1	0	3
+app	users	role	enum('admin','user')	0	0	4
+app	users	meta	json	1	0	5
+app	users	created_at	timestamp	0	0	6

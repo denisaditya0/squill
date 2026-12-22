@@ -10,38 +10,58 @@ import (
 // header and a dialect header. The query is printed, never executed by squill,
 // so no driver or DSN is involved.
 //
-// PostgreSQL is implemented in 0.3.3; the other dialects follow in 0.3.5.
+// PostgreSQL (0.3.3), MySQL, SQLite and Oracle (0.3.5) are implemented.
 func HarvestSQL(dialect string, schemas []string) (string, error) {
 	switch dialect {
 	case "postgresql":
 		return pgHarvestSQL(schemas)
-	case "mysql", "sqlite", "oracle12", "oracle11":
-		return "", fmt.Errorf("harvest for dialect %q is not implemented (planned for 0.3.5)", dialect)
+	case "mysql":
+		return mysqlHarvestSQL(schemas)
+	case "sqlite":
+		return sqliteHarvestSQL(schemas)
+	case "oracle12", "oracle11":
+		return oracleHarvestSQL(dialect, schemas)
 	default:
 		return "", fmt.Errorf("unknown dialect %q", dialect)
 	}
 }
 
-func pgHarvestSQL(schemas []string) (string, error) {
-	if len(schemas) == 0 {
-		schemas = []string{"public"}
+// sqlLiteral escapes a value as an SQL string literal (single quotes doubled)
+// and rejects NUL. Schema names come from the command line: they are constants,
+// but still escaped rather than interpolated raw.
+func sqlLiteral(s string) (string, error) {
+	if strings.ContainsRune(s, 0) {
+		return "", fmt.Errorf("schema name %q contains NUL", s)
 	}
-	var (
-		all  bool
-		lits []string
-	)
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'", nil
+}
+
+// schemaFilter builds an "IN (...)" filter or reports whether "*" was passed.
+func schemaFilter(schemas []string) (all bool, lits []string, err error) {
 	for _, s := range schemas {
 		if s == "*" {
 			all = true
 			continue
 		}
 		if s == "" {
-			return "", fmt.Errorf("empty schema name")
+			return false, nil, fmt.Errorf("empty schema name")
 		}
-		if strings.ContainsRune(s, 0) {
-			return "", fmt.Errorf("schema name %q contains NUL", s)
+		lit, err := sqlLiteral(s)
+		if err != nil {
+			return false, nil, err
 		}
-		lits = append(lits, "'"+strings.ReplaceAll(s, "'", "''")+"'")
+		lits = append(lits, lit)
+	}
+	return all, lits, nil
+}
+
+func pgHarvestSQL(schemas []string) (string, error) {
+	if len(schemas) == 0 {
+		schemas = []string{"public"}
+	}
+	all, lits, err := schemaFilter(schemas)
+	if err != nil {
+		return "", err
 	}
 	var filter, desc string
 	switch {
@@ -85,6 +105,145 @@ FROM (
       %s
     ORDER BY n.nspname, c.relname, a.attnum
 ) x;`, desc, HarvestFormat, filter), nil
+}
+
+func mysqlHarvestSQL(schemas []string) (string, error) {
+	all, lits, err := schemaFilter(schemas)
+	if err != nil {
+		return "", err
+	}
+	var where, desc string
+	switch {
+	case all && len(lits) > 0:
+		where = "NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')\n      AND c.table_schema NOT IN (" + strings.Join(lits, ", ") + ")"
+		desc = "all user databases except " + strings.Join(schemasWithoutStar(schemas), ", ")
+	case all:
+		where = "NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')"
+		desc = "all user databases"
+	case len(lits) > 0:
+		where = "IN (" + strings.Join(lits, ", ") + ")"
+		desc = "databases " + strings.Join(schemas, ", ")
+	default:
+		where = "= DATABASE()"
+		desc = "current database"
+	}
+	return fmt.Sprintf(`-- squill-gen harvest (dialect=mysql, %s)
+-- Run with: mysql -N -B -e "source this-file.sql" > schema.tsv
+-- then:     squill-gen -json schema.tsv -dialect mysql -pkg ...
+SELECT '#%s'
+UNION ALL SELECT concat('#dialect', char(9), 'mysql')
+UNION ALL
+SELECT concat_ws(char(9), x.ns, x.tbl, x.col, x.type, x.nullable, x.pk, x.pos)
+FROM (
+    SELECT c.table_schema                    AS ns,
+           c.table_name                      AS tbl,
+           c.column_name                     AS col,
+           c.column_type                     AS type,
+           CASE WHEN c.is_nullable = 'YES' THEN '1' ELSE '0' END AS nullable,
+           CASE WHEN EXISTS (
+               SELECT 1 FROM information_schema.key_column_usage k
+               WHERE k.table_schema = c.table_schema
+                 AND k.table_name   = c.table_name
+                 AND k.column_name  = c.column_name
+                 AND k.constraint_name = 'PRIMARY'
+           ) THEN '1' ELSE '0' END           AS pk,
+           c.ordinal_position                 AS pos
+    FROM information_schema.columns c
+    WHERE c.table_schema %s
+    ORDER BY c.table_schema, c.table_name, c.ordinal_position
+) x;`, desc, HarvestFormat, where), nil
+}
+
+func sqliteHarvestSQL(schemas []string) (string, error) {
+	for _, s := range schemas {
+		if s != "*" && !strings.EqualFold(s, "main") {
+			return "", fmt.Errorf("sqlite has only the \"main\" namespace (got %q)", s)
+		}
+	}
+	return fmt.Sprintf(`-- squill-gen harvest (dialect=sqlite, main)
+-- Run with: sqlite3 app.db < this-file.sql > schema.tsv
+-- then:     squill-gen -json schema.tsv -dialect sqlite -pkg ...
+SELECT '#%s'
+UNION ALL SELECT '#dialect' || char(9) || 'sqlite'
+UNION ALL
+SELECT line FROM (
+    SELECT 'main' || char(9) || m.name || char(9) || p.name || char(9) ||
+           CASE WHEN p.type = '' THEN 'any' ELSE p.type END || char(9) ||
+           CASE WHEN p."notnull" = 0 AND p.pk = 0 THEN '1' ELSE '0' END || char(9) ||
+           CASE WHEN p.pk > 0 THEN '1' ELSE '0' END || char(9) ||
+           (p.cid + 1) AS line
+    FROM sqlite_master m
+    JOIN pragma_table_info(m.name) p
+    WHERE m.type = 'table'
+      AND m.name NOT LIKE 'sqlite\_%%' ESCAPE '\'
+    ORDER BY m.name, p.cid
+) x;`, HarvestFormat), nil
+}
+
+func oracleHarvestSQL(dialect string, schemas []string) (string, error) {
+	all, lits, err := schemaFilter(schemas)
+	if err != nil {
+		return "", err
+	}
+	// Unquoted Oracle identifiers fold to upper case.
+	for i, lit := range lits {
+		lits[i] = strings.ToUpper(lit)
+	}
+	var where, desc string
+	switch {
+	case all && len(lits) > 0:
+		where = "t.owner NOT IN ('SYS', 'SYSTEM', 'XDB', 'MDSYS', 'CTXSYS', 'ORDSYS', 'OUTLN')\n      AND t.owner NOT IN (" + strings.Join(lits, ", ") + ")"
+		desc = "all non-system schemas except " + strings.Join(schemasWithoutStar(schemas), ", ")
+	case all:
+		where = "t.owner NOT IN ('SYS', 'SYSTEM', 'XDB', 'MDSYS', 'CTXSYS', 'ORDSYS', 'OUTLN')"
+		desc = "all non-system schemas"
+	case len(lits) > 0:
+		where = "t.owner IN (" + strings.Join(lits, ", ") + ")"
+		desc = "schemas " + strings.Join(schemas, ", ")
+	default:
+		where = "t.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')"
+		desc = "current schema"
+	}
+	return fmt.Sprintf(`-- squill-gen harvest (dialect=%s, %s)
+-- Run with: sqlplus -S user/pw@service @this-file.sql  (prepend SET PAGESIZE 0 FEEDBACK OFF HEADING OFF LINESIZE 32767)
+-- then:     squill-gen -json schema.tsv -dialect %s -pkg ...
+SELECT '#%[3]s' FROM dual
+UNION ALL SELECT '#dialect' || chr(9) || '%[4]s' FROM dual
+UNION ALL
+SELECT x.ns || chr(9) || x.tbl || chr(9) || x.col || chr(9) || x.type ||
+       chr(9) || x.nullable || chr(9) || x.pk || chr(9) || x.pos
+FROM (
+    SELECT t.owner                     AS ns,
+           t.table_name                AS tbl,
+           c.column_name               AS col,
+           CASE
+               WHEN c.data_type = 'NUMBER' AND c.data_precision IS NOT NULL
+                   THEN 'NUMBER(' || c.data_precision || ',' || NVL(c.data_scale, 0) || ')'
+               WHEN c.data_type IN ('VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR', 'RAW')
+                   THEN c.data_type || '(' || c.data_length || ')'
+               ELSE c.data_type
+           END                         AS type,
+           CASE WHEN c.nullable = 'Y' THEN '1' ELSE '0' END AS nullable,
+           CASE WHEN EXISTS (
+               SELECT 1
+               FROM all_constraints k
+               JOIN all_cons_columns kc
+                 ON kc.owner = k.owner
+                AND kc.constraint_name = k.constraint_name
+               WHERE k.constraint_type = 'P'
+                 AND k.owner = c.owner
+                 AND k.table_name = c.table_name
+                 AND kc.column_name = c.column_name
+           ) THEN '1' ELSE '0' END     AS pk,
+           c.column_id                 AS pos
+    FROM all_tables t
+    JOIN all_tab_columns c
+      ON c.owner = t.owner
+     AND c.table_name = t.table_name
+    WHERE %[5]s
+      AND t.nested = 'NO'
+    ORDER BY t.owner, t.table_name, c.column_id
+) x;`, dialect, desc, HarvestFormat, dialect, where), nil
 }
 
 func schemasWithoutStar(schemas []string) []string {

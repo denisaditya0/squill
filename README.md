@@ -352,8 +352,12 @@ Next (ordered, each handed off before release):
   (allowlist, fail-closed diagnostics), `-rows` row structs with `db` tags for
   `exec.StructScan`, driver-free `harvest` (PostgreSQL, verified live), and the
   public `squill/gen` package with `-dsn` introspection (pgx/lib/pq parity).
-- `0.3.5`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
-  MySQL/SQLite/Oracle harvest then DDL, hardening.
+- `0.3.5` (implemented on `main`, tag pending) - `harvest` for MySQL, SQLite
+  and Oracle 12c/11g: the same `squill-harvest/1` stream, dialect-aware
+  `-schema`, documented `mysql -N -B -r` / `sqlite3` / `sqlplus` pipelines.
+  SQLite and MySQL 8.4 output verified live against the fixtures.
+- `0.3.6`-`0.3.7` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
+  DDL for the remaining dialects, hardening.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

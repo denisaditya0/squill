@@ -1,7 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.4` released** (`v0.3.0`-`v0.3.4`). Remaining slices
-`0.3.5`-`0.3.6` (see [Slices](#slices)). Companion to
+Status: **`0.3.0`-`0.3.4` released** (`v0.3.0`-`v0.3.4`); **`0.3.5`** (harvest
+for MySQL/SQLite/Oracle) implemented on `main`, tag pending. Remaining slices:
+[`0.3.6` DDL for the remaining dialects, `0.3.7` hardening](#slices). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -117,7 +118,7 @@ never silently ignored.
 | `-strict` | `0.3.0` | unknown SQL type → error instead of warning + alias |
 | `-version` | `0.3.0` | print version |
 | `-ddl PATH` | `0.3.1` | DDL file; repeatable, applied in order |
-| `harvest` (subcommand) | `0.3.3` | print read-only introspection SQL (`squill-harvest/1` stream); PostgreSQL in `0.3.3`, other dialects in `0.3.5` |
+| `harvest` (subcommand) | `0.3.3` | print read-only introspection SQL (`squill-harvest/1` stream); all five dialects from `0.3.5` |
 | `-rows` | `0.3.2` | also emit `rows.go` with `db:"column"` tags for `exec.StructScan` |
 | `-row-suffix` | `0.3.2` | struct name suffix, default `Row` (`users` → `UsersRow`) |
 | `-dsn env:NAME` | `0.3.4` | live introspection; literal DSN rejected |
@@ -246,7 +247,19 @@ psql "$DATABASE_URL" -At -f introspect.sql > schema.tsv
 go run ./cmd/squill-gen -json schema.tsv -dialect postgresql -pkg dbschema -out internal/dbschema
 ```
 
-`0.3.3` implements PostgreSQL; MySQL, SQLite and Oracle follow in `0.3.5`.
+All five built-in dialects are implemented (`0.3.5`). The query returns one
+single-column row per line, so each client just has to print raw values:
+
+| Dialect | Source catalog | Client invocation |
+|---|---|---|
+| PostgreSQL | `pg_class` / `pg_attribute` / `pg_index`, `format_type` | `psql -At -f introspect.sql` |
+| MySQL | `information_schema.columns` (`column_type`), `key_column_usage` | `mysql -N -B -r < introspect.sql` (`-r` is required: batch mode otherwise escapes tabs as `\t`) |
+| SQLite | `sqlite_master` + `pragma_table_info` | `sqlite3 app.db < introspect.sql` |
+| Oracle 12c+/11g | `all_tables` / `all_tab_columns` / `all_constraints` | `sqlplus -S user/pw@service` with `SET PAGESIZE 0 FEEDBACK OFF HEADING OFF LINESIZE 32767 TRIMSPOOL ON` prepended |
+
+`-schema` is repeatable; `*` means all user namespaces. MySQL defaults to
+`DATABASE()`, Oracle to `SYS_CONTEXT('USERENV','CURRENT_SCHEMA')` (names fold to
+upper case), SQLite has only `main`, PostgreSQL defaults to `public`.
 
 ### `squill-harvest/1` stream
 
@@ -267,9 +280,8 @@ public	users	id	bigint	0	1	1
 public	users	email	text	0	0	2
 ```
 
-- A **single expression** per row (`concat_ws(chr(9), ...)`) means no `-F`
-  flag: `psql -At`, `mysql -N -B`, `sqlite3` and `sqlplus` all print it
-  verbatim.
+- A **single expression** per row** means no `-F`/separator flags:
+  `psql -At`, `mysql -N -B -r`, `sqlite3` and `sqlplus` print it verbatim.
 - Identifiers containing a tab or newline are **rejected** (field count
   mismatch), never guessed: fail closed.
 - Harvest carries **columns and primary keys only**. Unique constraints,
@@ -282,14 +294,17 @@ public	users	email	text	0	0	2
   accounts.
 
 CI runs the loop against a real server in the **Codegen live** workflow
-(`.github/workflows/codegen-live.yml`, manual/weekly): schema fixture →
-`harvest` → `psql -At` → `-json` → diff against the committed golden.
+(`.github/workflows/codegen-live.yml`, manual/weekly) for PostgreSQL:
+schema fixture → `harvest` → `psql -At` → `-json` → diff against the committed
+golden.
 
-The loop was verified against **PostgreSQL 16.16**: `testdata/harvest/pg_live16.tsv`
-is the verbatim server output (including `character varying(120)` and
-`timestamp with time zone`), and a test asserts it generates the same golden
-`schema.go` as the hand-written fixtures - so real `format_type` spellings are
-pinned, not assumed.
+Live verification status: PostgreSQL 16.16, sqlite3 and MySQL 8.4.13 have been
+run end to end; their captured output is committed (`pg_live16.tsv`,
+`sqlite_live.tsv`, `mysql_live.tsv`) and tests assert it generates the same code
+as the hand-written fixtures. Oracle 12c/11g harvest SQL is unit-tested and its
+fixtures parse, but has **not** been live-verified yet; run
+`testdata/harvest/oracle_live.sql` with `sqlplus` when an instance is available
+and compare against `oracle12.tsv`.
 
 This is the recommended production path: it keeps credentials in tools that
 are already audited and needs no new dependency.
@@ -640,8 +655,9 @@ README matrix sync).
 | `0.3.2` | **implemented** - `rows.go`: one struct per table, `db:"column"` tags, pointer/`sql.Null[T]` nullable fields, `-row-suffix` (no singularization) | golden `rows.go`; compile+run test reflects every tag; CLI tests for suffix/null-style and collision failure |
 | `0.3.3` | **implemented** - `harvest` (PostgreSQL): schema-scoped read-only SQL emitting a `squill-harvest/1` row stream, plus TSV parsing/auto-detection in `-json` | harvest TSV fixture generates the identical `schema.go` as the JSON/DDL fixtures; L2 `Codegen live` workflow (psql → `-json` → golden diff) |
 | `0.3.4` | **implemented** - public `squill/gen` with frozen `Config`; `Introspect`/`Run` through `database/sql` (`env:`/`file:` DSNs, read-only session, 30s default, one connection, driver hint); `internal/fakedriver` for L0 tests; `scripts/livecheck.ps1` | L0 tests cover the live path end to end; L3 parity run: `pgx` and `lib/pq` generated byte-identical files against PostgreSQL 16.16; literal DSN rejected and no secret in errors |
-| `0.3.5` | MySQL, SQLite, Oracle DDL and `harvest` SQL; per-dialect TSV fixtures | per-dialect DDL corpora and goldens; identical struct/tag behaviour across dialects |
-| `0.3.6` | Hardening: fuzz targets, no-secret tests, L2 nightly stable, Pages codegen section | `go test -run Fuzz -fuzz FuzzDDL`; secrets test; docs complete |
+| `0.3.5` | **implemented** - `harvest` for MySQL, SQLite and Oracle 12c/11g (`information_schema`, `pragma_table_info`, `all_tab_columns`), dialect-aware `-schema` filtering, client invocations documented | SQL-shape tests per dialect; live parity: sqlite3 and MySQL 8.4 output generates identical code to the hand-written fixtures; per-dialect TSV fixtures for Oracle |
+| `0.3.6` | MySQL, SQLite, Oracle `-ddl` grammar (backticks, `AUTO_INCREMENT`/inline keys, `WITHOUT ROWID`/`STRICT`, Oracle `ENABLE`/`DISABLE`), per-dialect DDL corpora | each dialect's DDL fixture generates the same code as its harvest TSV |
+| `0.3.7` | Hardening: fuzz targets, no-secret tests, L2 nightly stable, Pages codegen section | `go test -run Fuzz -fuzz FuzzDDL`; secrets test; docs complete |
 
 Approval gates are unchanged: every tag needs explicit approval. `0.3.4`
 already carries the public-API promotion; future `gen.Config` changes are

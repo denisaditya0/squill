@@ -350,8 +350,18 @@ func TestRunHarvest(t *testing.T) {
 	if code, _, stderr := runGen(t, "harvest"); code != 2 || !strings.Contains(stderr, "requires -dialect") {
 		t.Errorf("missing dialect: code=%d stderr=%q", code, stderr)
 	}
-	if code, _, stderr := runGen(t, "harvest", "-dialect", "mysql"); code != 1 || !strings.Contains(stderr, "planned for 0.3.5") {
-		t.Errorf("mysql: code=%d stderr=%q", code, stderr)
+	for _, c := range []struct{ dialect, want string }{
+		{"mysql", "information_schema.columns"},
+		{"sqlite", "pragma_table_info"},
+		{"oracle12", "all_tab_columns"},
+	} {
+		code, stdout, stderr := runGen(t, "harvest", "-dialect", c.dialect)
+		if code != 0 || !strings.Contains(stdout, c.want) {
+			t.Errorf("%s: code=%d stderr=%q stdout missing %q", c.dialect, code, stderr, c.want)
+		}
+	}
+	if code, _, stderr := runGen(t, "harvest", "-dialect", "nope"); code != 1 || !strings.Contains(stderr, "unknown dialect") {
+		t.Errorf("unknown dialect: code=%d stderr=%q", code, stderr)
 	}
 }
 

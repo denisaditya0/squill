@@ -1,0 +1,9 @@
+#squill-harvest/1
+#dialect	sqlite
+main	documents	id	INTEGER	0	1	1
+main	documents	body	TEXT	1	0	2
+main	people	id	INTEGER	0	1	1
+main	people	name	TEXT	0	0	2
+main	people	nickname	VARCHAR(30)	1	0	3
+main	people	payload	BLOB	1	0	4
+main	people	score	REAL	1	0	5

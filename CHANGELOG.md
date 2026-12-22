@@ -9,8 +9,34 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.5` (harvest for MySQL/SQLite/Oracle) is next; see
+`0.3.5` (harvest for MySQL/SQLite/Oracle) is implemented on `main`; tag
+pending. `0.3.6` (DDL for the remaining dialects) is next; see
 [`docs/codegen.md`](docs/codegen.md).
+
+### Added - `0.3.5`
+
+- **`harvest` for MySQL, SQLite and Oracle 12c/11g**: schema-scoped read-only
+  SQL emitting the same `squill-harvest/1` stream as PostgreSQL - one row per
+  column with namespace, table, column, type, nullability, primary-key flag and
+  position.
+- **Dialect-aware `-schema`**: MySQL defaults to `DATABASE()` (or explicit
+  databases, `*` excludes system schemas); SQLite only has `main`
+  (other names are rejected); Oracle defaults to `CURRENT_SCHEMA`, folds
+  unquoted names to upper case, and `*` excludes the system owners.
+- **Client-specific pipelines documented**: `psql -At`, `mysql -N -B -r`
+  (`-r` is required: batch mode escapes tabs as `\t`), `sqlite3`, and `sqlplus`
+  with `SET PAGESIZE 0 FEEDBACK OFF HEADING OFF LINESIZE 32767 TRIMSPOOL ON`.
+- **SQLite honestly reports primary keys as NOT NULL** (`pk > 0` overrides the
+  pragma's `notnull=0`), matching every other dialect and the DDL parser's
+  normalization; a bare `INTEGER PRIMARY KEY` otherwise generated a `*int64`.
+- Tests: SQL-shape and schema-filtering tests per dialect; hand-written TSV
+  fixtures for SQLite/MySQL/Oracle12/Oracle11; and live-output fixtures
+  (`sqlite_live.tsv`, `mysql_live.tsv`) that must generate exactly the same
+  code as the hand-written ones.
+- **Verified live**: sqlite3 (declared types + PK quirks) and MySQL 8.4.13
+  (`column_type` spellings, unsigned integers, `ENUM`, `JSON`, `TIMESTAMP`).
+  Oracle 12c/11g SQL is covered by unit tests and parses its fixtures, but is
+  **not live-verified** in this release (see `docs/codegen.md`).
 
 ## [0.3.4] - 2026-12-22
 

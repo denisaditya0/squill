@@ -59,8 +59,8 @@ func TestHarvestSQLSchemaHandling(t *testing.T) {
 }
 
 func TestHarvestSQLErrors(t *testing.T) {
-	if _, err := HarvestSQL("mysql", nil); err == nil || !strings.Contains(err.Error(), "planned for 0.3.5") {
-		t.Errorf("mysql err = %v", err)
+	if _, err := HarvestSQL("mysql", []string{""}); err == nil || !strings.Contains(err.Error(), "empty schema") {
+		t.Errorf("mysql empty schema err = %v", err)
 	}
 	if _, err := HarvestSQL("nope", nil); err == nil || !strings.Contains(err.Error(), "unknown dialect") {
 		t.Errorf("unknown dialect err = %v", err)
@@ -211,5 +211,227 @@ func TestParseSchemaDocumentDispatch(t *testing.T) {
 	s, err = ParseSchemaDocument(tsvSrc, "")
 	if err != nil || len(s.Names) != 1 {
 		t.Fatalf("tsv dispatch = %+v, %v", s, err)
+	}
+}
+
+func TestHarvestSQLMySQL(t *testing.T) {
+	q, err := HarvestSQL("mysql", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"#squill-harvest/1",
+		"'#dialect', char(9), 'mysql'",
+		"information_schema.columns",
+		"c.column_type",
+		"c.table_schema = DATABASE()",
+		"concat_ws(char(9)",
+		"constraint_name = 'PRIMARY'",
+	} {
+		if !strings.Contains(q, want) {
+			t.Errorf("mysql harvest missing %q:\n%s", want, q)
+		}
+	}
+
+	q, err = HarvestSQL("mysql", []string{"o'brien", "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q, `c.table_schema IN ('o''brien', 'app')`) {
+		t.Errorf("mysql schema filter not escaped:\n%s", q)
+	}
+
+	q, err = HarvestSQL("mysql", []string{"*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q, "NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')") {
+		t.Errorf("mysql star filter missing system databases:\n%s", q)
+	}
+}
+
+func TestHarvestSQLSQLite(t *testing.T) {
+	q, err := HarvestSQL("sqlite", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"#squill-harvest/1",
+		"'sqlite'",
+		"sqlite_master",
+		"pragma_table_info",
+		"THEN 'any'",
+		"p.cid + 1",
+	} {
+		if !strings.Contains(q, want) {
+			t.Errorf("sqlite harvest missing %q:\n%s", want, q)
+		}
+	}
+	if _, err := HarvestSQL("sqlite", []string{"other"}); err == nil || !strings.Contains(err.Error(), "main") {
+		t.Errorf("sqlite schema err = %v", err)
+	}
+	if _, err := HarvestSQL("sqlite", []string{"main", "*"}); err != nil {
+		t.Errorf("sqlite main/* should be accepted: %v", err)
+	}
+}
+
+func TestHarvestSQLOracle(t *testing.T) {
+	for _, dialect := range []string{"oracle12", "oracle11"} {
+		q, err := HarvestSQL(dialect, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", dialect, err)
+		}
+		for _, want := range []string{
+			"#squill-harvest/1",
+			"all_tab_columns",
+			"all_constraints",
+			"NUMBER(",
+			"chr(9)",
+			"SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')",
+			"'" + dialect + "'",
+		} {
+			if !strings.Contains(q, want) {
+				t.Errorf("%s harvest missing %q:\n%s", dialect, want, q)
+			}
+		}
+	}
+
+	q, err := HarvestSQL("oracle12", []string{"app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q, "t.owner IN ('APP')") {
+		t.Errorf("oracle schema should fold to upper case:\n%s", q)
+	}
+
+	q, err = HarvestSQL("oracle12", []string{"*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q, "NOT IN ('SYS', 'SYSTEM'") {
+		t.Errorf("oracle star filter missing system schemas:\n%s", q)
+	}
+}
+
+func TestGeneratePerDialectFixtures(t *testing.T) {
+	cases := []struct {
+		file    string
+		dialect string
+		want    []string
+	}{
+		{
+			file: "../testdata/harvest/sqlite.tsv", dialect: "sqlite",
+			want: []string{
+				`NewField[int64](People, "id")`,
+				`NewField[*string](People, "nickname")`,
+				`NewField[[]byte](People, "payload")`,
+				`NewField[*float64](People, "score")`,
+				"var People = squill.NewTable(\"people\")",
+			},
+		},
+		{
+			file: "../testdata/harvest/mysql.tsv", dialect: "mysql",
+			want: []string{
+				`NewField[uint64](Users, "id")`,
+				`NewField[string](Users, "email")`,
+				`NewField[*uint8](Users, "age")`,
+				`NewField[string](Users, "role")`,
+				`NewField[json.RawMessage](Users, "meta")`,
+				`NewField[time.Time](Users, "created_at")`,
+			},
+		},
+		{
+			file: "../testdata/harvest/oracle12.tsv", dialect: "oracle12",
+			want: []string{
+				`NewField[string](Users, "ID")`,
+				`NewField[string](Users, "EMAIL")`,
+				`NewField[time.Time](Users, "CREATED_AT")`,
+				`NewField[*string](Users, "NOTES")`,
+				`NewField[[]byte](Docs, "BODY")`,
+			},
+		},
+		{
+			file: "../testdata/harvest/oracle11.tsv", dialect: "oracle11",
+			want: []string{
+				`NewField[time.Time](Users, "CREATED_AT")`,
+				`NewField[*string](Users, "NOTES")`,
+			},
+		},
+	}
+	for _, c := range cases {
+		src, err := os.ReadFile(c.file)
+		if err != nil {
+			t.Fatalf("%s: %v", c.file, err)
+		}
+		s, err := ParseHarvest(src, c.dialect)
+		if err != nil {
+			t.Fatalf("%s: %v", c.file, err)
+		}
+		tm, err := LoadTypeMap("../catalog/codegen/" + c.dialect + ".json")
+		if err != nil {
+			t.Fatalf("%s: %v", c.dialect, err)
+		}
+		cfg := Config{Dialect: c.dialect, Package: "dbschema", TypeMap: tm}
+		files, warnings, err := Generate(s, cfg)
+		if err != nil {
+			t.Fatalf("%s: Generate: %v", c.file, err)
+		}
+		if len(warnings) != 0 {
+			t.Errorf("%s: warnings = %v", c.file, warnings)
+		}
+		out := string(files["schema.go"])
+		for _, want := range c.want {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: missing %q in:\n%s", c.file, want, out)
+			}
+		}
+		again, _, err := Generate(s, cfg)
+		if err != nil || !bytes.Equal(files["schema.go"], again["schema.go"]) {
+			t.Errorf("%s: output not deterministic", c.file)
+		}
+	}
+}
+
+// TestLiveFixturesMatchHandwrittenFixtures pins the real client output captured
+// from sqlite3 and mysql: each live TSV must generate exactly what the
+// hand-written fixture generates, so parser/type-mapping changes cannot drift.
+func TestLiveFixturesMatchHandwrittenFixtures(t *testing.T) {
+	cases := []struct{ dialect, live, handwritten string }{
+		{"sqlite", "../testdata/harvest/sqlite_live.tsv", "../testdata/harvest/sqlite.tsv"},
+		{"mysql", "../testdata/harvest/mysql_live.tsv", "../testdata/harvest/mysql.tsv"},
+	}
+	for _, c := range cases {
+		tm, err := LoadTypeMap("../catalog/codegen/" + c.dialect + ".json")
+		if err != nil {
+			t.Fatalf("%s: %v", c.dialect, err)
+		}
+		cfg := Config{Dialect: c.dialect, Package: "dbschema", TypeMap: tm}
+		live, err := os.ReadFile(c.live)
+		if err != nil {
+			t.Fatalf("%s: %v", c.live, err)
+		}
+		hand, err := os.ReadFile(c.handwritten)
+		if err != nil {
+			t.Fatalf("%s: %v", c.handwritten, err)
+		}
+		liveSchema, err := ParseHarvest(live, c.dialect)
+		if err != nil {
+			t.Fatalf("%s: %v", c.live, err)
+		}
+		handSchema, err := ParseHarvest(hand, c.dialect)
+		if err != nil {
+			t.Fatalf("%s: %v", c.handwritten, err)
+		}
+		liveFiles, _, err := Generate(liveSchema, cfg)
+		if err != nil {
+			t.Fatalf("%s: Generate: %v", c.dialect, err)
+		}
+		handFiles, _, err := Generate(handSchema, cfg)
+		if err != nil {
+			t.Fatalf("%s: Generate: %v", c.dialect, err)
+		}
+		if !bytes.Equal(liveFiles["schema.go"], handFiles["schema.go"]) {
+			t.Errorf("%s: live and hand-written fixtures generate different code", c.dialect)
+		}
 	}
 }
