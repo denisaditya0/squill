@@ -9,10 +9,15 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.3` (harvest, PostgreSQL) is implemented on `main`; tag pending. `0.3.4`
-(`-dsn` + public `squill/gen`) is next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.4` (`-dsn` + public `squill/gen`) is next; see
+[`docs/codegen.md`](docs/codegen.md).
 
-### Added - `0.3.3`
+## [0.3.3] - 2026-12-22
+
+Codegen slice 4: `harvest` for PostgreSQL - live introspection without a driver.
+No public Go API changes.
+
+### Added
 
 - **`squill-gen harvest`** (PostgreSQL): prints a read-only, schema-scoped
   query whose output is a `squill-harvest/1` stream - one tab-separated row per

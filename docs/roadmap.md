@@ -117,7 +117,7 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.0` | Codegen (`cmd/squill-gen`) slice 1: `squill-schema/1` JSON -> `schema.go`, dialect type maps in `catalog/codegen`, alias fallback, filters, determinism/gofmt contracts (see [`codegen.md`](codegen.md)) | released (`v0.3.0`) |
 | `0.3.1` | Codegen (`cmd/squill-gen`) slice 2: PostgreSQL `-ddl` (positioned lexer/parser, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, multi-file merge) | released (`v0.3.1`) |
 | `0.3.2` | Codegen (`cmd/squill-gen`) slice 3: `rows.go` row structs with `db` tags for `exec.StructScan`, `-row-suffix`, nullable pointer/`sql.Null[T]` fields | released (`v0.3.2`) |
-| `0.3.3` | Codegen (`cmd/squill-gen`) slice 4: `harvest` (PostgreSQL) emits read-only `squill-harvest/1` SQL, `-json` auto-detects TSV, `Codegen live` workflow | implemented on `main` (tag pending; verified against PostgreSQL 16.16) |
+| `0.3.3` | Codegen (`cmd/squill-gen`) slice 4: `harvest` (PostgreSQL) emits read-only `squill-harvest/1` SQL, `-json` auto-detects TSV, `Codegen live` workflow | released (`v0.3.3`; verified against PostgreSQL 16.16) |
 | `0.3.4`-`0.3.6` | Codegen continued per [`codegen.md`](codegen.md): `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening | in progress |
 | `0.4.0` | **Pre-1.0 API hardening + conformance** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
