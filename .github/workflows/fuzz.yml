@@ -1,0 +1,40 @@
+name: Fuzz
+
+# Nightly corpus-driven runs of the parser and placeholder fuzzers. PR CI only
+# compiles them; a real run needs minutes, so it lives here.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('go.mod') }}
+          restore-keys: go-build-${{ runner.os }}-
+      - name: FuzzRawPlaceholders
+        run: go test . -run '^$' -fuzz FuzzRawPlaceholders -fuzztime 5m
+      - name: FuzzParseDDL
+        run: go test ./gen -run '^$' -fuzz FuzzParseDDL -fuzztime 5m
+      - name: FuzzParseHarvest
+        run: go test ./gen -run '^$' -fuzz FuzzParseHarvest -fuzztime 5m
+      - name: FuzzParseSchemaJSON
+        run: go test ./gen -run '^$' -fuzz FuzzParseSchemaJSON -fuzztime 5m

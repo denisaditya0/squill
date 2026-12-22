@@ -33,9 +33,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
-    env:
-      PGPASSWORD: postgres
-      DATABASE_URL: postgresql://postgres@localhost:5432/squill
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -48,9 +45,15 @@ jobs:
           command -v psql >/dev/null && exit 0
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client
+      # Credentials stay on the steps that use them instead of the whole job.
       - name: Create schema
+        env:
+          PGPASSWORD: postgres
+          DATABASE_URL: postgresql://postgres@localhost:5432/squill
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f testdata/harvest/pg_live.sql
       - name: Harvest without a Go driver
+        env:
+          DATABASE_URL: postgresql://postgres@localhost:5432/squill
         run: |
           go run ./cmd/squill-gen harvest -dialect postgresql -schema public > harvest.sql
           psql "$DATABASE_URL" -At -f harvest.sql > schema.tsv
@@ -91,11 +94,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq default-mysql-client
       - name: Create schema
-        run: mysql -h127.0.0.1 -uroot -proot app < testdata/harvest/mysql_live.sql
+        env:
+          MYSQL_PWD: root
+        run: mysql -h127.0.0.1 -uroot app < testdata/harvest/mysql_live.sql
       - name: Harvest without a Go driver
+        env:
+          MYSQL_PWD: root
         run: |
           go run ./cmd/squill-gen harvest -dialect mysql -schema app > harvest.sql
-          mysql -h127.0.0.1 -uroot -proot -N -B -r app < harvest.sql > live.tsv
+          mysql -h127.0.0.1 -uroot -N -B -r app < harvest.sql > live.tsv
           head -5 live.tsv
       - name: Generate and diff the fixture
         run: |

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -23,7 +24,21 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
+      # The module has no dependencies, so setup-go's module cache finds no
+      # go.sum to key on; cache the build cache explicitly instead.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('go.mod') }}
+          restore-keys: go-build-${{ runner.os }}-
       - run: gofmt -l . | (! grep .)
       - run: go vet ./...
       - run: go run ./cmd/catalog
-      - run: go test ./... -count=1
+      # Race and coverage in one pass: the profile feeds the Pages site, which
+      # is why this workflow also publishes it as an artifact.
+      - run: go test ./... -count=1 -race -covermode=atomic -coverprofile=coverage.out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage
+          path: coverage.out
+          retention-days: 14

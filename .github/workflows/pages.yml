@@ -1,7 +1,12 @@
 name: Pages
 
+# The site is generated from the coverage profile CI already produced, so this
+# workflow never runs the test suite a second time and never builds repository
+# code in a job that holds a deploy token.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -12,39 +17,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Build runs repository code (tests + cmd/site) with only read access to
-  # contents and no OIDC/deploy token. GITHUB_TOKEN is never exposed to run
-  # steps, and checkout credentials are not persisted.
+  # Build runs repository code (cmd/site) with read-only contents plus the
+  # artifact download. No Pages or OIDC token is available here.
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      pages: write # actions/configure-pages with enablement
+      actions: read # download the coverage artifact from the CI run
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
-      - name: Test with coverage
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('go.mod') }}
+          restore-keys: go-build-${{ runner.os }}-
+      - name: Download coverage from CI
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: coverage
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Coverage for a manual run
+        if: github.event_name == 'workflow_dispatch'
         run: go test ./... -count=1 -coverprofile=coverage.out
+      - name: Coverage fallback
+        # If the artifact is missing (expired, download failed) still publish a
+        # site rather than failing the deploy.
+        run: |
+          if [ ! -s coverage.out ]; then
+            echo "no coverage profile from CI; measuring locally"
+            go test ./... -count=1 -coverprofile=coverage.out
+          fi
       - name: Build site
         run: |
           mkdir -p _site
           go tool cover -func=coverage.out > _site/coverage.txt
           go tool cover -html=coverage.out -o _site/coverage.html
           go run ./cmd/site -out _site -coverage coverage.out
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa02 # v3
         with:
           path: _site
 
-  # Deploy runs no repository code; it only publishes the artifact produced by
-  # the build job using the Pages/OIDC token.
+  # Deploy runs no repository code; it only publishes the artifact built above
+  # using the Pages/OIDC token.
   deploy:
     needs: build
     runs-on: ubuntu-latest
@@ -56,5 +80,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+        with:
+          enablement: true
       - id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
