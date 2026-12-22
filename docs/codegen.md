@@ -1,7 +1,6 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.3` released** (`v0.3.0`-`v0.3.3`); **`0.3.4`** (public
-`gen` + `-dsn`) implemented on `main`, tag pending. Remaining slices
+Status: **`0.3.0`-`0.3.4` released** (`v0.3.0`-`v0.3.4`). Remaining slices
 `0.3.5`-`0.3.6` (see [Slices](#slices)). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.

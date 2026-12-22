@@ -9,11 +9,15 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.4` (public `squill/gen` + `-dsn`) is implemented on `main`; tag pending.
-`0.3.5` (MySQL/SQLite/Oracle DDL + harvest) is next; see
+`0.3.5` (harvest for MySQL/SQLite/Oracle) is next; see
 [`docs/codegen.md`](docs/codegen.md).
 
-### Added - `0.3.4`
+## [0.3.4] - 2026-12-22
+
+Codegen slice 5: public `squill/gen` plus `-dsn` live introspection through
+`database/sql`. First public API freeze of the generator (`gen.Config`).
+
+### Added
 
 - **Public `squill/gen`** (promoted from `internal/codegen`, `Config` frozen):
   `Schema` model, `ParseSchemaJSON`, `ParseDDL`, `ParseHarvest`,
