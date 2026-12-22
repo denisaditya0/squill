@@ -45,13 +45,15 @@ type entry struct {
 var (
 	regMu    sync.Mutex
 	registry = map[string]*entry{}
+	regOnce  sync.Once
 )
 
-func init() { sql.Register(DriverName, fakeDriver{}) }
-
 // Set registers a responder for a DSN and returns its recorder. Tests choose
-// unique DSNs so they do not interfere with each other.
+// unique DSNs so they do not interfere with each other. The database/sql
+// driver itself is registered lazily here, not in init, so importing this
+// package from test code never registers a driver as a side effect.
 func Set(dsn string, fn Responder) *Recorder {
+	regOnce.Do(func() { sql.Register(DriverName, fakeDriver{}) })
 	regMu.Lock()
 	defer regMu.Unlock()
 	rec := &Recorder{}
@@ -94,9 +96,12 @@ func (c *conn) Prepare(query string) (driver.Stmt, error) {
 
 func (c *conn) Close() error { return nil }
 
-func (c *conn) Begin() (driver.Tx, error) {
-	return nil, fmt.Errorf("fakedriver: transactions are not supported")
-}
+func (c *conn) Begin() (driver.Tx, error) { return fakeTx{}, nil }
+
+type fakeTx struct{}
+
+func (fakeTx) Commit() error   { return nil }
+func (fakeTx) Rollback() error { return nil }
 
 type stmt struct {
 	e     *entry

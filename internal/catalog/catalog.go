@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/denisaditya0/squill/gen"
 )
 
 const (
@@ -336,14 +338,6 @@ type CodegenMapSummary struct {
 	Default string
 }
 
-// codegenAllowedImports mirrors gen: generated files may only
-// import these stdlib packages.
-var codegenAllowedImports = map[string]bool{
-	"database/sql":  true,
-	"encoding/json": true,
-	"time":          true,
-}
-
 // LoadCodegenMaps reads and validates codegen type maps from
 // catalog/codegen/. Orthogonal to catalog/types/ snapshots, which describe
 // server type inventories rather than Go mappings.
@@ -379,29 +373,11 @@ func LoadCodegenMaps(root string, c *Catalog) ([]CodegenMapSummary, error) {
 		if _, dup := found[m.Dialect]; dup {
 			return nil, fmt.Errorf("%s: duplicate type map for dialect %q", path, m.Dialect)
 		}
-		switch m.Default {
-		case "", "alias", "bytes":
-		default:
-			return nil, fmt.Errorf("%s: unknown default %q (want \"alias\" or \"bytes\")", path, m.Default)
-		}
-		if len(m.Types) == 0 {
-			return nil, fmt.Errorf("%s: no types mapped", path)
-		}
-		seen := make(map[string]bool, len(m.Types))
-		for i, t := range m.Types {
-			if t.SQL == "" || t.Go == "" {
-				return nil, fmt.Errorf("%s: types[%d]: missing sql or go", path, i)
-			}
-			key := strings.Join(strings.Fields(strings.ToLower(t.SQL)), " ")
-			if seen[key] {
-				return nil, fmt.Errorf("%s: duplicate type %q", path, t.SQL)
-			}
-			seen[key] = true
-			for _, imp := range t.Imports {
-				if !codegenAllowedImports[imp] {
-					return nil, fmt.Errorf("%s: types[%d] (%s): import %q is not allowed", path, i, t.SQL, imp)
-				}
-			}
+		// Validate with the same parser the generator uses, so catalog CI can
+		// never accept a map that squill-gen rejects (normalization, Go type
+		// syntax, import allowlist and defaults all live in one place).
+		if _, err := gen.ParseTypeMap(data); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		found[m.Dialect] = CodegenMapSummary{
 			Dialect: m.Dialect,

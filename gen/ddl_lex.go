@@ -48,7 +48,7 @@ func (t ddlToken) describe() string {
 // quoted identifiers support doubled-quote escapes only: backslash is never
 // an escape character (standard_conforming_strings), matching docs/security.md.
 func lexDDL(src []byte) ([]ddlToken, error) {
-	var toks []ddlToken
+	toks := make([]ddlToken, 0, len(src)/4+8)
 	i, line, col := 0, 1, 1
 
 	peek := func() rune {

@@ -121,11 +121,11 @@ func (s Schema) Validate() error {
 				return err
 			}
 			if seenTable[t.Name] {
-				return fmt.Errorf("schema: %s: duplicate table %q", ns.Name, t.Name)
+				return fmt.Errorf("schema: %q: duplicate table %q", ns.Name, t.Name)
 			}
 			seenTable[t.Name] = true
 			if len(t.Columns) == 0 {
-				return fmt.Errorf("schema: %s.%s: table has no columns", ns.Name, t.Name)
+				return fmt.Errorf("schema: %q.%q: table has no columns", ns.Name, t.Name)
 			}
 			cols := make(map[string]bool, len(t.Columns))
 			for _, c := range t.Columns {
@@ -133,7 +133,7 @@ func (s Schema) Validate() error {
 					return fmt.Errorf("%s: %s.%s: %w", "schema", ns.Name, t.Name, err)
 				}
 				if cols[c.Name] {
-					return fmt.Errorf("schema: %s.%s: duplicate column %q", ns.Name, t.Name, c.Name)
+					return fmt.Errorf("schema: %q.%q: duplicate column %q", ns.Name, t.Name, c.Name)
 				}
 				cols[c.Name] = true
 				if c.SQLType == "" {
@@ -143,24 +143,24 @@ func (s Schema) Validate() error {
 			for _, ref := range [][]string{t.PrimaryKey} {
 				for _, name := range ref {
 					if !cols[name] {
-						return fmt.Errorf("schema: %s.%s: primary key references unknown column %q", ns.Name, t.Name, name)
+						return fmt.Errorf("schema: %q.%q: primary key references unknown column %q", ns.Name, t.Name, name)
 					}
 				}
 			}
 			for _, group := range t.Unique {
 				for _, name := range group {
 					if !cols[name] {
-						return fmt.Errorf("schema: %s.%s: unique key references unknown column %q", ns.Name, t.Name, name)
+						return fmt.Errorf("schema: %q.%q: unique key references unknown column %q", ns.Name, t.Name, name)
 					}
 				}
 			}
 			for _, fk := range t.ForeignKeys {
 				if fk.RefTable == "" {
-					return fmt.Errorf("schema: %s.%s: foreign key with empty ref_table", ns.Name, t.Name)
+					return fmt.Errorf("schema: %q.%q: foreign key with empty ref_table", ns.Name, t.Name)
 				}
 				for _, name := range fk.Columns {
 					if !cols[name] {
-						return fmt.Errorf("schema: %s.%s: foreign key references unknown column %q", ns.Name, t.Name, name)
+						return fmt.Errorf("schema: %q.%q: foreign key references unknown column %q", ns.Name, t.Name, name)
 					}
 				}
 			}

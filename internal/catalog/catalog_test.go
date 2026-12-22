@@ -301,7 +301,7 @@ func TestLoadCodegenMaps(t *testing.T) {
 		{"unknown dialect", `{"dialect":"oracle","types":[{"sql":"a","go":"string"}]}`, "unknown dialect"},
 		{"bad json", `{not json`, "invalid character"},
 		{"bad default", `{"dialect":"postgresql","default":"magic","types":[{"sql":"a","go":"string"}]}`, "unknown default"},
-		{"no types", `{"dialect":"postgresql","types":[]}`, "no types mapped"},
+		{"no types", `{"dialect":"postgresql","types":[]}`, "no types"},
 		{"missing go", `{"dialect":"postgresql","types":[{"sql":"a"}]}`, "missing sql or go"},
 		{"dup type", `{"dialect":"postgresql","types":[{"sql":"a","go":"string"},{"sql":"A","go":"string"}]}`, "duplicate type"},
 		{"bad import", `{"dialect":"postgresql","types":[{"sql":"a","go":"big.Int","imports":["math/big"]}]}`, "not allowed"},

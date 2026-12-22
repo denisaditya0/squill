@@ -403,8 +403,9 @@ caller to link one.
 | `gen.MergeSchemas` | ✅ | apply several `-ddl` files in order; duplicate tables rejected |
 | `gen.ParseTypeMap`, `gen.LoadTypeMap`, `gen.TypeMap` | ✅ | `catalog/codegen/<dialect>.json` SQL -> Go mapping; import allowlist; unknown types become `[]byte` aliases |
 | `gen.Config`, `gen.Generate` | ✅ | deterministic, `go/format`ed `schema.go` + optional `rows.go`; pointer or `sql.Null[T]` nullability; frozen since `0.3.4` |
-| `gen.Introspect`, `gen.Run`, `gen.ValidateDSN` | ✅ | live introspection through `database/sql`; `env:NAME`/`file:PATH` only; read-only session; one connection; driver linked by the caller |
+| `gen.Introspect`, `gen.Run`, `gen.ValidateDSN` | ✅ | live introspection through `database/sql`; `env:NAME`/`file:PATH` only (first line, 64 KiB cap); read-only session (Oracle: explicit transaction); row/byte caps; one connection; driver linked by the caller |
 | `gen.HarvestFormat`, `gen.SchemaJSONFormat`, `gen.DefaultTimeout`, `gen.NullStyle*`, `gen.DefaultAlias`/`gen.DefaultBytes`, `gen.Filter` | ✅ | constants and filters used by the CLI |
+| `gen.WriteFiles`, `gen.GeneratedHeader` | ✅ | atomic, ownership-checked output writing (refuses to overwrite non-generated files; removes stale generated `rows.go`) |
 
 CLI: `cmd/squill-gen` (`-json`, `-ddl`, `-dsn`, `harvest`, `-rows`,
 `-row-suffix`, `-null-style`, `-strict`, `-schema`, `-table`, `-exclude`,

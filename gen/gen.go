@@ -184,24 +184,27 @@ func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []
 	if varName == "" {
 		return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for table %q", t.Name)
 	}
-	if err := g.reserve(varName, fmt.Sprintf("table %s.%s", ns, t.Name)); err != nil {
+	if err := g.reserve(varName, func() string { return "table " + strconv.Quote(ns) + "." + strconv.Quote(t.Name) }); err != nil {
 		return tableOut{}, nil, err
 	}
 	out := tableOut{ns: ns, varName: varName, table: t, fields: make([]fieldOut, 0, len(t.Columns))}
 	if g.cfg.Rows {
 		out.rowName = varName + g.cfg.RowSuffix
-		if err := g.reserve(out.rowName, fmt.Sprintf("row struct for table %s.%s", ns, t.Name)); err != nil {
+		if err := g.reserve(out.rowName, func() string { return "row struct for table " + strconv.Quote(ns) + "." + strconv.Quote(t.Name) }); err != nil {
 			return tableOut{}, nil, err
 		}
 	}
 	var warnings []string
 	rowIDs := map[string]bool{}
 	for _, col := range t.Columns {
-		fieldName := varName + goName(col.Name)
+		colGo := goName(col.Name)
+		fieldName := varName + colGo
 		if fieldName == varName {
-			return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
+			return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for column %q of %q.%q", col.Name, ns, t.Name)
 		}
-		if err := g.reserve(fieldName, fmt.Sprintf("column %s.%s.%s", ns, t.Name, col.Name)); err != nil {
+		if err := g.reserve(fieldName, func() string {
+			return "column " + strconv.Quote(ns) + "." + strconv.Quote(t.Name) + "." + strconv.Quote(col.Name)
+		}); err != nil {
 			return tableOut{}, nil, err
 		}
 		goType, imports, warn, err := g.columnType(ns, t.Name, col)
@@ -216,12 +219,12 @@ func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []
 		}
 		field := fieldOut{name: fieldName, column: col.Name, goType: goType, imports: imports}
 		if g.cfg.Rows {
-			field.rowField = goName(col.Name)
+			field.rowField = colGo
 			if field.rowField == "" {
-				return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
+				return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for column %q of %q.%q", col.Name, ns, t.Name)
 			}
 			if rowIDs[field.rowField] {
-				return tableOut{}, nil, fmt.Errorf("gen: %s.%s: field name %q collides with another column", ns, t.Name, field.rowField)
+				return tableOut{}, nil, fmt.Errorf("gen: %q.%q: field name %q collides with another column", ns, t.Name, field.rowField)
 			}
 			rowIDs[field.rowField] = true
 		}
@@ -236,7 +239,7 @@ func (g *generator) columnType(ns, table string, col Column) (string, []string, 
 		return goType, append(append([]string(nil), imps...), wrapImports...), "", nil
 	}
 	if g.cfg.Strict {
-		return "", nil, "", fmt.Errorf("gen: unknown SQL type %q for %s.%s.%s (strict mode)", col.SQLType, ns, table, col.Name)
+		return "", nil, "", fmt.Errorf("gen: unknown SQL type %q for %q.%q.%q (strict mode)", col.SQLType, ns, table, col.Name)
 	}
 	goType, alias := g.tm.Unknown(col.SQLType)
 	if alias != "" {
@@ -246,13 +249,13 @@ func (g *generator) columnType(ns, table string, col Column) (string, []string, 
 				return "", nil, "", fmt.Errorf("gen: SQL types %q and %q both map to alias %q", prev, base, alias)
 			}
 		} else {
-			if err := g.reserve(alias, "type alias for SQL type "+base); err != nil {
+			if err := g.reserve(alias, func() string { return "type alias for SQL type " + base }); err != nil {
 				return "", nil, "", err
 			}
 			g.aliases[alias] = base
 		}
 	}
-	warn := fmt.Sprintf("unknown SQL type %q for %s.%s.%s (generated as %s)", col.SQLType, ns, table, col.Name, goType)
+	warn := fmt.Sprintf("unknown SQL type %q for %q.%q.%q (generated as %s)", col.SQLType, ns, table, col.Name, goType)
 	goType, wrapImports := g.wrapNullable(goType, col.Nullable)
 	return goType, wrapImports, warn, nil
 }
@@ -267,11 +270,11 @@ func (g *generator) wrapNullable(goType string, nullable bool) (string, []string
 	return "*" + goType, nil
 }
 
-func (g *generator) reserve(name, desc string) error {
+func (g *generator) reserve(name string, desc func() string) error {
 	if prev, ok := g.ids[name]; ok {
-		return fmt.Errorf("gen: generated identifier %q collides (%s and %s)", name, prev, desc)
+		return fmt.Errorf("gen: generated identifier %q collides (%s and %s)", name, prev, desc())
 	}
-	g.ids[name] = desc
+	g.ids[name] = desc()
 	return nil
 }
 
@@ -376,8 +379,14 @@ func validPackage(name string) error {
 	if name == "" {
 		return fmt.Errorf("gen: missing package name")
 	}
-	if name == "squill" {
-		return fmt.Errorf("gen: package name %q would shadow the squill import", name)
+	if name == "_" {
+		return fmt.Errorf("gen: package name %q is not a valid Go identifier", name)
+	}
+	// shadow the always-present squill import or a stdlib import a mapped type
+	// can pull in.
+	switch name {
+	case "squill", "time", "sql", "json":
+		return fmt.Errorf("gen: package name %q would shadow an imported package", name)
 	}
 	if goKeywords[name] {
 		return fmt.Errorf("gen: package name %q is a Go keyword", name)
@@ -434,7 +443,7 @@ func (g *generator) renderRows(tables []tableOut) ([]byte, error) {
 		fmt.Fprintf(&b, "// %s is a row of %q.\n", t.rowName, qualified)
 		fmt.Fprintf(&b, "type %s struct {\n", t.rowName)
 		for _, f := range t.fields {
-			fmt.Fprintf(&b, "\t%s %s %s\n", f.rowField, f.goType, tagLiteral(`db:"`+f.column+`"`))
+			fmt.Fprintf(&b, "\t%s %s %s\n", f.rowField, f.goType, tagLiteral("db:"+strconv.Quote(f.column)))
 		}
 		b.WriteString("}\n\n")
 	}

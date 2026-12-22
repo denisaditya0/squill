@@ -78,13 +78,14 @@ func ParseDDL(src []byte, dialect string) (Schema, error) {
 		return Schema{}, err
 	}
 	p := &ddlParser{
-		src:       src,
-		toks:      toks,
-		dialect:   dialect,
-		defaultNS: defaultNamespace(dialect),
-		starters:  constraintStarters(dialect),
-		schema:    Schema{Dialect: dialect},
-		nsIndex:   map[string]int{},
+		src:        src,
+		toks:       toks,
+		dialect:    dialect,
+		defaultNS:  defaultNamespace(dialect),
+		starters:   constraintStarters(dialect),
+		schema:     Schema{Dialect: dialect},
+		nsIndex:    map[string]int{},
+		tableIndex: map[string]map[string]int{},
 	}
 	if err := p.parse(); err != nil {
 		return Schema{}, err
@@ -143,6 +144,9 @@ type ddlParser struct {
 	starters  map[string]bool
 	schema    Schema
 	nsIndex   map[string]int
+	// tableIndex maps namespace -> table -> position in Names[i].Tables, so
+	// duplicate checks and ALTER lookups stay O(1) for wide catalogs.
+	tableIndex map[string]map[string]int
 }
 
 func (p *ddlParser) cur() ddlToken { return p.toks[p.pos] }
@@ -456,11 +460,15 @@ func (p *ddlParser) addTable(ns string, t Table, at ddlToken) error {
 		p.nsIndex[ns] = i
 		p.schema.Names = append(p.schema.Names, Namespace{Name: ns})
 	}
-	for _, have := range p.schema.Names[i].Tables {
-		if have.Name == t.Name {
-			return p.errf(at, "duplicate table %q in namespace %q", t.Name, ns)
-		}
+	tables, ok := p.tableIndex[ns]
+	if !ok {
+		tables = map[string]int{}
+		p.tableIndex[ns] = tables
 	}
+	if _, dup := tables[t.Name]; dup {
+		return p.errf(at, "duplicate table %q in namespace %q", t.Name, ns)
+	}
+	tables[t.Name] = len(p.schema.Names[i].Tables)
 	p.schema.Names[i].Tables = append(p.schema.Names[i].Tables, t)
 	return nil
 }
@@ -1107,14 +1115,8 @@ func (p *ddlParser) parseAlter() error {
 	if !ok {
 		return p.errf(at, "ALTER TABLE %q: unknown table", table)
 	}
-	tIdx := -1
-	for i, t := range p.schema.Names[nsIdx].Tables {
-		if t.Name == table {
-			tIdx = i
-			break
-		}
-	}
-	if tIdx < 0 {
+	tIdx, ok := p.tableIndex[ns][table]
+	if !ok {
 		return p.errf(at, "ALTER TABLE %q: unknown table", table)
 	}
 	return p.parseColumn(&p.schema.Names[nsIdx].Tables[tIdx])

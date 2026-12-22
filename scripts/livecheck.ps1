@@ -17,7 +17,7 @@ $env:SQUILL_LIVE_DSN = 'postgres://postgres:postgres@localhost:55432/squill?sslm
 [CmdletBinding()]
 param(
     [ValidateSet("pgx", "lib/pq")][string]$Driver = "pgx",
-    [string]$DriverVersion = "latest",
+    [string]$DriverVersion = "",
     [string]$Dialect = "postgresql",
     [string]$Schema = "public",
     [string]$Repo = (Split-Path -Parent $PSScriptRoot),
@@ -39,6 +39,11 @@ $module = switch ($Driver) {
     "pgx" { "github.com/jackc/pgx/v5" }
     "lib/pq" { "github.com/lib/pq" }
 }
+# Pinned, not "latest": a livecheck must be reproducible and cannot pick up a
+# new third-party version silently.
+if (-not $DriverVersion) {
+    $DriverVersion = switch ($Driver) { "pgx" { "v5.13.0" } "lib/pq" { "v1.12.3" } }
+}
 # database/sql driver names differ from module paths: lib/pq registers "postgres".
 $driverName = switch ($Driver) {
     "pgx" { "pgx" }
@@ -47,10 +52,13 @@ $driverName = switch ($Driver) {
 $driverImport = switch ($Driver) { "pgx" { "_ `"github.com/jackc/pgx/v5/stdlib`"" } "lib/pq" { "_ `"github.com/lib/pq`"" } }
 
 $slug = $Driver -replace "[^A-Za-z0-9]+", "-"
-$dir = Join-Path $env:TEMP "squill-livecheck-$slug"
-if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+# Fresh random directory: predictable temp paths can be pre-created (junction
+# attacks) and concurrent runs would delete each other's output.
+$dir = Join-Path $env:TEMP ("squill-livecheck-" + $slug + "-" + [IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Force $dir | Out-Null
 $out = Join-Path $dir "out"
+$repoPath = $repoFull -replace '\\', '/'
+$repoJSON = $repoPath | ConvertTo-Json -Compress
 
 $gomod = @"
 module livecheck
@@ -62,7 +70,7 @@ require (
 	$module $DriverVersion
 )
 
-replace github.com/denisaditya0/squill => $($repoFull -replace '\\', '/')
+replace github.com/denisaditya0/squill => $repoJSON
 "@
 Set-Content -Path (Join-Path $dir "go.mod") -Value $gomod -Encoding utf8
 

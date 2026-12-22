@@ -113,6 +113,7 @@ accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
 - [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.7.0` plan (`0.3.x` codegen → `0.4.0` pre-1.0 API hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion)
+- [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) - security/performance audit of `0.3.7`, fixes in `0.3.8`, deferred `0.4.0` items
 - [`docs/codegen.md`](docs/codegen.md) - `cmd/squill-gen` specification and shipped `0.3.x` slices (JSON/DDL/live sources, type mapping, output contract, L0-L3 test layers)
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
 - [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
@@ -361,6 +362,12 @@ Next (ordered, each handed off before release):
   DDL/JSON/harvest parsers, DSN redaction in driver errors, `Codegen live`
   workflow for PostgreSQL/MySQL/SQLite, generated codegen section on the Pages
   site. This closes the `0.3.x` line.
+- `0.3.8` (implemented on `main`, tag pending) - post-audit codegen hardening:
+  harvest header/literal injection fixes, Go type-expression validation, Oracle
+  read-only transaction, atomic ownership-checked writes, DSN/caps/tag fixes,
+  O(n²) removals and wide-catalog benchmarks. See
+  [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md); core/exec/site/CI findings are
+  scheduled for `0.4.0`.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

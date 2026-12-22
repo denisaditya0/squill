@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 )
 
 // TypeMapDefault* are the accepted values of a type map's "default" key.
@@ -33,6 +34,9 @@ type TypeMap struct {
 	Types   []TypeEntry `json:"types"`
 
 	bySQL map[string]TypeEntry
+	// norm caches raw SQL type -> normalized lookup key, so repeated column
+	// types (the common case) are normalized once. Safe for concurrent use.
+	norm sync.Map
 }
 
 // allowedImports are the stdlib packages generated code may import. Anything
@@ -72,6 +76,9 @@ func ParseTypeMap(data []byte) (*TypeMap, error) {
 		if e.SQL == "" || e.Go == "" {
 			return nil, fmt.Errorf("type map: types[%d]: missing sql or go", i)
 		}
+		if !validGoTypeExpr(e.Go) {
+			return nil, fmt.Errorf("type map: types[%d] (%s): invalid Go type %q", i, e.SQL, e.Go)
+		}
 		key := normalizeType(e.SQL)
 		if _, dup := m.bySQL[key]; dup {
 			return nil, fmt.Errorf("type map: duplicate type %q", e.SQL)
@@ -103,13 +110,21 @@ func LoadTypeMap(path string) (*TypeMap, error) {
 // Lookup resolves one SQL type. Arrays ("[]" suffix, up to three dimensions)
 // resolve through their element type.
 func (m *TypeMap) Lookup(sqlType string) (goType string, imports []string, ok bool) {
-	t := strings.TrimSpace(sqlType)
+	trimmed := strings.TrimSpace(sqlType)
+	key, cached := m.norm.Load(trimmed)
+	var base string
+	if cached {
+		base = key.(string)
+	} else {
+		base = normalizeType(trimmed)
+		m.norm.Store(trimmed, base)
+	}
 	dims := 0
-	for strings.HasSuffix(t, "[]") {
-		t = strings.TrimSuffix(t, "[]")
+	for strings.HasSuffix(base, "[]") {
+		base = strings.TrimSpace(strings.TrimSuffix(base, "[]"))
 		dims++
 	}
-	e, ok := m.bySQL[normalizeType(t)]
+	e, ok := m.bySQL[base]
 	if !ok {
 		return "", nil, false
 	}
@@ -162,4 +177,71 @@ func stripArraySuffix(s string) string {
 		s = strings.TrimSpace(strings.TrimSuffix(s, "[]"))
 	}
 	return s
+}
+
+// validGoTypeExpr accepts the small type-expression language a type map may
+// emit: identifiers (optionally package-qualified), [] / * prefixes and one
+// generic argument bracket ([...]) whose argument is validated recursively.
+// It exists so a tampered map file cannot inject arbitrary Go declarations.
+func validGoTypeExpr(s string) bool {
+	if s == "" || strings.ContainsAny(s, " \t\r\n;`") {
+		return false
+	}
+	for {
+		switch {
+		case strings.HasPrefix(s, "[]"):
+			s = s[2:]
+			continue
+		case strings.HasPrefix(s, "*"):
+			s = s[1:]
+			continue
+		}
+		break
+	}
+	i := 0
+	ident := func() bool {
+		start := i
+		for i < len(s) && s[i] != '.' && s[i] != '[' && s[i] != ']' {
+			c := s[i]
+			if !(c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+				return false
+			}
+			i++
+		}
+		if i == start || s[start] >= '0' && s[start] <= '9' {
+			return false
+		}
+		return !goKeywords[s[start:i]]
+	}
+	if !ident() {
+		return false
+	}
+	if i < len(s) && s[i] == '.' {
+		i++
+		if !ident() {
+			return false
+		}
+	}
+	if i < len(s) && s[i] == '[' {
+		i++
+		start := i
+		depth := 1
+		for i < len(s) && depth > 0 {
+			switch s[i] {
+			case '[':
+				depth++
+			case ']':
+				depth--
+			}
+			i++
+		}
+		if depth != 0 {
+			return false
+		}
+		inner := s[start : i-1]
+		if !validGoTypeExpr(inner) {
+			return false
+		}
+	}
+	return i == len(s)
 }

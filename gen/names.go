@@ -50,9 +50,20 @@ func goName(s string) string {
 			b.WriteString(up)
 			continue
 		}
-		rs := []rune(lower)
-		b.WriteRune(unicode.ToUpper(rs[0]))
-		b.WriteString(string(rs[1:]))
+		// Keep only Go identifier runes: lowering can introduce combining
+		// marks (e.g. İ -> i + U+0307), which would make generated Go invalid.
+		wrote := false
+		for _, r := range lower {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				continue
+			}
+			if !wrote {
+				b.WriteRune(unicode.ToUpper(r))
+				wrote = true
+				continue
+			}
+			b.WriteRune(r)
+		}
 	}
 	out := b.String()
 	if out == "" {

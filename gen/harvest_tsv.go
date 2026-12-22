@@ -49,6 +49,10 @@ type harvestColumn struct {
 // Columns are ordered by position, not by output order. Harvest carries
 // columns and primary keys only; unique/FK metadata requires `-ddl` or a
 // hand-written JSON document.
+//
+// Parsing works on []byte to avoid copying the whole catalog (tens of
+// thousands of rows) into intermediate strings; field strings are copied
+// per field, so the input buffer is not retained by the returned Schema.
 func ParseHarvest(src []byte, dialect string) (Schema, error) {
 	type tableKey struct{ ns, name string }
 
@@ -58,24 +62,27 @@ func ParseHarvest(src []byte, dialect string) (Schema, error) {
 		nsTables = map[string][]*Table{}
 		tableIdx = map[tableKey]*Table{}
 		columns  = map[*Table][]harvestColumn{}
+		colSeen  = map[*Table]map[string]bool{}
 		posSeen  = map[*Table]map[int]bool{}
 		pkPos    = map[*Table][]int{}
 		header   bool
 		rows     int
 	)
 
-	lines := strings.Split(string(src), "\n")
+	lines := bytes.Split(src, []byte("\n"))
+	tabSep := []byte("\t")
 	for i, raw := range lines {
-		line := strings.TrimSuffix(raw, "\r")
-		if strings.TrimSpace(line) == "" {
+		line := bytes.TrimSuffix(raw, []byte("\r"))
+		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if strings.HasPrefix(line, "#") {
+		if line[0] == '#' {
+			text := string(line)
 			switch {
-			case line == "#"+HarvestFormat:
+			case text == "#"+HarvestFormat:
 				header = true
-			case strings.HasPrefix(line, "#dialect\t"):
-				got := strings.TrimSpace(strings.TrimPrefix(line, "#dialect\t"))
+			case strings.HasPrefix(text, "#dialect\t"):
+				got := strings.TrimSpace(strings.TrimPrefix(text, "#dialect\t"))
 				if got == "" {
 					return Schema{}, fmt.Errorf("harvest:%d: empty #dialect header", i+1)
 				}
@@ -86,11 +93,11 @@ func ParseHarvest(src []byte, dialect string) (Schema, error) {
 			}
 			continue
 		}
-		fields := strings.Split(line, "\t")
+		fields := bytes.Split(line, tabSep)
 		if len(fields) != harvestFields {
 			return Schema{}, fmt.Errorf("harvest:%d: expected %d tab-separated fields, got %d (tab or newline in an identifier?)", i+1, harvestFields, len(fields))
 		}
-		ns, table, column, sqlType := fields[0], fields[1], fields[2], fields[3]
+		ns, table, column, sqlType := string(fields[0]), string(fields[1]), string(fields[2]), string(fields[3])
 		for _, name := range []string{ns, table, column} {
 			if name == "" {
 				return Schema{}, fmt.Errorf("harvest:%d: empty namespace, table or column name", i+1)
@@ -100,17 +107,17 @@ func ParseHarvest(src []byte, dialect string) (Schema, error) {
 			}
 		}
 		if sqlType == "" {
-			return Schema{}, fmt.Errorf("harvest:%d: %s.%s.%s: missing type", i+1, ns, table, column)
+			return Schema{}, fmt.Errorf("harvest:%d: %q.%q.%q: missing type", i+1, ns, table, column)
 		}
-		nullable, err := parseHarvestBool(fields[4])
+		nullable, err := parseHarvestBool(string(fields[4]))
 		if err != nil {
 			return Schema{}, fmt.Errorf("harvest:%d: nullable: %w", i+1, err)
 		}
-		isPK, err := parseHarvestBool(fields[5])
+		isPK, err := parseHarvestBool(string(fields[5]))
 		if err != nil {
 			return Schema{}, fmt.Errorf("harvest:%d: primary_key: %w", i+1, err)
 		}
-		position, err := parseHarvestPosition(fields[6])
+		position, err := parseHarvestPosition(string(fields[6]))
 		if err != nil {
 			return Schema{}, fmt.Errorf("harvest:%d: position: %w", i+1, err)
 		}
@@ -126,16 +133,16 @@ func ParseHarvest(src []byte, dialect string) (Schema, error) {
 			}
 			nsTables[ns] = append(nsTables[ns], t)
 			posSeen[t] = map[int]bool{}
+			colSeen[t] = map[string]bool{}
 		}
 		if posSeen[t][position] {
-			return Schema{}, fmt.Errorf("harvest:%d: %s.%s: duplicate position %d", i+1, ns, table, position)
+			return Schema{}, fmt.Errorf("harvest:%d: %q.%q: duplicate position %d", i+1, ns, table, position)
 		}
 		posSeen[t][position] = true
-		for _, have := range columns[t] {
-			if have.col.Name == column {
-				return Schema{}, fmt.Errorf("harvest:%d: %s.%s: duplicate column %q", i+1, ns, table, column)
-			}
+		if colSeen[t][column] {
+			return Schema{}, fmt.Errorf("harvest:%d: %q.%q: duplicate column %q", i+1, ns, table, column)
 		}
+		colSeen[t][column] = true
 		columns[t] = append(columns[t], harvestColumn{
 			col: Column{Name: column, SQLType: sqlType, Nullable: nullable},
 			pos: position,

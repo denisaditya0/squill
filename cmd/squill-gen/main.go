@@ -232,14 +232,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, w := range warnings {
 		fmt.Fprintf(stderr, "squill-gen: warning: %s\n", w)
 	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
+	if err := gen.WriteFiles(*out, files); err != nil {
 		return fail(stderr, err)
-	}
-	for name, content := range files {
-		path := filepath.Join(*out, name)
-		if err := os.WriteFile(path, content, 0o644); err != nil {
-			return fail(stderr, err)
-		}
 	}
 	return 0
 }

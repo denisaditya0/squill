@@ -9,8 +9,53 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.4.0` (interop + pre-1.0 API hardening, the last breaking-change window) is
-next; see [`docs/roadmap.md`](docs/roadmap.md).
+`0.3.8` (post-audit codegen hardening) is implemented on `main`; tag pending.
+`0.4.0` (interop + pre-1.0 API hardening) is next; see
+[`docs/roadmap.md`](docs/roadmap.md) and [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
+
+### Security - `0.3.8`
+
+- **Harvest SQL no longer puts schema names in the comment header**; a name with
+  a newline could terminate `--` and the remainder executed on multi-statement
+  clients. Names are escaped only as dialect-aware SQL literals (control/NUL
+  rejected everywhere, backslash rejected for PostgreSQL/MySQL, non-ASCII
+  rejected for MySQL).
+- **Type-map `go` values are validated** against a strict type-expression
+  grammar, so a tampered `catalog/codegen/*.json` cannot inject Go declarations;
+  `cmd/catalog` now validates with the generator's parser instead of a divergent
+  copy.
+- **Oracle introspection runs in an explicit read-only transaction**;
+  `SET TRANSACTION READ ONLY` under autocommit was a no-op.
+- **Output writes are atomic and ownership-checked** (`gen.WriteFiles`): a file
+  without the generated-code header is never overwritten, symlinks are replaced
+  rather than followed, and a stale generated `rows.go` is removed.
+- **DSN redaction now also removes the password** (raw and percent-encoded), not
+  just the full DSN string.
+
+### Fixed - `0.3.8`
+
+- **Wide catalogs**: duplicate-column detection in harvest is O(1) per row
+  (was O(n²)), DDL duplicate/ALTER lookups use a per-namespace table index,
+  normalized type keys are cached, and collision descriptions are built lazily.
+- **`db` tags round-trip exotic column names** (`"`, `\`, `,`, newline) via
+  `strconv.Quote`, instead of producing tags `reflect.StructTag` misparses.
+- **`goName` filters combining marks** (`İstanbul` no longer produces invalid Go)
+  and `validPackage` rejects `_`, `time`, `sql` and `json`.
+- **`file:` DSNs** use the first line with a 64 KiB cap; extra non-empty lines are
+  an error.
+- **Introspection is bounded** at 1,000,000 rows / 256 MiB, and parsing works on
+  `[]byte` so the harvest input is no longer copied into a full string.
+- **Diagnostics quote identifiers** (`%q`) so DB-controlled names cannot inject
+  terminal escapes or forge log lines.
+
+### Internal - `0.3.8`
+
+- `gen/bench_test.go`: wide-catalog benchmarks (`ParseHarvestWide` 10k columns,
+  `ParseDDLWide` 500 tables, `GenerateWide` 8000 columns).
+- `scripts/livecheck.ps1`: pinned driver versions, random temp directory,
+  JSON-encoded `replace` path.
+- `docs/audit-0.3.7.md` records both audits and the findings deferred to `0.4.0`
+  (core/exec/site micro-optimizations, CI deduplication and token scoping).
 
 ## [0.3.7] - 2026-12-22
 
