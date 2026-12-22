@@ -10,8 +10,18 @@ tag versions both (see *Versioning* at the bottom).
 ## [Unreleased]
 
 `0.2.10` candidate - remaining example layers, security/dialect-extension docs
-and `0.2.x` hardening (raw placeholder fuzzing landed; benchmarks/race/multibyte
-review still open).
+and `0.2.x` hardening (race and multibyte reviews done; benchmarks stay
+local/internal, no comparison dependencies committed).
+
+### Security
+
+- **MySQL inline literals are ASCII-only**: legacy client charsets (GBK/SJIS)
+  can encode a character whose trailing byte is `0x5c`, where bytewise
+  backslash doubling would consume the closing quote. Since the connection
+  charset is unknowable at render time, any byte `>= 0x80` in a MySQL DDL
+  default or `StringAgg` separator now fails with
+  `MySQL string literals must be ASCII`; non-ASCII data belongs in bound values.
+  Other dialects keep SQL-standard quote doubling and accept Unicode literals.
 
 ### Changed
 
@@ -51,6 +61,13 @@ review still open).
   (`Raw`/`RawSQL` with `??`, full logical type matrix vs unsupported extras).
   `printDialects` moved to `examples_helper_test.go` and renders
   `BuiltinDialects()`, so newly registered dialects appear automatically.
+- **Concurrency / race**: `concurrency_test.go` (parallel `ToSQL` on one
+  statement, parallel `Clone` extension independence, shared expression
+  rendering across dialects) and `exec/concurrency_test.go` (concurrent
+  `StmtCache` use); `go test -race ./...` passes for every package.
+- **Multibyte legacy review**: `mysql_multibyte_test.go` covers GBK/SJIS byte
+  pairs ending in `0x5c`/`0x27`, any non-ASCII MySQL literal, unchanged ASCII
+  escaping, and PostgreSQL Unicode literals.
 
 ## [0.2.9] - 2026-12-22
 

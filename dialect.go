@@ -306,6 +306,20 @@ func (d *dialect) writeStringLiteral(c *ctx, s string) {
 			return
 		}
 	}
+	if d.backslashEscapes {
+		// MySQL client charsets such as GBK/SJIS can encode a multibyte
+		// character whose trailing byte is 0x5c (backslash). Bytewise
+		// backslash doubling then consumes the terminator and can break out of
+		// the literal, so MySQL inline literals are restricted to ASCII. Use a
+		// bound value wherever the dialect permits one; literal sinks
+		// (DDL defaults, StringAgg separators) must stay ASCII constants.
+		for i := 0; i < len(s); i++ {
+			if s[i] >= 0x80 {
+				c.fail(errors.New("squill: MySQL string literals must be ASCII (multibyte client charsets make backslash escaping unsafe)"))
+				return
+			}
+		}
+	}
 	c.writeByte('\'')
 	if d.backslashEscapes {
 		for i := 0; i < len(s); i++ {

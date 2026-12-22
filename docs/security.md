@@ -91,6 +91,15 @@ Future helpers that fit here: a generic whitelist lookup (map key → typed
   These values must still be code constants, never user input. On PostgreSQL
   with `standard_conforming_strings=off`, backslashes would need extra care —
   keep literals constant-only there too.
+- **MySQL inline literals are ASCII-only by design.** Legacy client charsets
+  such as GBK/SJIS can encode a multibyte character whose trailing byte is
+  `0x5c` (`\`); bytewise backslash doubling would then consume the closing
+  quote and allow breakout (the classic multibyte escaping bug). Because the
+  builder cannot know the connection charset, any byte `>= 0x80` in a MySQL
+  DDL default or `StringAgg` separator is rejected
+  (`MySQL string literals must be ASCII`). Put non-ASCII text in **bound
+  values** instead. Other dialects use SQL-standard quote doubling only, which
+  is multibyte-safe, and keep accepting Unicode literals.
 - Later features added more inline **literal/identifier sinks**, all documented
   as code-constant-only and all escaped/quoted by the builder:
   `AtTimeZone(zone)` (Oracle only accepts a literal zone),
@@ -216,6 +225,13 @@ explicit design decision.
   `ddl28_test.go` (`NEXTVAL`/`CURRVAL` escaping), `ddl_extra_test.go` /
   `ddl28_test.go` (DDL bind rejection for checks, generated columns, index
   expressions).
+- `mysql_multibyte_test.go`: GBK/SJIS-style byte pairs ending in `0x5c`/`0x27`
+  and any non-ASCII byte are rejected for MySQL inline literals, ASCII escaping
+  still doubles `'` and `\`, and PostgreSQL keeps Unicode literals.
+- `concurrency_test.go` + `exec/concurrency_test.go`: parallel `ToSQL` on one
+  built statement, parallel `Clone` extension (independence), shared expression
+  rendering across dialects, and concurrent `StmtCache` use. The full suite is
+  run with `-race` in the hardening pass.
 - Placeholder/arg mismatch errors for `Raw` and `RawSQL` (both directions).
 - Savepoint name rejection tests.
 - Unknown dialect features return `*UnsupportedError`.
