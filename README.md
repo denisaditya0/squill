@@ -374,6 +374,12 @@ Next (ordered, each handed off before release):
   and reuses one destination slice (219 -> 22 allocations per 100 rows), and
   `StmtCache` prepares outside its lock, gains `NewStmtCacheLimit`/`Len`, and
   stops caching failed prepares.
+- `0.3.10` (**released**: `v0.3.10`) - the remaining audit slice plus two fixes
+  from real ports: `Or(...)` inside an `AND` chain now keeps its parentheses
+  (it rendered `a AND b OR c`, a wider filter), `squill.Index(expr, n)` adds
+  array subscripting, and the render path allocates less on paginated
+  statements. CI now runs the suite once per push with `-race`, gates coverage
+  floors, and fuzzes nightly.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

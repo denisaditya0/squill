@@ -9,13 +9,17 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.10` (remaining audit batch + the `go-sqlbuilder` migration guide) is next;
-`0.4.0` follows and is **additive** — parameter budgets, chunking and
-real-engine conformance, with no signature changes. See
+`0.4.0` (parameter budgets, chunking and real-engine conformance) is next and is
+**additive** — no signature changes. See
 [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
-[`docs/migrating-from-go-sqlbuilder.md`](docs/migrating-from-go-sqlbuilder.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
+
+## [0.3.10] - 2026-12-22
+
+Remaining post-audit slice plus two fixes from real port evaluations: a silent
+`OR`-grouping bug that widened filters, and array subscripting. No breaking
+change; `0.4.0` stays additive.
 
 ### Performance
 
@@ -35,22 +39,16 @@ real-engine conformance, with no signature changes. See
 
 ### Added
 
+- `squill.Index(expr, n)` - array subscripting, 1-based:
+  `(array_agg(x ORDER BY y))[1]`. Reported by a real port that had to hand-write
+  it. Subscript below 1 fails closed.
 - Coverage floors (`coverage_floor_test.go`), enforced by `TestCoverageFloors`
   when a `coverage.out` profile is present and wired into CI: overall and
   `squill`/`exec`/`gen`/`internal/catalog`/`internal/site`/`cmd/squill-gen`
-  at 85%, `cmd/catalog` at 90%.
-- `cmd/catalog` tests: `execute` (exit codes, `-h`, bad flag) plus snapshot
-  error paths and the unharvested/undefined report — 67.6% -> 97.6%.
-- `gen` tests for `WriteFiles` target validation, hand-written `rows.go`
-  preservation, `ValidateDSN` and DSN file resolution — 84.8% -> 85.1%.
-- `gen` DDL variant tests: referential actions, MySQL table options, Oracle
-  `USING INDEX`, SQLite `WITHOUT ROWID`/`STRICT`, plus the fail-closed messages
-  for forms the parser does not model.
-- `squill.Index(expr, n)` - array subscripting: `(array_agg(x ORDER BY y))[1]`.
-  Reported by a real port that had to hand-write it.
-- `go.mod` pins `toolchain go1.27.5`: statement coverage (and therefore the
-  floors) shifts between Go patch releases, so the enforcer and the developer
-  must run the same one.
+  at 85%, `cmd/catalog` at 90%. Overall is 86.0%.
+- `docs/migrating-from-go-sqlbuilder.md`: what maps to what, the two behaviours
+  to adapt to (duplicate binds for a reused placeholder, inlined
+  `LIMIT`/`OFFSET`), and the verdicts on gaps that real ports reported.
 
 ### Fixed
 
@@ -61,6 +59,32 @@ real-engine conformance, with no signature changes. See
   (SELECT `WHERE`/`HAVING`, UPDATE/DELETE `WHERE`, the upsert update predicate
   and partial-index predicates). `Or` groups nested inside `And` were already
   correct, and a lone `Or` group still renders without redundant parentheses.
+
+### Internal
+
+- `cmd/catalog` tests: `execute` (exit codes, `-h`, bad flag) plus snapshot
+  error paths and the unharvested/undefined report — 67.6% -> 97.6%.
+- `gen` tests for `WriteFiles` target validation, hand-written `rows.go`
+  preservation, `ValidateDSN`, DSN file resolution, and DDL variants
+  (referential actions, MySQL table options, Oracle `USING INDEX`, SQLite
+  `WITHOUT ROWID`/`STRICT`, fail-closed messages) — 84.8% -> 85.4%.
+- CI runs the suite **once** per push: Pages builds from the coverage artifact
+  through `workflow_run` instead of re-running the tests, and `pages: write`
+  now exists only in the deploy job. Unit CI runs `-race` with coverage in one
+  pass, caches the Go build cache, and a nightly workflow fuzzes all four
+  targets. `codegen-live.yml` keeps credentials on the steps that use them and
+  moves the MySQL password from argv to `MYSQL_PWD`.
+- `go.mod` pins `toolchain go1.27.5` and the workflows install that exact
+  version: statement coverage shifts between Go patch releases, so the floor
+  gate and the developer must run the same compiler.
+- **Diff** - [`v0.3.9...v0.3.10`](https://github.com/denisaditya0/squill/compare/v0.3.9...v0.3.10) (8 commits).
+
+### Upgrade notes
+
+- No call-site changes required. The `Or` fix changes rendered SQL for the
+  better: a query that compensated by wrapping groups in `And(...)` renders
+  exactly as before, and one that relied on the unparenthesised form was
+  already returning the wrong rows.
 
 ## [0.3.9] - 2026-12-22
 

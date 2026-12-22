@@ -10,12 +10,12 @@ does not relax any rule there.
 
 | Item | State |
 |---|---|
-| Latest release | `v0.3.9` (tag + GitHub Release), all `v0.3.0`–`v0.3.9` published |
-| In progress | `0.4.0` audit batch 2 — core render micro-allocations, `internal/site`/`internal/catalog` alloc fixes |
+| Latest release | `v0.3.10` (tag + GitHub Release), all `v0.3.0`–`v0.3.10` published |
+| In progress | `0.4.0` — W1 parameter budget/chunking (additive) |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 221/221 implemented (100%) across PostgreSQL, MySQL, SQLite, Oracle 12c/11g |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
-| Coverage (Pages) | overall 85.7%; squill 89.1, exec 88.0, gen 84.8, cmd/catalog 67.6, cmd/squill-gen 86.0, internal/catalog 86.8, internal/site 88.3 |
+| Coverage (Pages) | overall 86.0%; squill 89.3, exec 87.4, gen 85.4, cmd/catalog 97.6, cmd/squill-gen 85.1, internal/catalog 86.4, internal/site 87.6 |
 | Feature matrix | 111 features × 5 dialects, computed from `features.go` |
 | `go.mod` | `go 1.27`, no requirements |
 
