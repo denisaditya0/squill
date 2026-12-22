@@ -9,10 +9,50 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-Tags pending approval: `v0.3.0` (codegen slice 1) and `v0.3.1` (PostgreSQL
-`-ddl`). `0.3.2` (row structs) is next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.2` (row structs) is next; see [`docs/codegen.md`](docs/codegen.md).
 
-### Added - `0.3.0`
+## [0.3.1] - 2026-12-22
+
+Codegen slice 2: the PostgreSQL `-ddl` source - a positioned lexer/parser for
+the documented DDL subset, allowlisted no-op statements, fail-closed
+diagnostics and multi-file merging. No public Go API changes.
+
+### Added
+
+- **`-ddl` (PostgreSQL)**: hand-written positioned lexer + parser for the
+  documented DDL subset - `CREATE TABLE [IF NOT EXISTS]`, column constraints
+  (`NOT NULL`, `DEFAULT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES ... ON
+  DELETE/UPDATE`, `CHECK`, `GENERATED ... AS IDENTITY`), table constraints,
+  `CREATE SCHEMA`, `ALTER TABLE ... ADD [COLUMN]`, and `-ddl` repeated across
+  files (`MergeSchemas`, duplicate tables rejected).
+- Allowlisted statements are parsed then ignored (`CREATE INDEX`/`EXTENSION`/
+  `SEQUENCE`, `COMMENT ON`, `GRANT`/`REVOKE`, `SET`, `USE`, `DROP TABLE`);
+  everything else fails closed with `file:line:col` diagnostics.
+- `PRIMARY KEY` and identity columns normalize to `NOT NULL`; type text is
+  captured verbatim so `varchar(120)`, `numeric(12,2)`,
+  `timestamp(6) with time zone` and `text[]` reach the type map unchanged.
+- Tests: `testdata/ddl/pg/schema.sql` must generate the **same** `schema.go`
+  as the JSON fixture; a CLI-level equivalence test; an error table for every
+  rejected form; identifier-folding and quoted-identifier tests.
+- `catalog/codegen/postgresql.json`: added the `int` alias (`int4`/`integer`
+  were already mapped).
+
+### Docs
+
+- Codegen examples (`internal/codegen/example_test.go`: `ParseSchemaJSON`,
+  `ParseDDL`, `ParseDDL.unsupported`, `Generate`) are published on the
+  generated `examples.html`; `internal/site` now maps example directories to
+  display packages (`exampleSources`), so the page lists a `codegen` section.
+  Their `// Output:` blocks are asserted by `go test`, so no site snippet can
+  drift from real output.
+
+## [0.3.0] - 2026-12-22
+
+Codegen slice 1: offline `squill-schema/1` JSON -> `schema.go`, plus the
+dialect type maps. No public Go API changes (the generator stays internal
+until `0.3.4`).
+
+### Added
 
 - **`cmd/squill-gen`** with the `-json` source: reads a `squill-schema/1`
   document, emits `schema.go` containing `squill.NewTable` /
@@ -33,34 +73,11 @@ Tags pending approval: `v0.3.0` (codegen slice 1) and `v0.3.1` (PostgreSQL
   idempotence, a real `go build` of the generated package against squill, and
   failure cases for JSON parsing, type maps, collisions and filters.
 
-### Added - `0.3.1`
-
-- **`-ddl` (PostgreSQL)**: hand-written positioned lexer + parser for the
-  documented DDL subset - `CREATE TABLE [IF NOT EXISTS]`, column constraints
-  (`NOT NULL`, `DEFAULT`, `PRIMARY KEY`, `UNIQUE`, `REFERENCES ... ON
-  DELETE/UPDATE`, `CHECK`, `GENERATED ... AS IDENTITY`), table constraints,
-  `CREATE SCHEMA`, `ALTER TABLE ... ADD [COLUMN]`, and `-ddl` repeated across
-  files (`MergeSchemas`, duplicate tables rejected).
-- Allowlisted statements are parsed then ignored (`CREATE INDEX`/`EXTENSION`/
-  `SEQUENCE`, `COMMENT ON`, `GRANT`/`REVOKE`, `SET`, `USE`, `DROP TABLE`);
-  everything else fails closed with `file:line:col` diagnostics.
-- `PRIMARY KEY` and identity columns normalize to `NOT NULL`; type text is
-  captured verbatim so `varchar(120)`, `numeric(12,2)`,
-  `timestamp(6) with time zone` and `text[]` reach the type map unchanged.
-- Tests: `testdata/ddl/pg/schema.sql` must generate the **same** `schema.go`
-  as the JSON fixture; a CLI-level equivalence test; an error table for every
-  rejected form; identifier-folding and quoted-identifier tests.
-- `catalog/codegen/postgresql.json`: added the `int` alias (`int4`/`integer`
-  were already mapped).
-
-### Changed - codegen
+### Changed
 
 - `cmd/catalog` now reports codegen type-map coverage per dialect.
 - [`docs/codegen.md`](docs/codegen.md) is the operative specification
   (`0.3.0`-`0.3.6` slices, schema JSON v1, DDL subset, L0-L3 test layers).
-
-### Changed - roadmap
-
 - **Roadmap renumbered**: `0.4.0` is now **pre-1.0 API hardening + conformance**
   (parameter budget + chunking, typed `Where(...Expr)`, real-engine conformance
   CI) and migration tools moved to `0.5.x`, pushing
@@ -863,7 +880,13 @@ missing benchmarks.
   SQLite/PostgreSQL/MySQL literal and multibyte hardening. `0.2.11` (final
   `0.2.x` maintenance) requires Go 1.27; no API changes. The `0.2.x` line is
   closed; `0.3.0` codegen (`cmd/squill-gen`) is next.
-- `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
-- `0.4.0` (planned) - migration tools (portability checks, schema/row copy).
-  `exec` cannot be tagged independently: it is a package in the same module, so
-  the module tag versions both.
+- `0.3.x` - codegen (`cmd/squill-gen`): `0.3.0` offline `squill-schema/1`
+  JSON -> generated `Table`/`Field` constants plus `catalog/codegen` type maps;
+  `0.3.1` PostgreSQL `-ddl`. Continuing per
+  [`docs/codegen.md`](docs/codegen.md): `0.3.2` row structs, `0.3.3` `harvest`,
+  `0.3.4` `-dsn` + public `squill/gen`, `0.3.5` remaining dialects, `0.3.6`
+  hardening.
+- `0.4.0` (planned) - pre-1.0 API hardening + real-engine conformance; then
+  `0.5.x` migrations, `0.6.0` SQL-first import/advisor, `0.7.0` dialect
+  expansion. `exec` cannot be tagged independently: it is a package in the same
+  module, so the module tag versions both.

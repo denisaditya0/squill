@@ -341,7 +341,7 @@ capability matrix as the single source of truth.
 
 Next (ordered, each handed off before release):
 
-- `0.3.0`/`0.3.1` (**on `main`**, tags pending) - `cmd/squill-gen`:
+- `0.3.0`/`0.3.1` (**released**: `v0.3.0`, `v0.3.1`) - `cmd/squill-gen`:
   `squill-schema/1` JSON -> generated `schema.go` (`Table`/`Field` constants)
   with dialect type maps in `catalog/codegen/`, plus the PostgreSQL `-ddl`
   parser (allowlist, fail-closed diagnostics).

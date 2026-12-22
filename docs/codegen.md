@@ -1,7 +1,7 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0` and `0.3.1` implemented on `main`** (tags pending) -
-`-json` pipeline plus the PostgreSQL `-ddl` parser. Remaining slices
+Status: **`0.3.0` and `0.3.1` released** (`v0.3.0`, `v0.3.1`) - `-json`
+pipeline plus the PostgreSQL `-ddl` parser. Remaining slices
 `0.3.2`-`0.3.6` (see [Slices](#slices)). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
