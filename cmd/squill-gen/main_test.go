@@ -292,3 +292,49 @@ func TestRunDDLMultipleFiles(t *testing.T) {
 		t.Fatalf("duplicate: code=%d stderr=%q", code, stderr)
 	}
 }
+
+func TestRunHarvest(t *testing.T) {
+	code, stdout, stderr := runGen(t, "harvest", "-dialect", "postgresql")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	for _, want := range []string{"#squill-harvest/1", "format_type(a.atttypid, a.atttypmod)", "pg_index"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("harvest output missing %q", want)
+		}
+	}
+
+	if code, _, stderr := runGen(t, "harvest"); code != 2 || !strings.Contains(stderr, "requires -dialect") {
+		t.Errorf("missing dialect: code=%d stderr=%q", code, stderr)
+	}
+	if code, _, stderr := runGen(t, "harvest", "-dialect", "mysql"); code != 1 || !strings.Contains(stderr, "planned for 0.3.5") {
+		t.Errorf("mysql: code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestRunTSVSchemaEquivalentToJSON(t *testing.T) {
+	fromJSON := t.TempDir()
+	if code, _, stderr := runGen(t,
+		"-json", fixtureSchema, "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromJSON,
+	); code != 0 {
+		t.Fatalf("json run: code=%d stderr=%s", code, stderr)
+	}
+	fromTSV := t.TempDir()
+	if code, _, stderr := runGen(t,
+		"-json", "../../testdata/harvest/pg.tsv", "-dialect", "postgresql", "-types", fixtureTypes, "-pkg", "dbschema", "-out", fromTSV,
+	); code != 0 {
+		t.Fatalf("tsv run: code=%d stderr=%s", code, stderr)
+	}
+	if got, want := readGenerated(t, fromTSV), readGenerated(t, fromJSON); !bytes.Equal(got, want) {
+		t.Errorf("TSV and JSON pipelines disagree.\n--- tsv ---\n%s\n--- json ---\n%s", got, want)
+	}
+}
+
+func TestRunTSVDialectConflict(t *testing.T) {
+	code, _, stderr := runGen(t,
+		"-json", "../../testdata/harvest/pg.tsv", "-dialect", "mysql", "-pkg", "p", "-out", t.TempDir(),
+	)
+	if code != 1 || !strings.Contains(stderr, "does not match") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}

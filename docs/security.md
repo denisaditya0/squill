@@ -211,6 +211,10 @@ explicit design decision.
   emitting a placeholder the server cannot accept. Use constants or `Raw`
   literal SQL there.
 - Codegen (`cmd/squill-gen`, future - spec: [`codegen.md`](codegen.md)):
+  - `harvest` prints read-only SQL; `-schema` names come from the command line,
+    are escaped as SQL string literals (single quotes doubled) and are never
+    interpolated unescaped. Generated schema files are the trust boundary for
+    identifiers; review their diffs like code.
   - Introspection queries must be read-only and limit output to the target schema.
   - Generated schema files are the trust boundary for identifiers; review their
     diffs like code.

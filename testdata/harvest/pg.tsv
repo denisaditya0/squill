@@ -1,0 +1,14 @@
+#squill-harvest/1
+#dialect	postgresql
+public	users	id	bigint	0	1	1
+public	users	email	text	0	0	2
+public	users	display_name	varchar(120)	1	0	3
+public	users	created_at	timestamptz	0	0	4
+public	users	meta	jsonb	1	0	5
+public	users	score	numeric(12,2)	1	0	6
+public	user_events	id	uuid	0	1	1
+public	user_events	user_id	bigint	0	0	2
+public	user_events	payload	jsonb	0	0	3
+public	documents	id	bigserial	0	1	1
+public	documents	path	ltree	0	0	2
+public	documents	tags	text[]	1	0	3

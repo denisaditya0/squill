@@ -9,7 +9,34 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.3` (`harvest`) is next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.3` (harvest, PostgreSQL) is implemented on `main`; tag pending. `0.3.4`
+(`-dsn` + public `squill/gen`) is next; see [`docs/codegen.md`](docs/codegen.md).
+
+### Added - `0.3.3`
+
+- **`squill-gen harvest`** (PostgreSQL): prints a read-only, schema-scoped
+  query whose output is a `squill-harvest/1` stream - one tab-separated row per
+  column (`namespace, table, column, type, nullable, primary_key, position`),
+  plus `#squill-harvest/1` / `#dialect` header rows. The SQL is printed, never
+  executed by squill: no driver, no DSN, `go.mod` untouched.
+- **`-json` auto-detects** a JSON document (`squill-schema/1`) or a harvest TSV
+  stream, so the same generator consumes hand-written docs, DDL and live
+  introspection output.
+- **`squill-harvest/1` parsing**: columns ordered by `position` (not row
+  order), primary keys reconstructed, and fail-closed diagnostics for field
+  counts, duplicate positions/columns, bad booleans/positions, empty
+  identifiers, NUL bytes and dialect conflicts.
+- **Codegen live workflow** (`.github/workflows/codegen-live.yml`, manual +
+  weekly): real PostgreSQL 16 service, `harvest` -> `psql -At` -> `-json` ->
+  diff against the committed golden.
+- Tests: harvest TSV fixture must generate the identical `schema.go` as the
+  JSON and DDL fixtures; harvest SQL escaping/scoping tests; CLI tests for the
+  subcommand and TSV equivalence/conflicts.
+
+### Docs - `0.3.3`
+
+- Harvest carries **columns and primary keys only**; unique/FK metadata needs
+  `-ddl` or a hand-written JSON document (documented in `codegen.md`).
 
 ## [0.3.2] - 2026-12-22
 

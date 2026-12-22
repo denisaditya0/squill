@@ -1,7 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.2` released** (`v0.3.0`, `v0.3.1`, `v0.3.2`). Remaining
-slices `0.3.3`-`0.3.6` (see [Slices](#slices)). Companion to
+Status: **`0.3.0`-`0.3.2` released** (`v0.3.0`, `v0.3.1`, `v0.3.2`); **`0.3.3`**
+(`harvest`, PostgreSQL) implemented on `main`, tag pending. Remaining slices
+`0.3.4`-`0.3.6` (see [Slices](#slices)). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -18,10 +19,9 @@ compiler, reviewed like any other code.
    - **`-json`** - a `squill-schema/1` document, offline;
    - **`-dsn`** - a live database through `database/sql`.
 
-`0.3.0` implements `-json`; `0.3.1` adds the PostgreSQL `-ddl` parser.
-`harvest` and `-dsn` fail closed with a `not implemented in <version>
-(planned for <version>)` diagnostic until their slice lands; `-rows` does the
-same.
+`0.3.0` implements `-json`; `0.3.1` adds the PostgreSQL `-ddl` parser; `0.3.3`
+adds `harvest` (PostgreSQL). `-dsn` fails closed with a `not implemented in
+<version> (planned for <version>)` diagnostic until its slice lands.
 2. Zero third-party dependencies in this module. A database driver is linked
    by the *caller*, never by squill (see [`-dsn`](#-dsn-live-introspection)).
 3. Deterministic, `gofmt`-clean output: regenerating against the same input is
@@ -107,18 +107,18 @@ never silently ignored.
 
 | Flag | Since | Meaning |
 |---|---|---|
-| `-json PATH` | `0.3.0` | `squill-schema/1` document |
+| `-json PATH` | `0.3.0` | schema source: `squill-schema/1` JSON or `squill-harvest/1` TSV |
 | `-dialect ID` | `0.3.0` | optional with `-json` (taken from the document); required for other sources |
 | `-pkg NAME` | `0.3.0` | required; generated package name |
 | `-out DIR` | `0.3.0` | required; created if missing |
 | `-types PATH` | `0.3.0` | type map file; default `catalog/codegen/<dialect>.json` |
-| `-schema NAME` | `0.3.0` | repeatable; include namespaces (`path.Match`) |
+| `-schema NAME` | `0.3.0` | repeatable; namespace filter (also `harvest`'s scope; `*` = all user namespaces) |
 | `-table`, `-exclude` | `0.3.0` | repeatable; table filters (`path.Match`, may be `schema.table`) |
 | `-null-style` | `0.3.0` | `pointer` (default) or `sql` (`sql.Null[T]`); takes effect with `-rows` in `0.3.2` |
 | `-strict` | `0.3.0` | unknown SQL type → error instead of warning + alias |
 | `-version` | `0.3.0` | print version |
 | `-ddl PATH` | `0.3.1` | DDL file; repeatable, applied in order |
-| `harvest` (subcommand) | `0.3.3` | print introspection SQL for a dialect |
+| `harvest` (subcommand) | `0.3.3` | print read-only introspection SQL (`squill-harvest/1` stream); PostgreSQL in `0.3.3`, other dialects in `0.3.5` |
 | `-rows` | `0.3.2` | also emit `rows.go` with `db:"column"` tags for `exec.StructScan` |
 | `-row-suffix` | `0.3.2` | struct name suffix, default `Row` (`users` → `UsersRow`) |
 | `-dsn env:NAME` | `0.3.4` | live introspection; literal DSN rejected |
@@ -176,8 +176,10 @@ a separate struct for logging and **must not** reach generated output.
 
 ## Schema JSON v1
 
-`-json` accepts exactly one format. `harvest` emits the same format, so the
-pipeline is closed and hand-written files are equivalent to harvested ones.
+`-json` accepts either a `squill-schema/1` JSON document or a
+`squill-harvest/1` TSV stream (detected by the first non-space byte: `{` means
+JSON). Both feed the same schema model, so hand-written and harvested inputs
+are equivalent.
 
 ```json
 {
@@ -222,31 +224,56 @@ Rules:
 
 ## Harvest: live introspection without a driver
 
-`0.3.3` adds a subcommand that **prints SQL**. The user runs it with whatever
-client they already have, and feeds the result back to `-json`:
+`harvest` **prints SQL**. The user runs it with whatever client they already
+have, and feeds the result back to `-json`:
 
 ```sh
 go run ./cmd/squill-gen harvest -dialect postgresql -schema public > introspect.sql
-psql "$DATABASE_URL" -At -f introspect.sql > schema.json
-go run ./cmd/squill-gen -json schema.json -dialect postgresql -pkg dbschema -out internal/dbschema
+psql "$DATABASE_URL" -At -f introspect.sql > schema.tsv
+go run ./cmd/squill-gen -json schema.tsv -dialect postgresql -pkg dbschema -out internal/dbschema
 ```
 
-- The emitted SQL returns **one row containing the v1 document**: PostgreSQL
-  `json_build_object` + `json_agg`, MySQL `JSON_OBJECT`/`JSON_ARRAYAGG`,
-  SQLite `json_object`/`json_group_array`, Oracle 12c+ `JSON_OBJECT`/
-  `JSON_ARRAYAGG`.
-- Oracle 11g has no JSON functions: `-format tsv` emits `VALUES`-style rows
-  instead, pipe-delimited, with a documented escape rule (identifier tabs are
-  rejected rather than guessed).
-- The queries are derived from `catalog/harvest/*.sql` so there is one source
-  of truth for catalog interrogation (same discipline as
-  [`catalog/SOURCES.md`](../catalog/SOURCES.md) snapshots).
-- Emitted SQL is read-only and schema-scoped. It is printed, never executed by
-  squill, so no driver and no DSN are involved.
+`0.3.3` implements PostgreSQL; MySQL, SQLite and Oracle follow in `0.3.5`.
 
-This is the recommended production path: it works in air-gapped and
-least-privileged environments, keeps credentials in tools that are already
-audited, and leaves `go.mod` untouched.
+### `squill-harvest/1` stream
+
+One row per column, tab-separated, seven fields:
+
+```text
+namespace  table  column  type  nullable  primary_key  position
+```
+
+`#` lines are metadata: `#squill-harvest/1` and `#dialect<TAB><id>`. Columns are
+ordered by `position`, not by row order. `nullable`/`primary_key` accept
+`0`/`1` or `f`/`t`.
+
+```text
+#squill-harvest/1
+#dialect	postgresql
+public	users	id	bigint	0	1	1
+public	users	email	text	0	0	2
+```
+
+- A **single expression** per row (`concat_ws(chr(9), ...)`) means no `-F`
+  flag: `psql -At`, `mysql -N -B`, `sqlite3` and `sqlplus` all print it
+  verbatim.
+- Identifiers containing a tab or newline are **rejected** (field count
+  mismatch), never guessed: fail closed.
+- Harvest carries **columns and primary keys only**. Unique constraints,
+  foreign keys and identity flags need `-ddl` or a hand-written JSON document;
+  the generator ignores those fields today, so generated output is identical
+  either way.
+- The query is read-only and schema-scoped (`-schema` repeatable, `*` = all
+  non-system namespaces). It is printed, never executed by squill: no driver,
+  no DSN, `go.mod` untouched, works air-gapped and with least-privilege
+  accounts.
+
+CI runs the loop against a real server in the **Codegen live** workflow
+(`.github/workflows/codegen-live.yml`, manual/weekly): schema fixture →
+`harvest` → `psql -At` → `-json` → diff against the committed golden.
+
+This is the recommended production path: it keeps credentials in tools that
+are already audited and needs no new dependency.
 
 ## `-dsn`: live introspection through `database/sql`
 
@@ -576,9 +603,9 @@ README matrix sync).
 | `0.3.0` | **shipped** - `internal/codegen` model + generator, `-json` (v1) → `schema.go`, `catalog/codegen/<dialect>.json` maps for all 5 dialects, alias fallback, `-strict`, name/filter rules, `catalog` validation | golden output, regenerate-twice-diff-empty, `go/format` idempotence, `go build` of generated code in a temp module, per-case error tests |
 | `0.3.1` | **implemented** - PostgreSQL `-ddl` parser (positioned lexer, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, `MergeSchemas` for multiple files) | DDL fixture generates the identical `schema.go` as the JSON pipeline; one error test per rejected form; CLI equivalence test |
 | `0.3.2` | **implemented** - `rows.go`: one struct per table, `db:"column"` tags, pointer/`sql.Null[T]` nullable fields, `-row-suffix` (no singularization) | golden `rows.go`; compile+run test reflects every tag; CLI tests for suffix/null-style and collision failure |
-| `0.3.3` | `harvest` subcommand (JSON, Oracle 11g TSV), pipeline docs | L2 docker job green; `-json` accepts harvest output |
+| `0.3.3` | **implemented** - `harvest` (PostgreSQL): schema-scoped read-only SQL emitting a `squill-harvest/1` row stream, plus TSV parsing/auto-detection in `-json` | harvest TSV fixture generates the identical `schema.go` as the JSON/DDL fixtures; L2 `Codegen live` workflow (psql → `-json` → golden diff) |
 | `0.3.4` | `-dsn` via `database/sql`, public `squill/gen`, `go tool`/`go:generate` recipe, `internal/fakedriver` extraction | L0 tests for the full live path; L3 parity recorded in release notes |
-| `0.3.5` | MySQL, SQLite, Oracle DDL | per-dialect DDL corpora and goldens; identical struct/tag behaviour across dialects |
+| `0.3.5` | MySQL, SQLite, Oracle DDL and `harvest` SQL; per-dialect TSV fixtures | per-dialect DDL corpora and goldens; identical struct/tag behaviour across dialects |
 | `0.3.6` | Hardening: fuzz targets, no-secret tests, L2 nightly stable, Pages codegen section | `go test -run Fuzz -fuzz FuzzDDL`; secrets test; docs complete |
 
 Approval gates are unchanged: every tag needs explicit approval, and `0.3.4`

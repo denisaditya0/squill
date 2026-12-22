@@ -16,9 +16,41 @@ import (
 	"github.com/denisaditya0/squill/internal/codegen"
 )
 
-const version = "0.3.2"
+const version = "0.3.3"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+// runHarvest prints the introspection SQL for a dialect. The query is never
+// executed by squill: the user runs it with their own client and feeds the
+// result back through -json.
+func runHarvest(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("squill-gen harvest", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dialect := fs.String("dialect", "", "dialect id: postgresql (mysql, sqlite, oracle12, oracle11 in 0.3.5)")
+	var schemas stringList
+	fs.Var(&schemas, "schema", "namespace to include (repeatable; * = all user namespaces)")
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: squill-gen harvest -dialect ID [-schema NAME]... > introspect.sql")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "squill-gen: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if *dialect == "" {
+		fmt.Fprintln(stderr, "squill-gen: harvest requires -dialect")
+		return 2
+	}
+	query, err := codegen.HarvestSQL(*dialect, schemas)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintln(stdout, query)
+	return 0
+}
 
 type stringList []string
 
@@ -30,6 +62,9 @@ func (s *stringList) Set(v string) error {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "harvest" {
+		return runHarvest(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("squill-gen", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -38,7 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		schemas   stringList
 		tables    stringList
 		exclude   stringList
-		jsonPath  = fs.String("json", "", "squill-schema/1 JSON document")
+		jsonPath  = fs.String("json", "", "schema source: squill-schema/1 JSON or squill-harvest/1 TSV")
 		dsn       = fs.String("dsn", "", "live introspection DSN (env:NAME or file:PATH; not implemented in 0.3.0)")
 		driver    = fs.String("driver", "", "database/sql driver name for -dsn")
 		dialect   = fs.String("dialect", "", "dialect id: postgresql, mysql, sqlite, oracle12, oracle11")
@@ -106,7 +141,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, err)
 		}
-		schema, err = codegen.ParseSchemaJSON(data)
+		schema, err = codegen.ParseSchemaDocument(data, *dialect)
 		if err != nil {
 			return fail(stderr, fmt.Errorf("%s: %w", *jsonPath, err))
 		}

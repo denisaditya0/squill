@@ -346,8 +346,12 @@ Next (ordered, each handed off before release):
   with dialect type maps in `catalog/codegen/`, the PostgreSQL `-ddl` parser
   (allowlist, fail-closed diagnostics), and `-rows` row structs with `db` tags
   for `exec.StructScan`.
-- `0.3.3`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
-  `harvest`, `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening.
+- `0.3.3` (implemented on `main`, tag pending) - `squill-gen harvest`
+  (PostgreSQL): prints read-only `squill-harvest/1` introspection SQL so a live
+  database feeds `-json` through `psql` with no driver; `Codegen live` workflow
+  validates the loop against PostgreSQL 16.
+- `0.3.4`-`0.3.6` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
+  `-dsn` + public `squill/gen`, MySQL/SQLite/Oracle, hardening.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

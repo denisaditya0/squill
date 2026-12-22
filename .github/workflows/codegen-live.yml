@@ -1,0 +1,61 @@
+name: Codegen live
+
+# Driver-free live introspection (L2): harvest SQL -> psql -> -json -> golden.
+# Runs on demand and weekly; never required for PR CI.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codegen-live
+  cancel-in-progress: false
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: squill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: postgres
+      DATABASE_URL: postgresql://postgres@localhost:5432/squill
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Install psql
+        run: |
+          command -v psql >/dev/null && exit 0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Create schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f testdata/harvest/pg_live.sql
+      - name: Harvest without a Go driver
+        run: |
+          go run ./cmd/squill-gen harvest -dialect postgresql -schema public > harvest.sql
+          psql "$DATABASE_URL" -At -f harvest.sql > schema.tsv
+          head -5 schema.tsv
+      - name: Generate and diff the golden
+        run: |
+          mkdir -p /tmp/gen
+          go run ./cmd/squill-gen -json schema.tsv -dialect postgresql \
+            -pkg dbschema -out /tmp/gen
+          diff -u testdata/codegen/golden/schema.go /tmp/gen/schema.go
