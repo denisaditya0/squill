@@ -347,19 +347,6 @@ func (g *generator) render(tables []tableOut) ([]byte, error) {
 	return out, nil
 }
 
-func multiNamespace(tables []tableOut) bool {
-	if len(tables) <= 1 {
-		return false
-	}
-	first := tables[0].ns
-	for _, t := range tables[1:] {
-		if t.ns != first {
-			return true
-		}
-	}
-	return false
-}
-
 // needsQualifier reports whether a table var must carry InSchema. With a
 // single namespace the default schema is implicit; for MySQL/Oracle the
 // database/schema name is environment-specific, so it is never baked in when

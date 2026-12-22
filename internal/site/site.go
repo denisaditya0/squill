@@ -148,7 +148,18 @@ func loadCoverage(file, modulePath, base string) (*coverageSummary, error) {
 		Name: "all packages", Covered: total.covered, Total: total.total,
 		Percent: covPercent(total.covered, total.total),
 	}}
-	for _, name := range []string{base, base + "/exec", base + "/cmd/catalog"} {
+	// Curated to first-party packages with meaningful statement bodies; the
+	// dialect wrappers (pg/mysql/oracle/sqlite) delegate to the root package and
+	// are exercised through it, and cmd/site/internal/fakedriver carry no tests.
+	for _, name := range []string{
+		base,
+		base + "/exec",
+		base + "/gen",
+		base + "/cmd/catalog",
+		base + "/cmd/squill-gen",
+		base + "/internal/catalog",
+		base + "/internal/site",
+	} {
 		if t := byPkg[name]; t != nil && t.total > 0 {
 			cards = append(cards, covCard{
 				Name: name, Covered: t.covered, Total: t.total,

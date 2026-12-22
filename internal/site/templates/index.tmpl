@@ -300,7 +300,7 @@ users, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])</pre>
     <ul class="roadmap">
       {{range .Report.Areas}}{{if .Planned}}<li><code>{{.Area}}</code> — {{.Planned}} planned</li>{{end}}{{end}}
     </ul>
-    <p>Per-item backlog (node names + applicable dialects) is on the <a href="catalog.html">catalog &amp; progress page</a>. Codegen (<code>cmd/squill-gen</code>) and cross-dialect migration helpers remain future work; typed <code>Fetch[T]</code>/scan helpers and batch execution are available in <code>squill/exec</code>.</p>
+    <p>Per-item backlog (node names + applicable dialects) is on the <a href="catalog.html">catalog &amp; progress page</a>. Codegen (<code>cmd/squill-gen</code>, <code>squill/gen</code>) is complete through <code>0.3.x</code>; cross-dialect migration helpers remain future work at <code>0.5.x</code>; typed <code>Fetch[T]</code>/scan helpers and batch execution are available in <code>squill/exec</code>.</p>
   </div>
 </section>
 

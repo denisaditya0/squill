@@ -3,10 +3,11 @@ CREATE TABLE people (
     name     TEXT NOT NULL,
     nickname VARCHAR(30),
     payload  BLOB,
-    score    REAL
+    score    REAL CHECK (score >= 0)
 ) STRICT;
 
 CREATE TABLE documents (
     id   INTEGER PRIMARY KEY,
-    body TEXT
+    body TEXT,
+    UNIQUE (body)
 ) WITHOUT ROWID;
