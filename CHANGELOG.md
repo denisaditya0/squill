@@ -17,6 +17,7 @@ tag versions both (see *Versioning* at the bottom).
 
 ### Added
 
+- `.NeExpr`, `.GtExpr`, `.GteExpr`, `.LtExpr`, `.LteExpr` - the comparison methods had value/column forms (`EqField`, `EqExpr`) but an expression on the right needed `squill.Op(col, "<=", expr)`. `updatedAt.LtExpr(pg.Now())` now reads like the intent.
 - `squill.C(name)` — an unqualified, dialect-quoted column. It is the missing
   half of the set-returning-function shape: `As(Func(...), "scenario_name")` is
   a valid `From` operand, but the output column belongs to no table, and

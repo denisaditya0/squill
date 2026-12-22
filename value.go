@@ -85,6 +85,21 @@ func (v Value[T]) NeField(o Value[T]) Expr { return binaryExpr{v, " <> ", o} }
 // EqExpr renders value = arbitrary expression.
 func (v Value[T]) EqExpr(o Expr) Expr { return binaryExpr{v, " = ", o} }
 
+// NeExpr renders value <> arbitrary expression.
+func (v Value[T]) NeExpr(o Expr) Expr { return binaryExpr{v, " <> ", o} }
+
+// GtExpr renders value > arbitrary expression, e.g. updatedAt.GtExpr(other.CreatedAt).
+func (v Value[T]) GtExpr(o Expr) Expr { return binaryExpr{v, " > ", o} }
+
+// GteExpr renders value >= arbitrary expression.
+func (v Value[T]) GteExpr(o Expr) Expr { return binaryExpr{v, " >= ", o} }
+
+// LtExpr renders value < arbitrary expression, e.g. updatedAt.LtExpr(pg.Now()).
+func (v Value[T]) LtExpr(o Expr) Expr { return binaryExpr{v, " < ", o} }
+
+// LteExpr renders value <= arbitrary expression.
+func (v Value[T]) LteExpr(o Expr) Expr { return binaryExpr{v, " <= ", o} }
+
 // IsNull renders value IS NULL.
 func (v Value[T]) IsNull() Expr { return postfixExpr{v, " IS NULL"} }
 

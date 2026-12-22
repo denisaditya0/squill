@@ -134,7 +134,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Scalar subquery | `Scalar[T](q)` | ✅ | rendered `(SELECT ...)` as a typed `Value[T]`: usable in projections (`As(Scalar[int64](q), "n")`), predicates/arithmetic (`Scalar[int64](q).Gt(5)`, `EqExpr`), `Update.Set`, `Insert.Values`/`RowVals`, `RETURNING`. Correlated subqueries reference outer `Field`s normally |
 | Boolean combinators | `And(...)`, `Or(...)`, `Not(...)` | ✅ | `nil` skipped; `And/Or` with no args → `nil`; an `Or` group is parenthesised wherever it sits inside an `AND` chain (WHERE, HAVING, DML `Where`, upsert predicate, partial-index predicate); `Not` always parenthesises its operand |
 | Ordering terms | `Asc(e)`, `Desc(e)`, `.NullsFirst()`, `.NullsLast()` | ✅ | |
-| Aliasing | `As(x, alias)` | ✅ | |
+| Comparisons against an expression | `.EqExpr`, `.NeExpr`, `.GtExpr`, `.GteExpr`, `.LtExpr`, `.LteExpr`, `.EqField`, `.NeField`, `.IsDistinctFromField`, `.IsNotDistinctFromField` | ✅ | compare a typed column against another column, function or cast without `Op`: `updatedAt.LtExpr(pg.Now())` | | ✅ | |
 | Bound value | `Val[T](v)` | ✅ | bound parameter, usable anywhere an `Expr`/`Value[T]` is accepted |
 | Raw expression | `Raw(sql, args...)`, `RawValue[T](sql, args...)` | ✅ | `?` placeholders, `??` escape, arg mismatch = error |
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Mod` (generic over `Number`) | ✅ | renders parenthesised `(a + b)`; pass `Val(...)` for constants |
