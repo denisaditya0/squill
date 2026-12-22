@@ -7,7 +7,7 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [Unreleased]
+## [0.4.1] - 2026-12-23
 
 `0.4.1` is the patch slice of items that did not need a minor: a factory-level
 capability query and a panic-free `ToSQL` for a builder that was never attached
