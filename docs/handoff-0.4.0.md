@@ -1,0 +1,268 @@
+# Handoff to `0.4.0` — pre-1.0 API hardening + conformance
+
+Operative kickoff document for the agent/person taking `0.4.0`. It consolidates
+the roadmap design ([`roadmap.md`](roadmap.md) §Handoff to `0.4.0`), the deferred
+audit backlog ([`audit-0.3.7.md`](audit-0.3.7.md)), and the mechanics that
+actually shipped `0.3.x`. Read [`AGENTS.md`](../AGENTS.md) first; this document
+does not relax any rule there.
+
+## 1. Where the repository is
+
+| Item | State |
+|---|---|
+| Latest release | `v0.3.8` (tag + GitHub Release), all `v0.3.0`–`v0.3.8` published |
+| `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
+| Construct catalog | 221/221 implemented (100%) across PostgreSQL, MySQL, SQLite, Oracle 12c/11g |
+| Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
+| Coverage (Pages) | overall 85.4%; squill 89.1, exec 87.2, gen 84.4, cmd/catalog 67.6, cmd/squill-gen 85.1, internal/catalog 86.2, internal/site 87.3 |
+| Feature matrix | 111 features × 5 dialects, computed from `features.go` |
+| `go.mod` | `go 1.27`, no requirements |
+
+Live verification done in `0.3.x`: PostgreSQL 16.16, MySQL 8.4.13, sqlite3,
+Oracle 26ai Free and Oracle 11g XE harvest; `pgx` vs `lib/pq` byte-identical
+generated output. Details in [`codegen.md`](codegen.md) and
+[`audit-0.3.7.md`](audit-0.3.7.md).
+
+## 2. Mission and boundaries
+
+`0.4.0` is the **last window for breaking changes**. After it, treat the public
+API as frozen until `1.0.0`. Scope:
+
+1. **Parameter budget + chunking** (`Dialect.MaxParams`/`MaxInList`,
+   `InsertBuilder.Chunked`, `InChunked`).
+2. **Typed conditions** (`Where`/`Having`/DML `Where` take `...Expr`).
+3. **Real-engine conformance** in a nested module with drivers, tiered CI.
+4. **Deferred audit fixes** (performance/security items listed in
+   [`audit-0.3.7.md`](audit-0.3.7.md) §Deferred).
+5. **Docs/coverage finish**: migration guide, reference updates, coverage floors,
+   README matrix regeneration.
+
+Non-goals (do not absorb):
+
+- Renaming `DB` — add `DB.Supports(f Feature) bool` if wanted (patch-sized).
+- `DB.Interpolate` — explicitly deferred, not planned for `0.4.0`.
+- Migrations (`0.5.x`), SQL parsing/advisor (`0.6.0`), more dialects (`0.7.0`).
+- Any third-party dependency in the main module. Drivers exist only in the
+  conformance/livecheck modules.
+
+## 3. Hard rules (violating these fails review)
+
+- Dialect behavior is data: `features.go` cells via `c.d.Supports(f)`; never
+  `if d.Name() == "mysql"`. Every new dialect-specific behavior needs a cell in
+  **all five** dialect rows (`TestFeatureSupportMatrixComplete`).
+- Values are always bound; identifiers come from `Table`/`Field`; `Raw`/`RawSQL`
+  text is constants only. No `fmt.Sprintf` SQL.
+- Emulate only when deterministic; otherwise `c.unsupported(FeatureX)`.
+- One render pass; subqueries/CTEs are nodes. Pagination uses `writePaginated`.
+- `gofmt -l .` empty, `go vet ./...` clean, `go test ./...` green,
+  `go run ./cmd/catalog` green, README matrix regenerated
+  (`SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`).
+- No tags, releases or public API changes without explicit approval.
+- Update `docs/reference.md` for public surface changes and
+  `docs/security.md` for any new literal/raw sink.
+
+## 4. Workstreams
+
+### W1 — Parameter budget and chunking (breaking-ish, additive API)
+
+Design is fixed in [`roadmap.md`](roadmap.md): an **optional** dialect interface
+so external `NewDialect` implementations keep compiling.
+
+```go
+// dialect.go (new optional interface; same pattern as tiesPaginator)
+type paramBudget interface {
+    maxParams() int // 0 = no cap
+    maxInList() int // 0 = no cap
+}
+```
+
+Reference values: PostgreSQL 65,535 binds; MySQL 65,535; SQLite 32,766
+(999 before 3.32); Oracle 65,535 binds but **1,000 expressions per `IN` list**.
+
+Tasks:
+
+- `features.go`: no new cells needed unless a cap becomes dialect-specific data;
+  if it does, add cells for all five dialects.
+- `select.go` / `predicates_extra.go`: `In(...)`/`InQuery` preflight against
+  `maxInList`; `InChunked` helper that splits into `OR`ed lists with a documented
+  upper bound. Over-budget fails closed with an error naming the limit and
+  `InChunked` — **never** silently rewrite to `OR`.
+- `dml.go`: `InsertBuilder.Chunked(rowsPerChunk int)` (or equivalent) that renders
+  N statements sharing the same column list; `exec.ExecBatch` stays sequential
+  and must document that it does not split.
+- Count placeholders **after** rendering (the ctx knows the arg count); the check
+  must not tie to a specific dialect name.
+- Tests: caps hit/exceeded per dialect, `InChunked` equivalence, `OR` ordering,
+  `RETURNING` interaction (chunked INSERT with `RETURNING` is a design decision —
+  document it, likely unsupported or requires `ExecBatch` semantics).
+- Docs: `reference.md` entries + a section in `security.md`/`README` about
+  fail-closed budgets.
+
+### W2 — Typed conditions (`...Expr`) (breaking)
+
+- Change `Where`/`Having`/`Update.Where`/`Delete.Where`/`Insert.Where` to
+  `...Expr` (they already funnel through `toExpr` in `expr.go`).
+- Leave `Select`/`From`/`GroupBy`/`OrderBy` as `...any` (SQL-first ergonomics).
+- Two documented breaks: `Where(conds...)` over `[]any` stops compiling (use
+  `[]squill.Expr`); `Where("deleted_at IS NULL")` becomes
+  `Where(squill.Raw("deleted_at IS NULL"))`.
+- Add `docs/migrating-from-go-sqlbuilder.md` with a mechanical recipe.
+- Update every internal call site + examples; `go test ./...` must prove no
+  regression in rendered SQL (goldens).
+
+### W3 — Real-engine conformance (nested module)
+
+- New nested module, e.g. `conformance/` with its own `go.mod`; drivers only
+  there. Main `go test ./...` must not see it (Go ignores nested modules).
+- Drivers: `pgx`, `go-sql-driver/mysql`, `modernc.org/sqlite` (pure Go), Oracle
+  via `go-ora` for nightly; pin versions, commit `go.sum`.
+- Seed schema + one canonical statement per construct/dialect; assert **rows and
+  semantics**, not only SQL strings. Prioritize the known-risk emulations:
+  `ILIKE → LOWER() LIKE LOWER()` under non-ASCII collation, `NULLS LAST` leading
+  boolean key, MySQL `LIMIT 18446744073709551615 OFFSET n`, Oracle `MERGE` vs
+  `ON CONFLICT` atomicity.
+- CI tiers: PostgreSQL 16 + MySQL 8 + SQLite on every PR (services); Oracle
+  `slim` + MariaDB nightly. Keep the existing CI ≤15 min; conformance gets its
+  own workflow with `timeout-minutes`.
+- Add `-race` to the existing unit suite where cheap, and a nightly
+  `go test -fuzz=FuzzRawPlaceholders -fuzztime=10m`.
+- **Approval gate**: adding any driver / nested module needs explicit approval
+  (record it in the PR/commit message).
+
+### W4 — Deferred audit fixes (from `audit-0.3.7.md`)
+
+Do these **before** the API work; they touch internals and keep `0.4.0` honest.
+
+- `exec/scan.go`: cache column→field plan (struct type + column signature),
+  reuse `dest []any`; `rows.Columns()` once per result set.
+- `exec/stmt_cache.go`: don't hold the mutex across `PrepareContext`; per-key
+  `sync.Once`/`sync.Map`; document/bound growth for paginated SQL.
+- Core render micro-allocations: `ident`/`bind` interface assertions per call,
+  `writePaginated` sub-buffer + `Sprintf` copies, two-level feature-map lookup,
+  INSERT/VALUES capacity pre-pass.
+- Benchmarks: add `Clone`, deep `And`/`Or`, CTE/window nesting to
+  `bench_test.go`; alloc assertions or tracked baselines where stable.
+- `internal/site`: memoize file→package in coverage parsing;
+  `internal/catalog`: avoid materializing `[]json.RawMessage` only to count.
+- CI: stop running the full suite twice on `push` to `main` (dedupe
+  `ci.yml`/`pages.yml`); move `configure-pages` out of the job that runs tests so
+  `pages: write` never coexists with repo code; shrink `PGPASSWORD` scope in
+  `codegen-live.yml`.
+- Coverage floors (after the API churn settles): overall ≥85%, `squill`/`exec`/
+  `gen` ≥85%, `cmd/catalog` ≥90% (add `run()` tests first), wrappers excluded by
+  design. Enforce in CI only after the numbers are comfortably above the floor.
+
+### W5 — Docs, release mechanics, coverage
+
+- `docs/reference.md`: new interfaces/methods; migration notes.
+- `docs/security.md`: parameter budgets fail closed; any new raw sink.
+- `README`: regenerate matrix; update roadmap status per slice.
+- Coverage card set lives in `internal/site/site.go` (`loadCoverage` curated
+  list). `cmd/site` and `internal/fakedriver` are intentionally off the cards;
+  they still count in the "all packages" total.
+- Release notes: one file per tag under `docs/release-notes/<tag>.md`, LF, one
+  trailing newline, no version heading, `**Diff**` link with commit count.
+
+## 5. Suggested order of PRs
+
+1. **Audit batch 1**: `exec.StructScan` plan caching + `StmtCache` lock scope;
+   tests + benchmarks. (No API change.)
+2. **Audit batch 2**: core render micro-allocations + benchmark gaps;
+   site/catalog allocation fixes. (No API change.)
+3. **CI batch**: dedupe workflows, Pages token scoping, `-race` in unit CI,
+   nightly fuzz. (No API change.)
+4. **`cmd/catalog` tests + coverage floors** (raise 67.6% first).
+5. **W1 parameter budget** (feature/no breaking semantics; chunking API is
+   additive).
+6. **W2 typed conditions** (the actual breaking PR; separate commit, migration
+   guide in the same PR).
+7. **W3 conformance module + workflow** (drivers isolate; approval gate).
+8. **Docs/release prep**, then tag `v0.4.0` only with approval.
+
+Each PR keeps the full DoD green; do not stack breaking changes on top of an
+unreleased audit fix.
+
+## 6. Verification recipes
+
+```powershell
+gofmt -l .
+go vet ./...
+go test ./... -count=1
+go run ./cmd/catalog
+$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS
+go test ./gen -run '^$' -fuzz FuzzParseDDL -fuzztime 10s
+go test ./... -count=1 -race          # cheap subset acceptable
+```
+
+Coverage: use an **absolute** profile path (`go test ./... -count=1
+-coverprofile=$env:TEMP\cov.out`); relative `coverage.out` has silently failed
+to appear in this environment. Site preview:
+
+```powershell
+go run ./cmd/site -out $env:TEMP\site -coverage $env:TEMP\cov.out
+```
+
+### Live engines (WSL docker)
+
+WSL Alpine has docker; user containers `gw-pg-fresh` (5432), `gw-mysql-probe`,
+`gw-ora11`, `gw-ora23` are theirs — do not remove them. For tests, start your own
+on alternate ports:
+
+- PostgreSQL 16: `-p 55432:5432`
+- MySQL 8.4: `-p 53306:3306` (wait for `mysql -uroot -proot -e "SELECT 1"`, not
+  just `mysqladmin ping`: the init-phase socket answers ping early). Harvest
+  output needs `mysql -N -B -r` (`-r` = raw; otherwise tabs become `\t`).
+- Oracle `slim`: only **one** Oracle container at a time on this host — a fourth
+  Oracle-family container wedged WSL in `0.3.5`; recovery was
+  `wsl --terminate Alpine` + manual `dockerd`. Avoid recreating that.
+- Always clean up your containers; never remove `gw-*`.
+
+## 7. Release / approval mechanics (learned in `0.3.x`)
+
+- Commit slices on `main`; tag only after explicit approval.
+- Tag: `git tag -a vX.Y.Z -m "..."`; push `main` and the tag.
+- **Tags are not GitHub Releases.** After tagging, publish the release:
+  ```powershell
+  gh release create vX.Y.Z --verify-tag --title vX.Y.Z `
+    --notes-file docs/release-notes/vX.Y.Z.md
+  ```
+  Use `--latest` for the newest and `--latest=false` when backfilling so the
+  "Latest" badge lands where intended. Verify the body equals the file
+  (`gh api repos/.../releases/tags/vX.Y.Z`), after newline normalization.
+- Do not round-trip release notes through the PowerShell console /
+  `Set-Content` with non-ASCII: it mangled `İ` once. Use
+  `[IO.File]::ReadAllText/WriteAllText` with `UTF8Encoding($false)`.
+- Never move a pushed tag for a docs typo; fix the file on `main` and note it.
+
+## 8. Definition of done for `0.4.0`
+
+- [ ] W1: `MaxParams`/`MaxInList` optional interface, `InChunked`,
+      `InsertBuilder.Chunked`, fail-closed errors, per-dialect tests + docs.
+- [ ] W2: typed condition methods, all call sites/examples migrated,
+      `docs/migrating-from-go-sqlbuilder.md`, goldens unchanged.
+- [ ] W3: nested conformance module, PR/nightly tiers, approval recorded.
+- [ ] W4: audit batches landed with tests/benchmarks; CI dedupe/token scoping.
+- [ ] Coverage: floors met, `cmd/catalog` ≥90%, cards still generated.
+- [ ] DoD: `gofmt`, `vet`, `test`, catalog, README matrix, `-race`, fuzz run.
+- [ ] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
+      release notes present; tag + GitHub Release after approval.
+
+## 9. Traps already paid for (do not rediscover)
+
+- `squill.NativeType` returns a `Type` **value**, not a Go type — it cannot be a
+  `Field[T]` type argument; codegen uses generated `[]byte` aliases.
+- SQLite `INTEGER PRIMARY KEY` reports `notnull=0`; harvest derives NOT NULL from
+  `pk > 0`. Oracle hidden/virtual columns have `COLUMN_ID = NULL` (skip them).
+- Oracle `EXISTS` PK probes are pathologically slow on 11g; use a join.
+- MySQL batch output escapes tabs (`-r` needed). SQLite cannot `ORDER BY` a
+  non-result column in a compound SELECT (order in an inner select).
+- Codegen identifiers are generated Go, not SQL: review map/DDL/JSON as code;
+  `db` tags are `strconv.Quote`d; writes are ownership-checked/atomic.
+- Relative `-coverprofile`/`coverage.out` paths have silently not materialized
+  here; use absolute temp paths.
+
+## 10. Asking for approval
+
+Stop and ask before: tagging/releasing, adding any dependency or nested module,
+changing a public signature beyond the `0.4.0` plan, or altering the security
+trust boundaries. Everything else in §5 can proceed without a round-trip.

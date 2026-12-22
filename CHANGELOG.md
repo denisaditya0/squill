@@ -10,7 +10,8 @@ tag versions both (see *Versioning* at the bottom).
 ## [Unreleased]
 
 `0.4.0` (interop + pre-1.0 API hardening, including the deferred audit items)
-is next; see [`docs/roadmap.md`](docs/roadmap.md) and
+is next; see [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
+[`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
 
 ## [0.3.8] - 2026-12-22

@@ -154,6 +154,11 @@ constraints:
 
 ### Handoff to `0.4.0` (pre-1.0 API hardening + conformance)
 
+The operative kickoff document - scope, workstreams, deferred audit backlog,
+verification recipes and release mechanics - is
+[`handoff-0.4.0.md`](handoff-0.4.0.md). The summary below is the design
+rationale.
+
 `0.4.0` is the **last** window for breaking changes; every item here is an API
 decision that only gets more expensive after `v1.0.0`.
 
