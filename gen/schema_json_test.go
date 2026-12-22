@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 )
 
 func TestParseSchemaJSONFixture(t *testing.T) {
-	data, err := os.ReadFile("../../testdata/codegen/schema.json")
+	data, err := os.ReadFile("../testdata/codegen/schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

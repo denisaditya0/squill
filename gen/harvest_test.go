@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"bytes"
@@ -71,7 +71,7 @@ func TestHarvestSQLErrors(t *testing.T) {
 }
 
 func TestParseHarvestFixture(t *testing.T) {
-	src, err := os.ReadFile("../../testdata/harvest/pg.tsv")
+	src, err := os.ReadFile("../testdata/harvest/pg.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestParseHarvestFixture(t *testing.T) {
 // 16.16, so it pins the real output types ("character varying(120)",
 // "timestamp with time zone") rather than the hand-written fixture's spelling.
 func TestParseHarvestLivePostgres16Fixture(t *testing.T) {
-	src, err := os.ReadFile("../../testdata/harvest/pg_live16.tsv")
+	src, err := os.ReadFile("../testdata/harvest/pg_live16.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestParseHarvestLivePostgres16Fixture(t *testing.T) {
 
 func assertGeneratesGolden(t *testing.T, s Schema) {
 	t.Helper()
-	tm, err := LoadTypeMap("../../catalog/codegen/postgresql.json")
+	tm, err := LoadTypeMap("../catalog/codegen/postgresql.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestParseHarvestErrors(t *testing.T) {
 
 func TestParseSchemaDocumentDispatch(t *testing.T) {
 	// JSON document.
-	jsonSrc, err := os.ReadFile("../../testdata/codegen/schema.json")
+	jsonSrc, err := os.ReadFile("../testdata/codegen/schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestParseSchemaDocumentDispatch(t *testing.T) {
 	}
 
 	// Harvest TSV.
-	tsvSrc, err := os.ReadFile("../../testdata/harvest/pg.tsv")
+	tsvSrc, err := os.ReadFile("../testdata/harvest/pg.tsv")
 	if err != nil {
 		t.Fatal(err)
 	}

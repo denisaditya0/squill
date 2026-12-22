@@ -187,8 +187,8 @@ explicit design decision.
   developer can locate it — keep raw SQL free of secrets.
 - Do not log `args` by default (passwords, tokens, PII). If debug logging is
   added later, mask values.
-- Future codegen (`cmd/squill-gen`) must not print DSNs/passwords; use env vars
-  and least-privilege read-only introspection users.
+- Codegen (`cmd/squill-gen`) must not print DSNs/passwords; `-dsn` accepts only
+  `env:NAME`/`file:PATH`. Use least-privilege read-only introspection users.
 
 ### 7. Exec layer (`squill/exec`)
 
@@ -210,15 +210,21 @@ explicit design decision.
   `writeDDLExpr` rejects an expression that adds bound arguments instead of
   emitting a placeholder the server cannot accept. Use constants or `Raw`
   literal SQL there.
-- Codegen (`cmd/squill-gen`, future - spec: [`codegen.md`](codegen.md)):
+- Codegen (`squill/gen` + `cmd/squill-gen`, spec: [`codegen.md`](codegen.md)):
   - `harvest` prints read-only SQL; `-schema` names come from the command line,
     are escaped as SQL string literals (single quotes doubled) and are never
-    interpolated unescaped. Generated schema files are the trust boundary for
-    identifiers; review their diffs like code.
-  - Introspection queries must be read-only and limit output to the target schema.
+    interpolated unescaped.
+  - `-dsn` accepts only `env:NAME` or `file:PATH`; literal DSNs are rejected
+    before any connection attempt, so credentials cannot leak through `ps` or
+    shell history. Errors name the driver/step, never the DSN value.
+  - Live introspection sets a read-only session (`SET SESSION CHARACTERISTICS
+    AS TRANSACTION READ ONLY` and equivalents), uses one connection with a
+    context deadline (default 30s), and scans text only (`sql.NullString`).
+  - `gen` never imports a database driver: the caller links it, so the core
+    module stays dependency-free. The `unknown driver` error explains this.
   - Generated schema files are the trust boundary for identifiers; review their
     diffs like code.
-  - Generated DDL builders must validate dynamic type/name inputs as above.
+  - Introspection queries must stay read-only and schema-scoped (`-schema`).
 
 ## Test expectations for security-relevant changes
 

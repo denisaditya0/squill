@@ -5,7 +5,7 @@
 // core and exec keep zero third-party dependencies, and codegen is the tool
 // that would otherwise drag a database driver in. Live introspection therefore
 // requires the caller to link a driver (see docs/codegen.md).
-package codegen
+package gen
 
 import (
 	"fmt"

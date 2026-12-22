@@ -44,7 +44,7 @@ var exampleSources = []exampleSource{
 	{"sqlite", "sqlite"},
 	{"oracle", "oracle"},
 	{"exec", "exec"},
-	{"internal/codegen", "codegen"},
+	{"gen", "codegen"},
 }
 
 // extractExamples parses every *_test.go file under root, so examples can be

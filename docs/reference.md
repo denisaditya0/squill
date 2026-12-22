@@ -387,7 +387,32 @@ The cache is a thin wrapper: it never rewrites SQL, so a `StmtCache` over a
 `*sql.Tx` keeps the transaction's statement lifetime, and `Close()` releases
 every statement it prepared.
 
-## 8. Where to update what
+## 8. Codegen (`squill/gen`)
+
+Optional, dependency-free code generation (spec: [`codegen.md`](codegen.md)).
+The generator never imports a database driver; live introspection needs the
+caller to link one.
+
+| API | Status | Notes |
+|---|---|---|
+| `gen.Schema`, `gen.Namespace`, `gen.Table`, `gen.Column`, `gen.ForeignKey` | ✅ | dialect-neutral model shared by every source |
+| `gen.ParseSchemaJSON` (`squill-schema/1`) | ✅ | unknown keys, missing `nullable`, bad format, trailing data, duplicate tables/columns, NUL names are errors |
+| `gen.ParseDDL` (PostgreSQL) | ✅ | positioned lexer/parser for the documented subset; allowlisted no-ops; everything else fails closed. Other dialects `0.3.5` |
+| `gen.HarvestSQL`, `gen.ParseHarvest` (`squill-harvest/1`) | ✅ | print-only introspection SQL (PostgreSQL) + TSV stream parsing (headers `#squill-harvest/1`, `#dialect`) |
+| `gen.ParseSchemaDocument` | ✅ | `-json` auto-detection: `{` = JSON document, else harvest TSV |
+| `gen.MergeSchemas` | ✅ | apply several `-ddl` files in order; duplicate tables rejected |
+| `gen.ParseTypeMap`, `gen.LoadTypeMap`, `gen.TypeMap` | ✅ | `catalog/codegen/<dialect>.json` SQL -> Go mapping; import allowlist; unknown types become `[]byte` aliases |
+| `gen.Config`, `gen.Generate` | ✅ | deterministic, `go/format`ed `schema.go` + optional `rows.go`; pointer or `sql.Null[T]` nullability; frozen since `0.3.4` |
+| `gen.Introspect`, `gen.Run`, `gen.ValidateDSN` | ✅ | live introspection through `database/sql`; `env:NAME`/`file:PATH` only; read-only session; one connection; driver linked by the caller |
+| `gen.HarvestFormat`, `gen.SchemaJSONFormat`, `gen.DefaultTimeout`, `gen.NullStyle*`, `gen.DefaultAlias`/`gen.DefaultBytes`, `gen.Filter` | ✅ | constants and filters used by the CLI |
+
+CLI: `cmd/squill-gen` (`-json`, `-ddl`, `-dsn`, `harvest`, `-rows`,
+`-row-suffix`, `-null-style`, `-strict`, `-schema`, `-table`, `-exclude`,
+`-types`, `-timeout`). Validation harness: `scripts/livecheck.ps1` (L3 driver
+parity, throwaway module) and `.github/workflows/codegen-live.yml` (L2, real
+PostgreSQL).
+
+## 9. Where to update what
 
 | Change | Files to touch |
 |---|---|
@@ -400,13 +425,13 @@ every statement it prepared.
 | Coverage/test layers | `docs/reference.md` §10; Pages coverage cards are generated from `coverage.out` on every deploy |
 | Pages layout/content | `internal/site/templates/*.html` + `internal/site` data builders (`cmd/site` is only a thin CLI wrapper; never commit generated `_site` HTML) |
 
-## 9. Security
+## 10. Security
 
 See [`docs/security.md`](security.md): value vs identifier vs syntax positions,
 whitelisting dynamic choices, `Raw`/`RawSQL` rules, LIKE escaping, emulation
 caveats, logging/PII, review checklist.
 
-## 10. Test & coverage map
+## 11. Test & coverage map
 
 Measure: `go test ./... -coverprofile=coverage.out` then `go tool cover -func=coverage.out`.
 Remember: this is **statement coverage of implemented code**, not "all possible

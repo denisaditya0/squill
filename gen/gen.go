@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Null handling styles for nullable columns.
@@ -34,6 +35,13 @@ type Config struct {
 	NullStyle string   // NullStylePointer | NullStyleSQL
 	Strict    bool     // unknown SQL types are errors instead of warnings
 	TypeMap   *TypeMap // required
+
+	// Live introspection (0.3.4): Run uses these to reach a database through
+	// database/sql. The driver is linked by the caller, never by squill.
+	Driver  string        // database/sql driver name, e.g. "pgx"
+	DSN     string        // "env:NAME" or "file:PATH"; literal DSNs are rejected
+	Timeout time.Duration // default 30s
+	Warnf   func(format string, args ...any)
 }
 
 type generator struct {
@@ -71,7 +79,7 @@ type fieldOut struct {
 // bytes, and the result is formatted with go/format.
 func Generate(s Schema, cfg Config) (map[string][]byte, []string, error) {
 	if cfg.TypeMap == nil {
-		return nil, nil, fmt.Errorf("codegen: missing type map")
+		return nil, nil, fmt.Errorf("gen: missing type map")
 	}
 	if err := validPackage(cfg.Package); err != nil {
 		return nil, nil, err
@@ -81,20 +89,20 @@ func Generate(s Schema, cfg Config) (map[string][]byte, []string, error) {
 			cfg.RowSuffix = "Row"
 		}
 		if !validRowSuffix(cfg.RowSuffix) {
-			return nil, nil, fmt.Errorf("codegen: invalid row struct suffix %q", cfg.RowSuffix)
+			return nil, nil, fmt.Errorf("gen: invalid row struct suffix %q", cfg.RowSuffix)
 		}
 	}
 	if cfg.Dialect == "" {
-		return nil, nil, fmt.Errorf("codegen: missing dialect")
+		return nil, nil, fmt.Errorf("gen: missing dialect")
 	}
 	if err := s.Validate(); err != nil {
 		return nil, nil, err
 	}
 	if s.Dialect != cfg.Dialect {
-		return nil, nil, fmt.Errorf("codegen: schema dialect %q does not match config dialect %q", s.Dialect, cfg.Dialect)
+		return nil, nil, fmt.Errorf("gen: schema dialect %q does not match config dialect %q", s.Dialect, cfg.Dialect)
 	}
 	if cfg.TypeMap.Dialect != cfg.Dialect {
-		return nil, nil, fmt.Errorf("codegen: type map dialect %q does not match config dialect %q", cfg.TypeMap.Dialect, cfg.Dialect)
+		return nil, nil, fmt.Errorf("gen: type map dialect %q does not match config dialect %q", cfg.TypeMap.Dialect, cfg.Dialect)
 	}
 	if cfg.NullStyle == "" {
 		cfg.NullStyle = NullStylePointer
@@ -102,7 +110,7 @@ func Generate(s Schema, cfg Config) (map[string][]byte, []string, error) {
 	switch cfg.NullStyle {
 	case NullStylePointer, NullStyleSQL:
 	default:
-		return nil, nil, fmt.Errorf("codegen: unknown null style %q (want %q or %q)", cfg.NullStyle, NullStylePointer, NullStyleSQL)
+		return nil, nil, fmt.Errorf("gen: unknown null style %q (want %q or %q)", cfg.NullStyle, NullStylePointer, NullStyleSQL)
 	}
 
 	g := &generator{
@@ -114,7 +122,7 @@ func Generate(s Schema, cfg Config) (map[string][]byte, []string, error) {
 	}
 	kept := filter(s, Filter{Schemas: cfg.Schema, Tables: cfg.Tables, Exclude: cfg.Exclude})
 	if len(kept) == 0 {
-		return nil, nil, fmt.Errorf("codegen: no tables matched the filters")
+		return nil, nil, fmt.Errorf("gen: no tables matched the filters")
 	}
 
 	var warnings []string
@@ -169,12 +177,12 @@ func filter(s Schema, f Filter) []Namespace {
 }
 
 func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []string, error) {
-	varName := GoName(t.Name)
+	varName := goName(t.Name)
 	if multiNamespace {
-		varName = GoName(ns) + varName
+		varName = goName(ns) + varName
 	}
 	if varName == "" {
-		return tableOut{}, nil, fmt.Errorf("codegen: cannot derive a Go name for table %q", t.Name)
+		return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for table %q", t.Name)
 	}
 	if err := g.reserve(varName, fmt.Sprintf("table %s.%s", ns, t.Name)); err != nil {
 		return tableOut{}, nil, err
@@ -189,9 +197,9 @@ func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []
 	var warnings []string
 	rowIDs := map[string]bool{}
 	for _, col := range t.Columns {
-		fieldName := varName + GoName(col.Name)
+		fieldName := varName + goName(col.Name)
 		if fieldName == varName {
-			return tableOut{}, nil, fmt.Errorf("codegen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
+			return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
 		}
 		if err := g.reserve(fieldName, fmt.Sprintf("column %s.%s.%s", ns, t.Name, col.Name)); err != nil {
 			return tableOut{}, nil, err
@@ -208,12 +216,12 @@ func (g *generator) table(ns string, t Table, multiNamespace bool) (tableOut, []
 		}
 		field := fieldOut{name: fieldName, column: col.Name, goType: goType, imports: imports}
 		if g.cfg.Rows {
-			field.rowField = GoName(col.Name)
+			field.rowField = goName(col.Name)
 			if field.rowField == "" {
-				return tableOut{}, nil, fmt.Errorf("codegen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
+				return tableOut{}, nil, fmt.Errorf("gen: cannot derive a Go name for column %q of %s.%s", col.Name, ns, t.Name)
 			}
 			if rowIDs[field.rowField] {
-				return tableOut{}, nil, fmt.Errorf("codegen: %s.%s: field name %q collides with another column", ns, t.Name, field.rowField)
+				return tableOut{}, nil, fmt.Errorf("gen: %s.%s: field name %q collides with another column", ns, t.Name, field.rowField)
 			}
 			rowIDs[field.rowField] = true
 		}
@@ -228,14 +236,14 @@ func (g *generator) columnType(ns, table string, col Column) (string, []string, 
 		return goType, append(append([]string(nil), imps...), wrapImports...), "", nil
 	}
 	if g.cfg.Strict {
-		return "", nil, "", fmt.Errorf("codegen: unknown SQL type %q for %s.%s.%s (strict mode)", col.SQLType, ns, table, col.Name)
+		return "", nil, "", fmt.Errorf("gen: unknown SQL type %q for %s.%s.%s (strict mode)", col.SQLType, ns, table, col.Name)
 	}
 	goType, alias := g.tm.Unknown(col.SQLType)
 	if alias != "" {
 		base := stripArraySuffix(strings.TrimSpace(col.SQLType))
 		if prev, ok := g.aliases[alias]; ok {
 			if prev != base {
-				return "", nil, "", fmt.Errorf("codegen: SQL types %q and %q both map to alias %q", prev, base, alias)
+				return "", nil, "", fmt.Errorf("gen: SQL types %q and %q both map to alias %q", prev, base, alias)
 			}
 		} else {
 			if err := g.reserve(alias, "type alias for SQL type "+base); err != nil {
@@ -261,7 +269,7 @@ func (g *generator) wrapNullable(goType string, nullable bool) (string, []string
 
 func (g *generator) reserve(name, desc string) error {
 	if prev, ok := g.ids[name]; ok {
-		return fmt.Errorf("codegen: generated identifier %q collides (%s and %s)", name, prev, desc)
+		return fmt.Errorf("gen: generated identifier %q collides (%s and %s)", name, prev, desc)
 	}
 	g.ids[name] = desc
 	return nil
@@ -334,7 +342,7 @@ func (g *generator) render(tables []tableOut) ([]byte, error) {
 
 	out, err := format.Source(b.Bytes())
 	if err != nil {
-		return nil, fmt.Errorf("codegen: generated invalid Go: %w", err)
+		return nil, fmt.Errorf("gen: generated invalid Go: %w", err)
 	}
 	return out, nil
 }
@@ -379,20 +387,20 @@ func defaultSchema(dialect string) string {
 
 func validPackage(name string) error {
 	if name == "" {
-		return fmt.Errorf("codegen: missing package name")
+		return fmt.Errorf("gen: missing package name")
 	}
 	if name == "squill" {
-		return fmt.Errorf("codegen: package name %q would shadow the squill import", name)
+		return fmt.Errorf("gen: package name %q would shadow the squill import", name)
 	}
 	if goKeywords[name] {
-		return fmt.Errorf("codegen: package name %q is a Go keyword", name)
+		return fmt.Errorf("gen: package name %q is a Go keyword", name)
 	}
 	for i, r := range name {
 		switch {
 		case r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z':
 		case r >= '0' && r <= '9' && i > 0:
 		default:
-			return fmt.Errorf("codegen: invalid package name %q", name)
+			return fmt.Errorf("gen: invalid package name %q", name)
 		}
 	}
 	return nil
@@ -446,7 +454,7 @@ func (g *generator) renderRows(tables []tableOut) ([]byte, error) {
 
 	out, err := format.Source(b.Bytes())
 	if err != nil {
-		return nil, fmt.Errorf("codegen: generated invalid Go: %w", err)
+		return nil, fmt.Errorf("gen: generated invalid Go: %w", err)
 	}
 	return out, nil
 }

@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"strings"
@@ -42,7 +42,7 @@ var initialisms = map[string]string{
 // snake_case, kebab-case and spaced names become CamelCase, initialisms are
 // upper-cased, and every non-alphanumeric run acts as a separator. Segments
 // are lower-cased before titling, so output is independent of source casing.
-func GoName(s string) string {
+func goName(s string) string {
 	var b strings.Builder
 	for _, seg := range splitSegments(s) {
 		lower := strings.ToLower(seg)
@@ -80,8 +80,8 @@ func splitSegments(s string) []string {
 // AliasName derives the generated []byte alias name for an unmapped SQL type:
 // "ltree" -> "Ltree", "vector(3)" -> "Vector3",
 // "geometry(Point,4326)" -> "GeometryPoint4326".
-func AliasName(sqlType string) string {
-	out := GoName(sqlType)
+func aliasName(sqlType string) string {
+	out := goName(sqlType)
 	if out == "" {
 		return "Native"
 	}

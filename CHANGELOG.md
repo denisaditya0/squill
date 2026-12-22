@@ -9,8 +9,39 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.4` (`-dsn` + public `squill/gen`) is next; see
+`0.3.4` (public `squill/gen` + `-dsn`) is implemented on `main`; tag pending.
+`0.3.5` (MySQL/SQLite/Oracle DDL + harvest) is next; see
 [`docs/codegen.md`](docs/codegen.md).
+
+### Added - `0.3.4`
+
+- **Public `squill/gen`** (promoted from `internal/codegen`, `Config` frozen):
+  `Schema` model, `ParseSchemaJSON`, `ParseDDL`, `ParseHarvest`,
+  `ParseSchemaDocument`, `HarvestSQL`, `MergeSchemas`, `LoadTypeMap`,
+  `Generate`, and the new `Run`/`Introspect` live path.
+- **`-dsn` live introspection** through `database/sql`: the caller links the
+  driver (`pgx`, `lib/pq`, ...), so squill stays dependency-free. `unknown
+  driver` errors explain how to link one.
+- **DSN policy**: `-dsn env:NAME` or `-dsn file:PATH` only; literal DSNs are
+  rejected before connecting, and errors never repeat the value.
+- **Introspection safety**: one connection, 30s default timeout (`-timeout`),
+  read-only session per dialect, text-only scans, and the same
+  `squill-harvest/1` query as the driver-free `harvest`, so both paths cannot
+  drift.
+- **`internal/fakedriver`**: stdlib-only `database/sql` driver for L0 tests -
+  query recording, programmable rows, no network.
+- **`scripts/livecheck.ps1`**: L3 driver-parity harness; builds a throwaway
+  module with the real driver and calls `gen.Run`.
+- Tests: L0 end-to-end for the live path (read-only statement, query shape,
+  DSN forms, secret-free errors) plus `Run` writing both files with warnings.
+- **Verified against PostgreSQL 16.16**: `pgx` and `lib/pq` produced
+  byte-identical `schema.go` and `rows.go` (L3 parity), matching the committed
+  golden.
+
+### Docs - `0.3.4`
+
+- `docs/reference.md` gains a public `squill/gen` section; README layout lists
+  the package; security notes cover the DSN policy and read-only session.
 
 ## [0.3.3] - 2026-12-22
 

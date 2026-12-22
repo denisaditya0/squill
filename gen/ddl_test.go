@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseDDLMatchesJSONPipeline(t *testing.T) {
-	src, err := os.ReadFile("../../testdata/ddl/pg/schema.sql")
+	src, err := os.ReadFile("../testdata/ddl/pg/schema.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestParseDDLMatchesJSONPipeline(t *testing.T) {
 		t.Fatalf("tables = %d, want 3", got)
 	}
 
-	tm, err := LoadTypeMap("../../catalog/codegen/postgresql.json")
+	tm, err := LoadTypeMap("../catalog/codegen/postgresql.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestParseDDLTypesAndDefaults(t *testing.T) {
 	if cols[2].Default == "" || cols[3].Default != "now()" {
 		t.Errorf("defaults = %q / %q", cols[2].Default, cols[3].Default)
 	}
-	tm, err := LoadTypeMap("../../catalog/codegen/postgresql.json")
+	tm, err := LoadTypeMap("../catalog/codegen/postgresql.json")
 	if err != nil {
 		t.Fatal(err)
 	}

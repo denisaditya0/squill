@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -13,10 +14,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/denisaditya0/squill/internal/codegen"
+	"github.com/denisaditya0/squill/gen"
 )
 
-const version = "0.3.3"
+const version = "0.3.4"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -44,7 +45,7 @@ func runHarvest(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "squill-gen: harvest requires -dialect")
 		return 2
 	}
-	query, err := codegen.HarvestSQL(*dialect, schemas)
+	query, err := gen.HarvestSQL(*dialect, schemas)
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -74,19 +75,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		tables    stringList
 		exclude   stringList
 		jsonPath  = fs.String("json", "", "schema source: squill-schema/1 JSON or squill-harvest/1 TSV")
-		dsn       = fs.String("dsn", "", "live introspection DSN (env:NAME or file:PATH; not implemented in 0.3.0)")
+		dsn       = fs.String("dsn", "", "live introspection DSN: env:NAME or file:PATH (literal DSNs rejected)")
 		driver    = fs.String("driver", "", "database/sql driver name for -dsn")
 		dialect   = fs.String("dialect", "", "dialect id: postgresql, mysql, sqlite, oracle12, oracle11")
 		pkg       = fs.String("pkg", "", "generated package name")
 		out       = fs.String("out", "", "output directory")
 		types     = fs.String("types", "", "type map file (default catalog/codegen/<dialect>.json)")
-		nullStyle = fs.String("null-style", codegen.NullStylePointer, "nullable rendering: pointer or sql")
+		nullStyle = fs.String("null-style", gen.NullStylePointer, "nullable rendering: pointer or sql")
 		rowSuffix = fs.String("row-suffix", "Row", "suffix for row struct names when -rows is set")
 		rows      = fs.Bool("rows", false, "also emit row structs with db tags")
 		strict    = fs.Bool("strict", false, "unknown SQL types are errors")
+		timeout   = fs.Duration("timeout", gen.DefaultTimeout, "live introspection timeout (-dsn)")
 		showVer   = fs.Bool("version", false, "print version and exit")
 	)
-	fs.Var(&ddl, "ddl", "DDL file (repeatable; not implemented in 0.3.0)")
+	fs.Var(&ddl, "ddl", "DDL file (repeatable)")
 	fs.Var(&schemas, "schema", "namespace to include (repeatable; path.Match pattern)")
 	fs.Var(&tables, "table", "table to include (repeatable; path.Match pattern)")
 	fs.Var(&exclude, "exclude", "table to exclude (repeatable; path.Match pattern)")
@@ -125,23 +127,60 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "squill-gen: exactly one source may be given: -json, -ddl or -dsn")
 		return 2
 	}
-	if *dsn != "" {
-		return fail(stderr, fmt.Errorf("-dsn: not implemented in %s (planned for 0.3.4)", version))
-	}
 	if *pkg == "" || *out == "" {
 		fmt.Fprintln(stderr, "squill-gen: -pkg and -out are required")
 		return 2
 	}
-	_ = driver // only meaningful with -dsn
 
-	var schema codegen.Schema
+	if *dsn != "" {
+		if *dialect == "" {
+			fmt.Fprintln(stderr, "squill-gen: -dialect is required with -dsn")
+			return 2
+		}
+		if *driver == "" {
+			fmt.Fprintln(stderr, "squill-gen: -driver is required with -dsn")
+			return 2
+		}
+		if err := gen.ValidateDSN(*dsn); err != nil {
+			return fail(stderr, err)
+		}
+		tm, err := loadTypeMap(*types, *dialect)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		cfg := gen.Config{
+			Dialect:   *dialect,
+			Package:   *pkg,
+			Out:       *out,
+			Schema:    schemas,
+			Tables:    tables,
+			Exclude:   exclude,
+			Rows:      *rows,
+			RowSuffix: *rowSuffix,
+			NullStyle: *nullStyle,
+			Strict:    *strict,
+			TypeMap:   tm,
+			Driver:    *driver,
+			DSN:       *dsn,
+			Timeout:   *timeout,
+			Warnf: func(format string, args ...any) {
+				fmt.Fprintf(stderr, "squill-gen: warning: "+format+"\n", args...)
+			},
+		}
+		if err := gen.Run(context.Background(), cfg); err != nil {
+			return fail(stderr, err)
+		}
+		return 0
+	}
+
+	var schema gen.Schema
 	switch {
 	case *jsonPath != "":
 		data, err := os.ReadFile(*jsonPath)
 		if err != nil {
 			return fail(stderr, err)
 		}
-		schema, err = codegen.ParseSchemaDocument(data, *dialect)
+		schema, err = gen.ParseSchemaDocument(data, *dialect)
 		if err != nil {
 			return fail(stderr, fmt.Errorf("%s: %w", *jsonPath, err))
 		}
@@ -158,30 +197,23 @@ func run(args []string, stdout, stderr io.Writer) int {
 			if err != nil {
 				return fail(stderr, err)
 			}
-			s, err := codegen.ParseDDL(data, *dialect)
+			s, err := gen.ParseDDL(data, *dialect)
 			if err != nil {
 				return fail(stderr, fmt.Errorf("%s: %w", path, err))
 			}
-			schema, err = codegen.MergeSchemas(schema, s)
+			schema, err = gen.MergeSchemas(schema, s)
 			if err != nil {
 				return fail(stderr, err)
 			}
 		}
 	}
 
-	typesPath := *types
-	if typesPath == "" {
-		typesPath = filepath.Join("catalog", "codegen", schema.Dialect+".json")
-	}
-	tm, err := codegen.LoadTypeMap(typesPath)
+	tm, err := loadTypeMap(*types, schema.Dialect)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return fail(stderr, fmt.Errorf("no type map for dialect %q at %s (use -types)", schema.Dialect, typesPath))
-		}
 		return fail(stderr, err)
 	}
 
-	files, warnings, err := codegen.Generate(schema, codegen.Config{
+	files, warnings, err := gen.Generate(schema, gen.Config{
 		Dialect:   schema.Dialect,
 		Package:   *pkg,
 		Out:       *out,
@@ -215,4 +247,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 func fail(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "squill-gen: %v\n", err)
 	return 1
+}
+
+func loadTypeMap(path, dialect string) (*gen.TypeMap, error) {
+	if path == "" {
+		path = filepath.Join("catalog", "codegen", dialect+".json")
+	}
+	tm, err := gen.LoadTypeMap(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("no type map for dialect %q at %s (use -types)", dialect, path)
+		}
+		return nil, err
+	}
+	return tm, nil
 }

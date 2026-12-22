@@ -74,9 +74,11 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `catalog/constructs.json` | inventory of constructs + `implemented`/`planned` status per dialect | 
 | `catalog/functions/*.json` | harvested function snapshots per dialect (see `catalog/SOURCES.md`) |
 | `internal/catalog/` | shared loader/validator/progress report for `catalog/constructs.json` + function snapshots |
-| `internal/codegen/` | codegen model, `squill-schema/1` decoder, naming/type mapping and generator (public `squill/gen` from `0.3.4`) |
-| `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `cmd/squill-gen`) |
-| `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1), `-rows` (0.3.2), `harvest` (0.3.3), `-dsn` (0.3.4) - see [`docs/codegen.md`](docs/codegen.md) |
+| `gen/` | public `squill/gen` codegen package: schema model, `squill-schema/1`/`squill-harvest/1` decoders, DDL parser, naming/type mapping, generator, `Introspect`/`Run` (driver linked by the caller) |
+| `internal/fakedriver/` | stdlib-only `database/sql` driver for codegen L0 tests |
+| `scripts/livecheck.ps1` | L3 driver-parity harness: throwaway module + real driver, never committed |
+| `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `gen`/`cmd/squill-gen`) |
+| `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1), `-rows` (0.3.2), `harvest` (0.3.3), `-dsn` (0.3.4); other-dialect harvest in 0.3.5 - see [`docs/codegen.md`](docs/codegen.md) |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
 | `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |

@@ -336,7 +336,7 @@ type CodegenMapSummary struct {
 	Default string
 }
 
-// codegenAllowedImports mirrors internal/codegen: generated files may only
+// codegenAllowedImports mirrors gen: generated files may only
 // import these stdlib packages.
 var codegenAllowedImports = map[string]bool{
 	"database/sql":  true,

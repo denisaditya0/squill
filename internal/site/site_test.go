@@ -260,7 +260,7 @@ func TestParseExampleFile(t *testing.T) {
 
 func TestExtractExamplesInternalPackages(t *testing.T) {
 	root := t.TempDir()
-	writeTestFile(t, filepath.Join(root, "internal", "codegen", "example_test.go"),
+	writeTestFile(t, filepath.Join(root, "gen", "example_test.go"),
 		"package codegen_test\n\nfunc ExampleParseDDL() {}\n")
 	groups, err := extractExamples(root)
 	if err != nil {

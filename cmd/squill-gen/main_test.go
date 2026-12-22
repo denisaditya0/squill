@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"database/sql/driver"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/denisaditya0/squill/internal/fakedriver"
 )
 
 const (
@@ -32,20 +35,60 @@ func TestRunRequiresExactlyOneSource(t *testing.T) {
 	}
 }
 
-func TestRunUnimplementedSlices(t *testing.T) {
-	cases := []struct {
-		name string
-		args []string
-		want string
-	}{
-		{"dsn", []string{"-dsn", "env:DB"}, "not implemented"},
+func TestRunDSNRequiresDriverAndDialect(t *testing.T) {
+	if code, _, stderr := runGen(t, "-dsn", "env:DB", "-pkg", "p", "-out", t.TempDir()); code != 2 || !strings.Contains(stderr, "-dialect is required") {
+		t.Errorf("missing dialect: code=%d stderr=%q", code, stderr)
 	}
-	for _, c := range cases {
-		args := append(c.args, "-pkg", "p", "-out", t.TempDir())
-		code, _, stderr := runGen(t, args...)
-		if code != 1 || !strings.Contains(stderr, c.want) {
-			t.Errorf("%s: code=%d stderr=%q, want 1/%q", c.name, code, stderr, c.want)
+	if code, _, stderr := runGen(t, "-dsn", "env:DB", "-dialect", "postgresql", "-pkg", "p", "-out", t.TempDir()); code != 2 || !strings.Contains(stderr, "-driver is required") {
+		t.Errorf("missing driver: code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestRunDSNLiteralRejected(t *testing.T) {
+	code, _, stderr := runGen(t,
+		"-dsn", "postgres://user:topsecret@localhost/db",
+		"-driver", "squill-fake", "-dialect", "postgresql", "-pkg", "p", "-out", t.TempDir(),
+	)
+	if code != 1 || !strings.Contains(stderr, "literal DSNs are rejected") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	if strings.Contains(stderr, "topsecret") {
+		t.Errorf("stderr leaked the DSN: %q", stderr)
+	}
+}
+
+func TestRunDSNSuccess(t *testing.T) {
+	fakedriver.Clear()
+	t.Cleanup(fakedriver.Clear)
+	const dsn = "cmd-fake-pg"
+	fakedriver.Set(dsn, func(query string) ([]string, [][]driver.Value, error) {
+		if strings.HasPrefix(query, "SET SESSION CHARACTERISTICS") {
+			return nil, nil, nil
 		}
+		return []string{"squill_harvest"}, [][]driver.Value{
+			{"#dialect\tpostgresql"},
+			{"public\tusers\tid\tbigint\t0\t1\t1"},
+			{"public\tusers\temail\ttext\t1\t0\t2"},
+		}, nil
+	})
+	t.Setenv("SQUILL_CMD_DSN", dsn)
+
+	out := t.TempDir()
+	code, stdout, stderr := runGen(t,
+		"-dsn", "env:SQUILL_CMD_DSN", "-driver", fakedriver.DriverName,
+		"-dialect", "postgresql", "-types", fixtureTypes,
+		"-pkg", "dbschema", "-out", out,
+	)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q", stdout)
+	}
+	src := string(readGenerated(t, out))
+	if !strings.Contains(src, `var Users = squill.NewTable("users")`) ||
+		!strings.Contains(src, `NewField[*string](Users, "email")`) {
+		t.Errorf("generated schema missing users fields:\n%s", src)
 	}
 }
 

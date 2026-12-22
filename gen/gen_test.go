@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"bytes"
@@ -13,12 +13,12 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
-const goldenPath = "../../testdata/codegen/golden/schema.go"
-const goldenRowsPath = "../../testdata/codegen/golden/rows.go"
+const goldenPath = "../testdata/codegen/golden/schema.go"
+const goldenRowsPath = "../testdata/codegen/golden/rows.go"
 
 func baseConfig(t *testing.T) (Schema, Config) {
 	t.Helper()
-	data, err := os.ReadFile("../../testdata/codegen/schema.json")
+	data, err := os.ReadFile("../testdata/codegen/schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func baseConfig(t *testing.T) (Schema, Config) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tm, err := LoadTypeMap("../../catalog/codegen/postgresql.json")
+	tm, err := LoadTypeMap("../catalog/codegen/postgresql.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestGenerateGolden(t *testing.T) {
 		}
 		want, err := os.ReadFile(path)
 		if err != nil {
-			t.Fatalf("golden: %v (run go test ./internal/codegen -update)", err)
+			t.Fatalf("golden: %v (run go test ./gen -update)", err)
 		}
 		if !bytes.Equal(got, want) {
 			t.Errorf("generated %s differs from golden.\n--- got ---\n%s\n--- want ---\n%s", name, got, want)

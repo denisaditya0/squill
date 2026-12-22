@@ -1,17 +1,17 @@
-package codegen_test
+package gen_test
 
 import (
 	"fmt"
 	"log"
 
-	"github.com/denisaditya0/squill/internal/codegen"
+	"github.com/denisaditya0/squill/gen"
 )
 
 // The three sources produce the same Schema, so DDL, JSON and (later) live
 // introspection all flow through one generator.
 
-func demoTypeMap() *codegen.TypeMap {
-	tm, err := codegen.ParseTypeMap([]byte(`{
+func demoTypeMap() *gen.TypeMap {
+	tm, err := gen.ParseTypeMap([]byte(`{
 	  "dialect": "postgresql",
 	  "types": [
 	    {"sql": "bigint", "go": "int64"},
@@ -24,14 +24,14 @@ func demoTypeMap() *codegen.TypeMap {
 	return tm
 }
 
-func demoSchema() codegen.Schema {
-	return codegen.Schema{
+func demoSchema() gen.Schema {
+	return gen.Schema{
 		Dialect: "postgresql",
-		Names: []codegen.Namespace{{
+		Names: []gen.Namespace{{
 			Name: "public",
-			Tables: []codegen.Table{{
+			Tables: []gen.Table{{
 				Name: "users",
-				Columns: []codegen.Column{
+				Columns: []gen.Column{
 					{Name: "id", SQLType: "bigint"},
 					{Name: "email", SQLType: "text", Nullable: true},
 				},
@@ -56,7 +56,7 @@ func ExampleParseSchemaJSON() {
 	    }]
 	  }]
 	}`
-	schema, err := codegen.ParseSchemaJSON([]byte(doc))
+	schema, err := gen.ParseSchemaJSON([]byte(doc))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func ExampleParseDDL() {
 	    id    bigint PRIMARY KEY,
 	    email text   NOT NULL
 	);`
-	schema, err := codegen.ParseDDL([]byte(ddl), "postgresql")
+	schema, err := gen.ParseDDL([]byte(ddl), "postgresql")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -82,14 +82,14 @@ func ExampleParseDDL() {
 }
 
 func ExampleParseDDL_unsupported() {
-	_, err := codegen.ParseDDL([]byte(`CREATE TYPE mood AS ENUM ('sad');`), "postgresql")
+	_, err := gen.ParseDDL([]byte(`CREATE TYPE mood AS ENUM ('sad');`), "postgresql")
 	fmt.Println(err)
 	// Output:
 	// 1:8: unsupported DDL statement CREATE TYPE
 }
 
 func ExampleGenerate() {
-	files, warnings, err := codegen.Generate(demoSchema(), codegen.Config{
+	files, warnings, err := gen.Generate(demoSchema(), gen.Config{
 		Dialect: "postgresql",
 		Package: "dbschema",
 		TypeMap: demoTypeMap(),
@@ -116,7 +116,7 @@ func ExampleGenerate() {
 }
 
 func ExampleGenerate_rows() {
-	files, _, err := codegen.Generate(demoSchema(), codegen.Config{
+	files, _, err := gen.Generate(demoSchema(), gen.Config{
 		Dialect: "postgresql",
 		Package: "dbschema",
 		Rows:    true,

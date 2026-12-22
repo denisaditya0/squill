@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"strings"
@@ -95,7 +95,7 @@ func TestParseTypeMapErrors(t *testing.T) {
 func TestLoadTypeMapRepoData(t *testing.T) {
 	// The committed maps must parse and stay aligned with the catalog.
 	for _, dialect := range []string{"postgresql", "mysql", "sqlite", "oracle12", "oracle11"} {
-		m, err := LoadTypeMap("../../catalog/codegen/" + dialect + ".json")
+		m, err := LoadTypeMap("../catalog/codegen/" + dialect + ".json")
 		if err != nil {
 			t.Fatalf("%s: %v", dialect, err)
 		}

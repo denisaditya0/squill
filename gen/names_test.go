@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import "testing"
 
@@ -16,8 +16,8 @@ func TestGoName(t *testing.T) {
 		{"___", ""},
 	}
 	for _, c := range cases {
-		if got := GoName(c.in); got != c.want {
-			t.Errorf("GoName(%q) = %q, want %q", c.in, got, c.want)
+		if got := goName(c.in); got != c.want {
+			t.Errorf("goName(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -29,8 +29,8 @@ func TestGoNameStableCase(t *testing.T) {
 		{"users", "USERS"},
 		{"Users", "uSERS"},
 	} {
-		if a, b := GoName(pair[0]), GoName(pair[1]); a != b {
-			t.Errorf("GoName(%q)=%q and GoName(%q)=%q differ", pair[0], a, pair[1], b)
+		if a, b := goName(pair[0]), goName(pair[1]); a != b {
+			t.Errorf("goName(%q)=%q and goName(%q)=%q differ", pair[0], a, pair[1], b)
 		}
 	}
 }
@@ -43,8 +43,8 @@ func TestAliasName(t *testing.T) {
 		{"", "Native"},
 	}
 	for _, c := range cases {
-		if got := AliasName(c.in); got != c.want {
-			t.Errorf("AliasName(%q) = %q, want %q", c.in, got, c.want)
+		if got := aliasName(c.in); got != c.want {
+			t.Errorf("aliasName(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

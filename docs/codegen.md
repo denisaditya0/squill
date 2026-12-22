@@ -1,7 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.3` released** (`v0.3.0`-`v0.3.3`). Remaining slices
-`0.3.4`-`0.3.6` (see [Slices](#slices)). Companion to
+Status: **`0.3.0`-`0.3.3` released** (`v0.3.0`-`v0.3.3`); **`0.3.4`** (public
+`gen` + `-dsn`) implemented on `main`, tag pending. Remaining slices
+`0.3.5`-`0.3.6` (see [Slices](#slices)). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -19,8 +20,8 @@ compiler, reviewed like any other code.
    - **`-dsn`** - a live database through `database/sql`.
 
 `0.3.0` implements `-json`; `0.3.1` adds the PostgreSQL `-ddl` parser; `0.3.3`
-adds `harvest` (PostgreSQL). `-dsn` fails closed with a `not implemented in
-<version> (planned for <version>)` diagnostic until its slice lands.
+adds `harvest` (PostgreSQL); `0.3.4` adds `-dsn` and promotes the generator to
+public **`squill/gen`**.
 2. Zero third-party dependencies in this module. A database driver is linked
    by the *caller*, never by squill (see [`-dsn`](#-dsn-live-introspection)).
 3. Deterministic, `gofmt`-clean output: regenerating against the same input is
@@ -60,10 +61,10 @@ Applies [`docs/security.md`](security.md) §8:
 
 ## Package layout
 
-| Release | Layout |
+| Phase | Layout |
 |---|---|
 | `0.3.0`-`0.3.3` | `internal/codegen` (model, sources, generator) + `cmd/squill-gen` (thin CLI) |
-| `0.3.4`+ | `internal/codegen` promoted to public **`squill/gen`**; `cmd/squill-gen` stays a thin wrapper; `gen.Config` frozen at `0.3.4` |
+| `0.3.4`+ | **`gen/`** = public `github.com/denisaditya0/squill/gen`; `cmd/squill-gen` stays a thin wrapper; `gen.Config` is frozen at `0.3.4` |
 
 Keeping the API internal until the live path exists avoids freezing `Config`
 against an incomplete picture, and avoids documenting a public package twice.
@@ -130,8 +131,22 @@ one shape:
 ```text
 squill-gen: schema.sql:12:5: unsupported DDL statement "CREATE INDEX"
 squill-gen: warning: unknown SQL type "ltree" for public.docs.path (generated as Ltree)
-squill-gen: codegen: generated identifier "UsersID" collides (column users.id and column users.i_d)
+squill-gen: gen: generated identifier "UsersID" collides (column users.id and column users.i_d)
 ```
+
+### Build integration
+
+`go:generate` is the Go equivalent of the jOOQ Maven/Gradle plugins - pin the
+generator version in the directive:
+
+```go
+//go:generate go run github.com/denisaditya0/squill/cmd/squill-gen@v0.3.4 -ddl schema.sql -dialect postgresql -pkg dbschema -out ./dbschema -rows
+```
+
+For live introspection, `go run` cannot link a driver squill does not require,
+so keep a tiny `tools/gen/main.go` in your module (see [`-dsn`](#-dsn-live-introspection-through-databasesql))
+and point the directive at it (`go run ./tools/gen`). That keeps the driver in
+your module, pinned by your `go.mod`, exactly like `jooqCodegen("...")`.
 
 ## Schema model
 
@@ -285,7 +300,6 @@ are already audited and needs no new dependency.
 `0.3.4` adds the one-command form. It works **only** if the caller linked a
 driver, which is the Go equivalent of jOOQ's `jooqCodegen("...")` dependency
 scoping:
-
 ```go
 // The user's own module owns the driver. squill never does.
 package main
@@ -310,27 +324,44 @@ func main() {
 }
 ```
 
-Without a linked driver, the error is the standard `database/sql` one, and the
-doc tells the user what to do:
+Without a linked driver, the error names the problem and the fix (checked by
+tests):
 
 ```text
-squill-gen: sql: unknown driver "pgx" (forgotten import?) - build your own main
-importing a driver; see docs/codegen.md §-dsn
+squill-gen: gen: driver "pgx" is not linked into this binary (sql: unknown
+driver "pgx" (forgotten import?)); build your own main importing a driver -
+see docs/codegen.md §-dsn
 ```
+
+The DSN is never accepted literally:
+
+- `-dsn env:NAME` reads the environment variable `NAME`.
+- `-dsn file:PATH` reads the first line of a file (e.g. a mounted secret).
+- Anything else (`postgres://user:pw@...`) is rejected before any connection
+  attempt, so credentials cannot leak through `ps` or shell history. Errors
+  repeat the driver name and rule, never the DSN value (tested).
+
+Driver naming is the driver's, not the module's: `pgx` registers `pgx`,
+`lib/pq` registers `postgres`, `modernc.org/sqlite` registers `sqlite`.
 
 Operational rules:
 
-- Exactly one connection: `SetMaxOpenConns(1)`, `SetConnMaxIdleTime(0)`,
-  `defer db.Close()`, context deadline (default 30s).
+- Exactly one connection (`SetMaxOpenConns(1)`), closed via `defer db.Close()`,
+  with a context deadline (default 30s, `-timeout`).
 - Session set read-only per dialect before introspection:
   PostgreSQL `SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY`;
   MySQL `SET SESSION TRANSACTION READ ONLY`; SQLite `PRAGMA query_only=ON`;
-  Oracle `SET TRANSACTION READ ONLY`.
-- Every introspection scan target is text (`[]byte`/`string`/`sql.NullString`),
-  never a driver-typed value - this is what keeps the fake-driver tests
-  faithful and driver variance out of generated code.
-- Errors name the failed query (a short constant label), never the DSN, never
-  bound values.
+  Oracle `SET TRANSACTION READ ONLY`. The same `squill-harvest/1` query as
+  `harvest` is executed, so the two paths cannot drift.
+- Every introspection scan target is `sql.NullString` - text only, never a
+  driver-typed value. This keeps the fake-driver tests faithful and keeps
+  driver variance out of generated code.
+- Errors name the failing step (read-only session, introspection query), never
+  the DSN, never bound values.
+
+Parity is verified with `scripts/livecheck.ps1`, which builds a throwaway
+module with the driver linked and calls `gen.Run`: against PostgreSQL 16.16,
+**`pgx` and `lib/pq` produced byte-identical `schema.go` and `rows.go`**.
 
 ## DDL subset
 
@@ -609,12 +640,13 @@ README matrix sync).
 | `0.3.1` | **implemented** - PostgreSQL `-ddl` parser (positioned lexer, allowlist, fail-closed diagnostics, `ALTER ... ADD COLUMN`, `MergeSchemas` for multiple files) | DDL fixture generates the identical `schema.go` as the JSON pipeline; one error test per rejected form; CLI equivalence test |
 | `0.3.2` | **implemented** - `rows.go`: one struct per table, `db:"column"` tags, pointer/`sql.Null[T]` nullable fields, `-row-suffix` (no singularization) | golden `rows.go`; compile+run test reflects every tag; CLI tests for suffix/null-style and collision failure |
 | `0.3.3` | **implemented** - `harvest` (PostgreSQL): schema-scoped read-only SQL emitting a `squill-harvest/1` row stream, plus TSV parsing/auto-detection in `-json` | harvest TSV fixture generates the identical `schema.go` as the JSON/DDL fixtures; L2 `Codegen live` workflow (psql → `-json` → golden diff) |
-| `0.3.4` | `-dsn` via `database/sql`, public `squill/gen`, `go tool`/`go:generate` recipe, `internal/fakedriver` extraction | L0 tests for the full live path; L3 parity recorded in release notes |
+| `0.3.4` | **implemented** - public `squill/gen` with frozen `Config`; `Introspect`/`Run` through `database/sql` (`env:`/`file:` DSNs, read-only session, 30s default, one connection, driver hint); `internal/fakedriver` for L0 tests; `scripts/livecheck.ps1` | L0 tests cover the live path end to end; L3 parity run: `pgx` and `lib/pq` generated byte-identical files against PostgreSQL 16.16; literal DSN rejected and no secret in errors |
 | `0.3.5` | MySQL, SQLite, Oracle DDL and `harvest` SQL; per-dialect TSV fixtures | per-dialect DDL corpora and goldens; identical struct/tag behaviour across dialects |
 | `0.3.6` | Hardening: fuzz targets, no-secret tests, L2 nightly stable, Pages codegen section | `go test -run Fuzz -fuzz FuzzDDL`; secrets test; docs complete |
 
-Approval gates are unchanged: every tag needs explicit approval, and `0.3.4`
-additionally needs sign-off on promoting `internal/codegen` to a public API.
+Approval gates are unchanged: every tag needs explicit approval. `0.3.4`
+already carries the public-API promotion; future `gen.Config` changes are
+breaking and need the same sign-off.
 
 ## Open questions
 

@@ -1,4 +1,4 @@
-package codegen
+package gen
 
 import (
 	"bytes"
@@ -133,7 +133,7 @@ func (m *TypeMap) Unknown(sqlType string) (goType, alias string) {
 	if m.Default == DefaultBytes {
 		return strings.Repeat("[]", dims) + "[]byte", ""
 	}
-	alias = AliasName(t)
+	alias = aliasName(t)
 	return strings.Repeat("[]", dims) + alias, alias
 }
 
