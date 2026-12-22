@@ -23,9 +23,21 @@ tag versions both (see *Versioning* at the bottom).
   a valid `From` operand, but the output column belongs to no table, and
   `Table.Col` qualified it as `"scenario_name"."scenario_name"`.
 - `squill.NewUnqualifiedField[T](name)` - a typed column that renders without a table qualifier (`"updated_at"`, not `"t"."updated_at"`), keeping typed comparisons (`Eq`/`Lt`/`In`/`IsNull`). For single-table UPDATE/DELETE and upsert tails; a multi-table statement makes it ambiguous and the server rejects it. `C(name)` remains the untyped form.
-- `docs/sql-corpus.md` + `testdata/sql/corpus/*.sql` — the raw statements from
+- `docs/sql-corpus.md` + `testdata/sql/corpus/*.sql` - the raw statements from
   the two evaluating services, one line per construct with a status
   (`typed`, `fragment`, `raw`). Doubles as parser input for `0.6.0`.
+- `pg.Ago` / `oracle.Ago` / `mysql.Ago` - "n <unit> in the past" as an
+  expression: `updatedAt.LtExpr(pg.Ago(35, squill.IntervalMinute))` renders
+  `"updated_at" < (now() - INTERVAL '35' MINUTE)`. MySQL uses its own unquoted
+  form (`INTERVAL 35 MINUTE`, inlined, as jOOQ does); an unknown unit fails
+  closed. Replaces the `Sprintf` + `Raw` reclaim windows in a real port.
+
+### Internal
+
+- Catalog gained the constructs the added nodes implied: `expr.col_unqualified`,
+  `expr.interval_arithmetic`, `expr.array_subscript`, and one tracked gap -
+  `expr.any_array_param` (a bound `col = ANY(array)`, which `.In(...)` does not
+  express) - 224/225 implemented (99.6%).
 
 ## [0.3.10] - 2026-12-22
 
