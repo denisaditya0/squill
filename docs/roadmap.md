@@ -119,8 +119,9 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.2` | Codegen (`cmd/squill-gen`) slice 3: `rows.go` row structs with `db` tags for `exec.StructScan`, `-row-suffix`, nullable pointer/`sql.Null[T]` fields | released (`v0.3.2`) |
 | `0.3.3` | Codegen (`cmd/squill-gen`) slice 4: `harvest` (PostgreSQL) emits read-only `squill-harvest/1` SQL, `-json` auto-detects TSV, `Codegen live` workflow | released (`v0.3.3`; verified against PostgreSQL 16.16) |
 | `0.3.4` | Codegen (`cmd/squill-gen`) slice 5: public `squill/gen` (`Config` frozen), `-dsn` live introspection via `database/sql` (`env:`/`file:` DSNs, read-only session, driver hint), `internal/fakedriver` L0 tests, `scripts/livecheck.ps1` | released (`v0.3.4`; pgx == lib/pq parity verified against PostgreSQL 16.16) |
-| `0.3.5` | Codegen (`cmd/squill-gen`) slice 6: `harvest` for MySQL, SQLite and Oracle 12c/11g (dialect-aware `-schema`, documented client pipelines) | implemented on `main` (tag pending; sqlite3 + MySQL 8.4 live-verified, Oracle unit-tested) |
-| `0.3.6`-`0.3.7` | Codegen continued per [`codegen.md`](codegen.md): DDL for the remaining dialects, hardening | in progress |
+| `0.3.5` | Codegen (`cmd/squill-gen`) slice 6: `harvest` for MySQL, SQLite and Oracle 12c/11g (dialect-aware `-schema`, documented client pipelines) | released (`v0.3.5`; sqlite3 + MySQL 8.4 live-verified, Oracle unit-tested) |
+| `0.3.6` | Codegen slice 7: DDL for MySQL/SQLite/Oracle (quoting, identity, table options), Oracle harvest live retry | in progress |
+| `0.3.7` | Hardening: fuzz, no-secret tests, L2 workflow for the new dialects, Pages codegen section | planned |
 | `0.4.0` | **Pre-1.0 API hardening + conformance** (last window for breaking changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`; typed `Where(...Expr)`; real-engine conformance tests. See the handoff below | planned |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |

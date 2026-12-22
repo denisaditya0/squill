@@ -346,18 +346,14 @@ capability matrix as the single source of truth.
 
 Next (ordered, each handed off before release):
 
-- `0.3.0`-`0.3.4` (**released**: `v0.3.0`-`v0.3.4`) - `cmd/squill-gen`:
+- `0.3.0`-`0.3.5` (**released**: `v0.3.0`-`v0.3.5`) - `cmd/squill-gen`:
   `squill-schema/1` JSON -> generated `schema.go` (`Table`/`Field` constants)
   with dialect type maps in `catalog/codegen/`, the PostgreSQL `-ddl` parser
   (allowlist, fail-closed diagnostics), `-rows` row structs with `db` tags for
-  `exec.StructScan`, driver-free `harvest` (PostgreSQL, verified live), and the
+  `exec.StructScan`, driver-free `harvest` for all five dialects, and the
   public `squill/gen` package with `-dsn` introspection (pgx/lib/pq parity).
-- `0.3.5` (implemented on `main`, tag pending) - `harvest` for MySQL, SQLite
-  and Oracle 12c/11g: the same `squill-harvest/1` stream, dialect-aware
-  `-schema`, documented `mysql -N -B -r` / `sqlite3` / `sqlplus` pipelines.
-  SQLite and MySQL 8.4 output verified live against the fixtures.
 - `0.3.6`-`0.3.7` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
-  DDL for the remaining dialects, hardening.
+  DDL for MySQL/SQLite/Oracle, hardening.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

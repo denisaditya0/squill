@@ -9,11 +9,16 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.5` (harvest for MySQL/SQLite/Oracle) is implemented on `main`; tag
-pending. `0.3.6` (DDL for the remaining dialects) is next; see
-[`docs/codegen.md`](docs/codegen.md).
+`0.3.6` (DDL for MySQL/SQLite/Oracle, plus a read-only Oracle harvest retry) is
+next; see [`docs/codegen.md`](docs/codegen.md).
 
-### Added - `0.3.5`
+## [0.3.5] - 2026-12-22
+
+Codegen slice 6: `harvest` for MySQL, SQLite and Oracle 12c/11g, so all five
+dialects can generate schema code from a live database without a Go driver. No
+public Go API changes.
+
+### Added
 
 - **`harvest` for MySQL, SQLite and Oracle 12c/11g**: schema-scoped read-only
   SQL emitting the same `squill-harvest/1` stream as PostgreSQL - one row per
