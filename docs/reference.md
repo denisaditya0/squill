@@ -122,7 +122,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 
 | Kind | API | Status | Notes |
 |---|---|---|---|
-| Table | `T(name)` / `NewTable(name)` / `TIn(schema, name)`, `t.InSchema(schema)`, `t.As(alias)`, `t.Col(name)`, `t.Name()`, `t.Schema()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle; schema-qualified tables render `"schema"."table"` and qualify columns as `"schema"."table"."col"` (or the alias when set) |
+| Table | `T(name)` / `NewTable(name)` / `TIn(schema, name)`, `t.InSchema(schema)`, `t.As(alias)`, `t.Col(name)`, `C(name)` (unqualified, for set-returning-function output), `t.Name()`, `t.Schema()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle; schema-qualified tables render `"schema"."table"` and qualify columns as `"schema"."table"."col"` (or the alias when set) |
 | Typed value | `Value[T]`, `NewField[T](table, "col")`, `NewValue[T](expr)` | ✅ | `Field[T]` = `Value[T]`; predicates check `T` |
 | Comparison predicates | `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte` | ✅ | bind `T` value |
 | Comparisons | `EqField`, `NeField`, `EqExpr` | ✅ | joins / correlated subqueries / any typed value |

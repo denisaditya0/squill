@@ -10,10 +10,20 @@ tag versions both (see *Versioning* at the bottom).
 ## [Unreleased]
 
 `0.4.0` (parameter budgets, chunking and real-engine conformance) is next and is
-**additive** — no signature changes. See
+**additive** - no signature changes. See
 [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
+
+### Added
+
+- `squill.C(name)` — an unqualified, dialect-quoted column. It is the missing
+  half of the set-returning-function shape: `As(Func(...), "scenario_name")` is
+  a valid `From` operand, but the output column belongs to no table, and
+  `Table.Col` qualified it as `"scenario_name"."scenario_name"`.
+- `docs/sql-corpus.md` + `testdata/sql/corpus/*.sql` — the raw statements from
+  the two evaluating services, one line per construct with a status
+  (`typed`, `fragment`, `raw`). Doubles as parser input for `0.6.0`.
 
 ## [0.3.10] - 2026-12-22
 
