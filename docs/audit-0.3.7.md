@@ -54,7 +54,12 @@ Current benchmark results (Ryzen 5 5500U, local): parse 10k-column harvest
 8000 columns ~162 ms (dominated by `go/format`, which is the deterministic-output
 guarantee). These run only when invoked explicitly (`go test ./gen -bench .`).
 
-## Deferred to `0.4.0` (and later)
+## Deferred — `0.3.9` exec slice, then `0.4.0` (and later)
+
+The two `exec` bullets under *Performance* are the **`0.3.9`** slice, not
+`0.4.0`: they are non-breaking, and shipping them *released* keeps the breaking
+`0.4.0` PRs from stacking on an unreleased refactor. Everything else here stays
+deferred to `0.4.0`/later.
 
 ### Security / CI
 
@@ -69,9 +74,9 @@ guarantee). These run only when invoked explicitly (`go test ./gen -bench .`).
 
 ### Performance
 
-- `exec.StructScan`/`StructAll` recompute `rows.Columns()`, destination slices and
+- **`0.3.9`** — `exec.StructScan`/`StructAll` recompute `rows.Columns()`, destination slices and
   reflections per row; cache the column→field plan per result-set shape.
-- `exec.StmtCache` holds a mutex across `PrepareContext` and grows without bound
+- **`0.3.9`** — `exec.StmtCache` holds a mutex across `PrepareContext` and grows without bound
   (paginated SQL produces distinct keys); use `sync.Once`-per-key and document or
   bound growth.
 - `internal/site` coverage parsing recomputes package names per line and

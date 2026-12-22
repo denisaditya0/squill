@@ -9,10 +9,17 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.4.0` (interop + pre-1.0 API hardening, including the deferred audit items)
-is next; see [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
+`0.4.0` (pre-1.0 API hardening + real-engine conformance, including the
+remaining deferred audit items) is next; see
+[`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
 [`docs/roadmap.md`](docs/roadmap.md) and
 [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md).
+
+## [0.3.9] - 2026-12-22
+
+Post-audit `exec` hardening: struct scanning resolves its column→field plan
+once per result set, and the prepared-statement cache no longer serialises
+unrelated statements. No breaking change.
 
 ### Added
 
@@ -26,14 +33,14 @@ is next; see [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md),
 
 - `exec.StmtCache` prepares outside the cache lock (no unrelated statement
   queues behind a slow prepare), same-SQL waiters abandon the wait when their
-  context is done, and a failed prepare is no longer cached. `Close` during an
-  in-flight prepare closes the racing statement and returns
-  `ErrStmtCacheClosed` to that caller.
+  context is done, and a failed prepare is no longer cached.
 - `exec.StructAll` resolves the column→field mapping once per result set and
   reuses one destination slice across rows: scanning 100 rows drops from 219 to
   22 allocations per query. The mapping is cached per struct type and column
   shape (bounded at 32 shapes per type). Results are unchanged, including
   embedded-pointer fields, which are still allocated per row.
+- `StmtCache.Close` during an in-flight prepare closes the racing statement and
+  returns `ErrStmtCacheClosed` to that caller.
 
 ## [0.3.8] - 2026-12-22
 

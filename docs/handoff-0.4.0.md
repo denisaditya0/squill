@@ -10,11 +10,12 @@ does not relax any rule there.
 
 | Item | State |
 |---|---|
-| Latest release | `v0.3.8` (tag + GitHub Release), all `v0.3.0`–`v0.3.8` published |
+| Latest release | `v0.3.9` (tag + GitHub Release), all `v0.3.0`–`v0.3.9` published |
+| In progress | `0.4.0` audit batch 2 — core render micro-allocations, `internal/site`/`internal/catalog` alloc fixes |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 221/221 implemented (100%) across PostgreSQL, MySQL, SQLite, Oracle 12c/11g |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
-| Coverage (Pages) | overall 85.4%; squill 89.1, exec 87.2, gen 84.4, cmd/catalog 67.6, cmd/squill-gen 85.1, internal/catalog 86.2, internal/site 87.3 |
+| Coverage (Pages) | overall 85.7%; squill 89.1, exec 88.0, gen 84.8, cmd/catalog 67.6, cmd/squill-gen 86.0, internal/catalog 86.8, internal/site 88.3 |
 | Feature matrix | 111 features × 5 dialects, computed from `features.go` |
 | `go.mod` | `go 1.27`, no requirements |
 
@@ -32,8 +33,10 @@ API as frozen until `1.0.0`. Scope:
    `InsertBuilder.Chunked`, `InChunked`).
 2. **Typed conditions** (`Where`/`Having`/DML `Where` take `...Expr`).
 3. **Real-engine conformance** in a nested module with drivers, tiered CI.
-4. **Deferred audit fixes** (performance/security items listed in
-   [`audit-0.3.7.md`](audit-0.3.7.md) §Deferred).
+4. **Remaining audit fixes** (performance/security items listed in
+   [`audit-0.3.7.md`](audit-0.3.7.md) §Deferred). The two `exec` items
+   (`StructScan`/`StructAll` plan caching, `StmtCache` lock scope) are the
+   **`0.3.9`** slice; everything else still lands here.
 5. **Docs/coverage finish**: migration guide, reference updates, coverage floors,
    README matrix regeneration.
 
@@ -129,9 +132,12 @@ Tasks:
 - **Approval gate**: adding any driver / nested module needs explicit approval
   (record it in the PR/commit message).
 
-### W4 — Deferred audit fixes (from `audit-0.3.7.md`)
+### W4 — Remaining audit fixes (from `audit-0.3.7.md`)
 
-Do these **before** the API work; they touch internals and keep `0.4.0` honest.
+The first two `exec` bullets are the **`0.3.9`** slice (`StructScan` plan
+caching, `StmtCache` lock scope + bounding; see `CHANGELOG`). What remains
+below still lands **before** the API work: it touches internals and keeps
+`0.4.0` honest.
 
 - `exec/scan.go`: cache column→field plan (struct type + column signature),
   reuse `dest []any`; `rows.Columns()` once per result set.
@@ -165,19 +171,20 @@ Do these **before** the API work; they touch internals and keep `0.4.0` honest.
 
 ## 5. Suggested order of PRs
 
-1. **Audit batch 1**: `exec.StructScan` plan caching + `StmtCache` lock scope;
-   tests + benchmarks. (No API change.)
-2. **Audit batch 2**: core render micro-allocations + benchmark gaps;
+Audit batch 1 is the **`0.3.9`** slice (`exec.StructScan`/`StructAll` plan
+caching, `StmtCache` lock scope + bounding). The order below starts at batch 2.
+
+1. **Audit batch 2**: core render micro-allocations + benchmark gaps;
    site/catalog allocation fixes. (No API change.)
-3. **CI batch**: dedupe workflows, Pages token scoping, `-race` in unit CI,
+2. **CI batch**: dedupe workflows, Pages token scoping, `-race` in unit CI,
    nightly fuzz. (No API change.)
-4. **`cmd/catalog` tests + coverage floors** (raise 67.6% first).
-5. **W1 parameter budget** (feature/no breaking semantics; chunking API is
+3. **`cmd/catalog` tests + coverage floors** (raise 67.6% first).
+4. **W1 parameter budget** (feature/no breaking semantics; chunking API is
    additive).
-6. **W2 typed conditions** (the actual breaking PR; separate commit, migration
+5. **W2 typed conditions** (the actual breaking PR; separate commit, migration
    guide in the same PR).
-7. **W3 conformance module + workflow** (drivers isolate; approval gate).
-8. **Docs/release prep**, then tag `v0.4.0` only with approval.
+6. **W3 conformance module + workflow** (drivers isolate; approval gate).
+7. **Docs/release prep**, then tag `v0.4.0` only with approval.
 
 Each PR keeps the full DoD green; do not stack breaking changes on top of an
 unreleased audit fix.
@@ -194,9 +201,11 @@ go test ./gen -run '^$' -fuzz FuzzParseDDL -fuzztime 10s
 go test ./... -count=1 -race          # cheap subset acceptable
 ```
 
-Coverage: use an **absolute** profile path (`go test ./... -count=1
--coverprofile=$env:TEMP\cov.out`); relative `coverage.out` has silently failed
-to appear in this environment. Site preview:
+Coverage: use an **absolute** profile path with the variable expanded by the
+shell, e.g. `go test ./... -count=1 -coverprofile="C:\Temp\cov.out"`; a relative
+`coverage.out` has silently failed to appear here, and `-coverprofile=$env:TEMP\cov.out`
+reaches the tool as a literal `$env:TEMP\cov.out` in non-interactive shells
+(quote it, or hardcode the absolute path). Site preview:
 
 ```powershell
 go run ./cmd/site -out $env:TEMP\site -coverage $env:TEMP\cov.out
@@ -241,7 +250,8 @@ on alternate ports:
 - [ ] W2: typed condition methods, all call sites/examples migrated,
       `docs/migrating-from-go-sqlbuilder.md`, goldens unchanged.
 - [ ] W3: nested conformance module, PR/nightly tiers, approval recorded.
-- [ ] W4: audit batches landed with tests/benchmarks; CI dedupe/token scoping.
+- [ ] W4: remaining audit fixes landed with tests/benchmarks; CI
+      dedupe/token scoping. (Audit batch 1 is the `0.3.9` slice.)
 - [ ] Coverage: floors met, `cmd/catalog` ≥90%, cards still generated.
 - [ ] DoD: `gofmt`, `vet`, `test`, catalog, README matrix, `-race`, fuzz run.
 - [ ] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
