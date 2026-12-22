@@ -352,7 +352,7 @@ Next (ordered, each handed off before release):
   (allowlist, fail-closed diagnostics), `-rows` row structs with `db` tags for
   `exec.StructScan`, driver-free `harvest` for all five dialects, and the
   public `squill/gen` package with `-dsn` introspection (pgx/lib/pq parity).
-- `0.3.6` (implemented on `main`, tag pending) - `-ddl` for MySQL, SQLite and
+- `0.3.6` (**released**: `v0.3.6`) - `-ddl` for MySQL, SQLite and
   Oracle 12c/11g: backticks, `AUTO_INCREMENT`/`AUTOINCREMENT`, inline keys,
   MySQL table options, `WITHOUT ROWID`/`STRICT`, Oracle `USING INDEX`/physical
   options, `USE db;` and explicit namespace rules. Oracle 26ai and 11g XE

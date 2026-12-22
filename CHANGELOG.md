@@ -9,11 +9,16 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.6` (DDL for MySQL/SQLite/Oracle + Oracle harvest live check) is implemented
-on `main`; tag pending. `0.3.7` (hardening) is next; see
-[`docs/codegen.md`](docs/codegen.md).
+`0.3.7` (hardening: fuzz, no-secret tests, L2 workflow for all dialects, Pages
+codegen section) is next; see [`docs/codegen.md`](docs/codegen.md).
 
-### Added - `0.3.6`
+## [0.3.6] - 2026-12-22
+
+Codegen slice 7: `-ddl` for MySQL, SQLite and Oracle 12c/11g, explicit namespace
+rules, and a live Oracle harvest check on 26ai Free and 11g XE. No public Go API
+changes.
+
+### Added
 
 - **`-ddl` for MySQL, SQLite and Oracle 12c/11g**: the same positioned parser
   and fail-closed diagnostics as PostgreSQL, with dialect-aware grammar.
@@ -37,7 +42,7 @@ on `main`; tag pending. `0.3.7` (hardening) is next; see
   made 11g sit for minutes); and `SYS.ARGUMENT$` (`PROCEDURE$` vs `PROCEDURE#`)
   correctly trips the identifier-collision error.
 
-### Fixed - `0.3.6`
+### Fixed
 
 - **MySQL DDL types leaked `AUTO_INCREMENT`** into the type text (it was not a
   constraint keyword); it now marks the column as an identity column.
@@ -49,7 +54,7 @@ on `main`; tag pending. `0.3.7` (hardening) is next; see
 - **MySQL table options after `)`** were rejected as "unsupported table
   option"; the documented option set is now parsed and ignored.
 
-### Docs - `0.3.6`
+### Docs
 
 - `codegen.md` DDL section rewritten per dialect, including qualification
   rules; `reference.md`, README and release notes updated. Oracle 26ai and 11g
