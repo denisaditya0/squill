@@ -82,6 +82,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
 | `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |
+| `docs/release-notes/` | one `<tag>.md` per release, byte-identical to the published GitHub release body; `TEMPLATE.md` holds the rules (no version heading, one line per change, `**Diff**` link, upgrade notes) |
 
 ## Playbooks
 

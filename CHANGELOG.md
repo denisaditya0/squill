@@ -757,7 +757,7 @@ Nested-query fixes, the types slice and the full five-dialect type harvest.
 Missing-SQL-feature pass for the core builder plus `exec` additions. No
 intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
 
-### Added ÔÇö core
+### Added - core
 
 - **Schema-qualified identifiers**: `TIn(schema, name)`, `Table.InSchema`,
   `Table.Schema()`; columns qualify as `"schema"."table"."col"` (or the alias).
@@ -800,7 +800,7 @@ intended breaking API changes (Oracle `EXCEPT` now correctly renders `MINUS`).
   `DropIndex(name).IfExists().On(table)` (`FeatureDropIndexIfExists`
   PG/SQLite; MySQL requires `.On(table)`).
 
-### Added ÔÇö `exec`
+### Added - exec
 
 - **Prepared statements**: `exec.Prepare(ctx, p, stmt)` renders and prepares once
   and returns `*exec.Stmt` (`SQL()`, `Exec`, `Query`, `QueryRow`, `Close`), with
