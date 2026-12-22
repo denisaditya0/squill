@@ -775,8 +775,10 @@ missing benchmarks.
   `NEXTVAL`/`CURRVAL`, index `USING`/`CONCURRENTLY`, `WITH CHECK OPTION`,
   schemas, CTE `SEARCH`/`CYCLE`, `SELECT INTO`; catalog 221/221. `0.2.9`:
   joins to `join.go`, conditions to `conditions.go`, DDL split, and two examples
-  batches (42 per-dialect examples). `0.2.10` (current): remaining example
-  layers (`exec`, functions, predicates, set ops, raw/types, DML/DDL extras).
+  batches (42 per-dialect examples). `0.2.10`: final example layers (59
+  per-dialect examples incl. `exec`), custom-dialect builder, and the
+  SQLite/PostgreSQL/MySQL literal and multibyte hardening. With `0.2.x`
+  complete, the next slice is `0.3.0` codegen (`cmd/squill-gen`).
   Each `0.2.x` candidate is handed off for explicit approval before it is
   released.
 - `0.3.0` (planned, after core is complete) - codegen (`cmd/squill-gen`).
