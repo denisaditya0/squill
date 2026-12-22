@@ -105,6 +105,17 @@ type Col struct {
 // Col returns an untyped column reference belonging to t.
 func (t *Table) Col(name string) Col { return Col{table: t, name: name} }
 
+// C returns an unqualified, quoted column reference. Use it for columns that no
+// table owns: the output of a set-returning function in FROM
+//
+//	srf := squill.As(squill.Func[string]("jsonb_array_elements_text", tags), "scenario_name")
+//	db.Select(squill.C("scenario_name")).From(srf)
+//
+// or a column of a dialect-specific construct the builder has no node for.
+// Unlike Table.Col it never emits a qualifier, so the identifier is still
+// quoted per dialect (unlike a Raw fragment).
+func C(name string) Col { return Col{name: name} }
+
 func (c Col) writeSQL(ctx *ctx) {
 	if !ctx.unqualified && c.table != nil && c.table.ref() != "" {
 		c.table.writeTableRef(ctx)
