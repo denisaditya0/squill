@@ -10,6 +10,12 @@ that actually stress the builder. Two uses:
    (`testdata/sql/corpus/*.sql`) and must re-render it for the same dialect
    before it is allowed to claim support.
 
+Adding a construct: follow
+[`testdata/sql/corpus/README.md`](../testdata/sql/corpus/README.md) — next free
+tag, one statement per tag, a matching row below, then
+`go test . -run TestCorpus` (the corpus and this file are checked against each
+other in both directions).
+
 Status legend:
 
 | Status | Meaning |

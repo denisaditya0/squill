@@ -105,3 +105,39 @@ func TestCorpusFilesEndWithNewline(t *testing.T) {
 		}
 	}
 }
+
+// TestCorpusBlocksAreTerminated checks the shape of each tagged block: the tag
+// comment is followed by SQL that ends in ';' before the next tag. A block that
+// runs into the next one (or has no statement at all) parses ambiguously and a
+// 0.6.0 importer would have to guess.
+func TestCorpusBlocksAreTerminated(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("testdata", "sql", "corpus", "*.sql"))
+	tagLineRe := regexp.MustCompile(`^--\s*([A-Z][0-9]+)\b`)
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", f, err)
+		}
+		var tag, body strings.Builder
+		flush := func() {
+			if tag.Len() == 0 {
+				return
+			}
+			if !strings.Contains(body.String(), ";") {
+				t.Errorf("%s: block %s has no ';'-terminated statement", filepath.Base(f), tag.String())
+			}
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if m := tagLineRe.FindStringSubmatch(line); m != nil {
+				flush()
+				tag.Reset()
+				tag.WriteString(m[1])
+				body.Reset()
+				continue
+			}
+			body.WriteString(line)
+			body.WriteByte('\n')
+		}
+		flush()
+	}
+}
