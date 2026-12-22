@@ -397,7 +397,7 @@ caller to link one.
 |---|---|---|
 | `gen.Schema`, `gen.Namespace`, `gen.Table`, `gen.Column`, `gen.ForeignKey` | ✅ | dialect-neutral model shared by every source |
 | `gen.ParseSchemaJSON` (`squill-schema/1`) | ✅ | unknown keys, missing `nullable`, bad format, trailing data, duplicate tables/columns, NUL names are errors |
-| `gen.ParseDDL` (PostgreSQL) | ✅ | positioned lexer/parser for the documented subset; allowlisted no-ops; everything else fails closed. Other dialects `0.3.5` |
+| `gen.ParseDDL` | ✅ | positioned parser for the documented subset in all five dialects; `primary key`/identity imply NOT NULL; MySQL needs `USE db;` or `db.table`, Oracle needs `SCHEMA.TABLE`; everything else fails closed |
 | `gen.HarvestSQL`, `gen.ParseHarvest` (`squill-harvest/1`) | ✅ | print-only introspection SQL and TSV stream parsing: PostgreSQL, MySQL, SQLite, Oracle 12c/11g |
 | `gen.ParseSchemaDocument` | ✅ | `-json` auto-detection: `{` = JSON document, else harvest TSV |
 | `gen.MergeSchemas` | ✅ | apply several `-ddl` files in order; duplicate tables rejected |

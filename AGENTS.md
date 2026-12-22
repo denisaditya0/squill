@@ -78,7 +78,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `internal/fakedriver/` | stdlib-only `database/sql` driver for codegen L0 tests |
 | `scripts/livecheck.ps1` | L3 driver-parity harness: throwaway module + real driver, never committed |
 | `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `gen`/`cmd/squill-gen`) |
-| `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1), `-rows` (0.3.2), `harvest` (0.3.3), `-dsn` (0.3.4); other-dialect harvest in 0.3.5 - see [`docs/codegen.md`](docs/codegen.md) |
+| `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1 PostgreSQL, 0.3.6 all dialects), `-rows` (0.3.2), `harvest` (0.3.3 PostgreSQL, 0.3.5 all dialects), `-dsn` (0.3.4) - see [`docs/codegen.md`](docs/codegen.md) |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
 | `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |

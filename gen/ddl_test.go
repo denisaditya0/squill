@@ -142,7 +142,6 @@ func TestParseDDLAllowlistedStatements(t *testing.T) {
 		GRANT SELECT ON t TO app;
 		REVOKE ALL ON t FROM app;
 		SET search_path TO public;
-		USE other;
 		DROP TABLE IF EXISTS old, older CASCADE;
 		CREATE SCHEMA IF NOT EXISTS audit;
 		CREATE TABLE t (c int);
@@ -219,8 +218,8 @@ func TestParseDDLPositions(t *testing.T) {
 	}
 }
 
-func TestParseDDLNonPostgres(t *testing.T) {
-	if _, err := ParseDDL([]byte(`CREATE TABLE t (c int);`), "mysql"); err == nil || !strings.Contains(err.Error(), "planned for 0.3.5") {
+func TestParseDDLUnknownDialect(t *testing.T) {
+	if _, err := ParseDDL([]byte(`CREATE TABLE t (c int);`), "nope"); err == nil || !strings.Contains(err.Error(), "unknown dialect") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -247,5 +246,52 @@ func TestMergeSchemas(t *testing.T) {
 	other := Schema{Dialect: "mysql", Names: []Namespace{{Name: "x", Tables: []Table{{Name: "t", Columns: []Column{{Name: "c", SQLType: "int"}}}}}}}
 	if _, err := MergeSchemas(a, other); err == nil || !strings.Contains(err.Error(), "cannot merge") {
 		t.Errorf("dialect merge err = %v", err)
+	}
+}
+
+func TestParseDDLMatchesHarvestPerDialect(t *testing.T) {
+	cases := []struct{ dialect, ddl, tsv string }{
+		{"mysql", "../testdata/ddl/mysql/schema.sql", "../testdata/harvest/mysql.tsv"},
+		{"sqlite", "../testdata/ddl/sqlite/schema.sql", "../testdata/harvest/sqlite.tsv"},
+		{"oracle12", "../testdata/ddl/oracle12/schema.sql", "../testdata/harvest/oracle12.tsv"},
+		{"oracle11", "../testdata/ddl/oracle11/schema.sql", "../testdata/harvest/oracle11.tsv"},
+	}
+	for _, c := range cases {
+		ddlSrc, err := os.ReadFile(c.ddl)
+		if err != nil {
+			t.Fatalf("%s: %v", c.ddl, err)
+		}
+		tsvSrc, err := os.ReadFile(c.tsv)
+		if err != nil {
+			t.Fatalf("%s: %v", c.tsv, err)
+		}
+		ddlSchema, err := ParseDDL(ddlSrc, c.dialect)
+		if err != nil {
+			t.Fatalf("%s: ParseDDL: %v", c.ddl, err)
+		}
+		tsvSchema, err := ParseHarvest(tsvSrc, c.dialect)
+		if err != nil {
+			t.Fatalf("%s: ParseHarvest: %v", c.tsv, err)
+		}
+		tm, err := LoadTypeMap("../catalog/codegen/" + c.dialect + ".json")
+		if err != nil {
+			t.Fatalf("%s: %v", c.dialect, err)
+		}
+		cfg := Config{Dialect: c.dialect, Package: "dbschema", TypeMap: tm}
+		ddlFiles, ddlWarn, err := Generate(ddlSchema, cfg)
+		if err != nil {
+			t.Fatalf("%s: Generate(ddl): %v", c.ddl, err)
+		}
+		tsvFiles, tsvWarn, err := Generate(tsvSchema, cfg)
+		if err != nil {
+			t.Fatalf("%s: Generate(tsv): %v", c.tsv, err)
+		}
+		if !bytes.Equal(ddlFiles["schema.go"], tsvFiles["schema.go"]) {
+			t.Errorf("%s: DDL and harvest generate different code\n--- ddl ---\n%s\n--- tsv ---\n%s",
+				c.dialect, ddlFiles["schema.go"], tsvFiles["schema.go"])
+		}
+		if len(ddlWarn) != len(tsvWarn) {
+			t.Errorf("%s: warnings differ: ddl=%v tsv=%v", c.dialect, ddlWarn, tsvWarn)
+		}
 	}
 }

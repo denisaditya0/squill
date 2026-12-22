@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// ddlConstraintStarters are the words that end a column type / default
-// expression and begin a column constraint.
+// ddlConstraintStarters end a column type / default expression and begin a
+// column constraint. Dialect-specific additions are merged per dialect.
 var ddlConstraintStarters = map[string]bool{
 	"not":        true,
 	"null":       true,
@@ -20,14 +20,58 @@ var ddlConstraintStarters = map[string]bool{
 	"collate":    true,
 }
 
-const pgDefaultNamespace = "public"
+func constraintStarters(dialect string) map[string]bool {
+	switch dialect {
+	case "mysql":
+		return func() map[string]bool {
+			m := cloneSet(ddlConstraintStarters)
+			m["auto_increment"] = true
+			m["on"] = true // ON UPDATE CURRENT_TIMESTAMP
+			m["key"] = true
+			return m
+		}()
+	case "sqlite":
+		m := cloneSet(ddlConstraintStarters)
+		m["autoincrement"] = true
+		return m
+	}
+	return ddlConstraintStarters
+}
+
+func cloneSet(in map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+// defaultNamespace returns the namespace for unqualified names, or "" when the
+// dialect requires an explicit namespace (offline DDL cannot know a MySQL
+// database or an Oracle schema).
+func defaultNamespace(dialect string) string {
+	switch dialect {
+	case "postgresql":
+		return "public"
+	case "sqlite":
+		return "main"
+	}
+	return ""
+}
 
 // ParseDDL parses the documented DDL subset (docs/codegen.md §DDL subset) into
 // a Schema. Errors carry 1-based line:column positions. Anything outside the
 // subset fails closed; nothing is silently ignored.
+//
+// Unqualified table names use the dialect's default namespace (public for
+// PostgreSQL, main for SQLite). MySQL and Oracle require qualified names
+// (app.users / APP.USERS), or a preceding USE for MySQL, because an offline
+// script cannot know the connected database/schema.
 func ParseDDL(src []byte, dialect string) (Schema, error) {
-	if dialect != "postgresql" {
-		return Schema{}, fmt.Errorf("DDL parsing for dialect %q is not implemented (planned for 0.3.5)", dialect)
+	switch dialect {
+	case "postgresql", "mysql", "sqlite", "oracle12", "oracle11":
+	default:
+		return Schema{}, fmt.Errorf("unknown dialect %q", dialect)
 	}
 	toks, err := lexDDL(src)
 	if err != nil {
@@ -37,7 +81,8 @@ func ParseDDL(src []byte, dialect string) (Schema, error) {
 		src:       src,
 		toks:      toks,
 		dialect:   dialect,
-		defaultNS: pgDefaultNamespace,
+		defaultNS: defaultNamespace(dialect),
+		starters:  constraintStarters(dialect),
 		schema:    Schema{Dialect: dialect},
 		nsIndex:   map[string]int{},
 	}
@@ -95,6 +140,7 @@ type ddlParser struct {
 	pos       int
 	dialect   string
 	defaultNS string
+	starters  map[string]bool
 	schema    Schema
 	nsIndex   map[string]int
 }
@@ -131,6 +177,15 @@ func (p *ddlParser) acceptPunct(s string) bool {
 	if p.atPunct(s) {
 		p.pos++
 		return true
+	}
+	return false
+}
+
+func (p *ddlParser) acceptOne(words ...string) bool {
+	for _, w := range words {
+		if p.acceptWord(w) {
+			return true
+		}
 	}
 	return false
 }
@@ -200,7 +255,9 @@ func (p *ddlParser) parse() error {
 			err = p.parseAlter()
 		case p.atWord("drop"):
 			err = p.parseDrop()
-		case p.atWord("comment") || p.atWord("grant") || p.atWord("revoke") || p.atWord("set") || p.atWord("use"):
+		case p.atWord("use"):
+			err = p.parseUse()
+		case p.atWord("comment") || p.atWord("grant") || p.atWord("revoke") || p.atWord("set"):
 			err = p.skipStatement()
 		default:
 			return p.errf(p.cur(), "unsupported DDL statement %s", p.cur().describe())
@@ -212,6 +269,20 @@ func (p *ddlParser) parse() error {
 			return err
 		}
 	}
+}
+
+// parseUse sets the default namespace for MySQL scripts (USE app;).
+func (p *ddlParser) parseUse() error {
+	p.next() // USE
+	name, err := p.ident()
+	if err != nil {
+		return err
+	}
+	if p.dialect != "mysql" {
+		return p.errf(p.toks[p.pos-1], "USE is only supported for mysql")
+	}
+	p.defaultNS = name
+	return nil
 }
 
 func (p *ddlParser) parseCreate() error {
@@ -235,7 +306,8 @@ func (p *ddlParser) parseCreate() error {
 		return p.skipStatement()
 	case p.atWord("type"), p.atWord("view"), p.atWord("materialized"), p.atWord("function"),
 		p.atWord("procedure"), p.atWord("trigger"), p.atWord("domain"), p.atWord("policy"),
-		p.atWord("rule"), p.atWord("temporary"), p.atWord("temp"), p.atWord("unlogged"):
+		p.atWord("rule"), p.atWord("temporary"), p.atWord("temp"), p.atWord("unlogged"),
+		p.atWord("user"), p.atWord("role"):
 		return p.errf(p.cur(), "unsupported DDL statement CREATE %s", strings.ToUpper(p.cur().text))
 	default:
 		return p.errf(p.cur(), "unsupported DDL statement CREATE %s", p.cur().describe())
@@ -289,12 +361,19 @@ func (p *ddlParser) parseCreateTable() error {
 		if p.cur().kind == ddlTokEOF {
 			return p.errf(p.cur(), "unexpected end of input in CREATE TABLE %q", name)
 		}
-		if p.isTableConstraintStart() {
+		switch {
+		case p.isTableConstraintStart():
 			if err := p.parseTableConstraint(&t); err != nil {
 				return err
 			}
-		} else if err := p.parseColumn(&t); err != nil {
-			return err
+		case p.isIndexElementStart():
+			if err := p.parseIndexElement(); err != nil {
+				return err
+			}
+		default:
+			if err := p.parseColumn(&t); err != nil {
+				return err
+			}
 		}
 		if p.acceptPunct(",") {
 			continue
@@ -307,8 +386,8 @@ func (p *ddlParser) parseCreateTable() error {
 	if len(t.Columns) == 0 {
 		return p.errf(nameTok, "table %q has no columns", name)
 	}
-	if !p.atStatementEnd() {
-		return p.errf(p.cur(), "unsupported table option %s", p.cur().describe())
+	if err := p.parseTableOptions(); err != nil {
+		return err
 	}
 	// SQL semantics: PRIMARY KEY and identity columns are NOT NULL.
 	pk := make(map[string]bool, len(t.PrimaryKey))
@@ -324,11 +403,50 @@ func (p *ddlParser) parseCreateTable() error {
 }
 
 func (p *ddlParser) isTableConstraintStart() bool {
-	switch strings.ToLower(p.cur().text) {
+	t := p.cur()
+	if t.kind != ddlTokWord {
+		return false
+	}
+	switch strings.ToLower(t.text) {
 	case "constraint", "primary", "unique", "foreign", "check", "exclude":
-		return p.cur().kind == ddlTokWord
+		return true
 	}
 	return false
+}
+
+// isIndexElementStart reports MySQL KEY/INDEX/... table elements, which carry
+// no information the generator uses and are parsed only to be skipped.
+func (p *ddlParser) isIndexElementStart() bool {
+	if p.dialect != "mysql" {
+		return false
+	}
+	t := p.cur()
+	if t.kind != ddlTokWord {
+		return false
+	}
+	switch strings.ToLower(t.text) {
+	case "key", "index", "fulltext", "spatial":
+		return true
+	}
+	return false
+}
+
+func (p *ddlParser) parseIndexElement() error {
+	p.acceptOne("fulltext", "spatial")
+	if !p.acceptOne("key", "index") {
+		return p.errf(p.cur(), "expected KEY or INDEX, got %s", p.cur().describe())
+	}
+	if !p.atPunct("(") {
+		if _, err := p.ident(); err != nil {
+			return err
+		}
+	}
+	if p.acceptWord("using") {
+		if _, err := p.ident(); err != nil {
+			return err
+		}
+	}
+	return p.skipColumnList()
 }
 
 func (p *ddlParser) addTable(ns string, t Table, at ddlToken) error {
@@ -386,8 +504,17 @@ loop:
 				return p.errf(nameTok, "duplicate primary key in table %q", t.Name)
 			}
 			t.PrimaryKey = []string{name}
+			if err := p.parseConstraintModifiers(); err != nil {
+				return err
+			}
 		case p.acceptWord("unique"):
+			if p.dialect == "mysql" {
+				p.acceptOne("key", "index")
+			}
 			t.Unique = append(t.Unique, []string{name})
+			if err := p.parseConstraintModifiers(); err != nil {
+				return err
+			}
 		case p.acceptWord("references"):
 			fk, err := p.parseReferences(ForeignKey{Columns: []string{name}})
 			if err != nil {
@@ -406,11 +533,99 @@ loop:
 			if _, err := p.ident(); err != nil {
 				return err
 			}
+		case p.dialect == "mysql" && p.acceptWord("auto_increment"):
+			col.Identity = true
+		case p.dialect == "mysql" && p.acceptWord("on"):
+			if _, err := p.expectWord("update"); err != nil {
+				return err
+			}
+			if _, err := p.captureExpr(); err != nil {
+				return err
+			}
+		case p.dialect == "mysql" && p.acceptWord("key"):
+			// inline index marker
+		case p.dialect == "sqlite" && p.acceptWord("autoincrement"):
+			col.Identity = true
+		case (p.dialect == "oracle12" || p.dialect == "oracle11") && p.acceptOne("enable", "disable"):
+			// constraint state
+		case (p.dialect == "oracle12" || p.dialect == "oracle11") && p.acceptWord("using"):
+			if err := p.parseUsingIndex(); err != nil {
+				return err
+			}
+		case p.acceptOne("logging", "nologging", "compress", "nocompress", "cache", "nocache",
+			"order", "noorder", "novalidate", "deferrable"):
+			// Oracle constraint/storage modifiers
+		case p.dialect == "oracle12" || p.dialect == "oracle11":
+			if p.acceptWord("not") {
+				if _, err := p.expectWord("deferrable"); err != nil {
+					return err
+				}
+				break loop
+			}
+			if p.acceptWord("initially") {
+				if _, err := p.ident(); err != nil {
+					return err
+				}
+				break loop
+			}
+			break loop
 		default:
 			break loop
 		}
 	}
 	t.Columns = append(t.Columns, col)
+	return nil
+}
+
+// parseConstraintModifiers consumes Oracle/MySQL suffixes after PRIMARY KEY or
+// UNIQUE that carry no schema information for codegen.
+func (p *ddlParser) parseConstraintModifiers() error {
+	for {
+		switch {
+		case p.acceptWord("using"):
+			if err := p.parseUsingIndex(); err != nil {
+				return err
+			}
+		case p.acceptOne("enable", "disable", "logging", "nologging", "compress", "nocompress",
+			"cache", "nocache", "order", "noorder", "novalidate", "deferrable"):
+		case p.acceptWord("not"):
+			if _, err := p.expectWord("deferrable"); err != nil {
+				return err
+			}
+		case p.acceptWord("initially"):
+			if _, err := p.ident(); err != nil {
+				return err
+			}
+		case p.dialect == "mysql" && p.acceptOne("key", "index"):
+		case p.dialect == "sqlite" && p.acceptWord("autoincrement"):
+		default:
+			return nil
+		}
+	}
+}
+
+func (p *ddlParser) parseUsingIndex() error {
+	if !p.acceptWord("index") {
+		return p.errf(p.cur(), "expected INDEX after USING, got %s", p.cur().describe())
+	}
+	if p.atPunct("(") {
+		return p.skipBalancedParens()
+	}
+	if p.cur().kind == ddlTokWord || p.cur().kind == ddlTokIdent {
+		if !p.atWord("tablespace") {
+			if _, err := p.ident(); err != nil {
+				return err
+			}
+			if !p.atWord("tablespace") {
+				return nil
+			}
+		}
+	}
+	if p.acceptWord("tablespace") {
+		if _, err := p.ident(); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -447,6 +662,9 @@ func (p *ddlParser) parseTableConstraint(t *Table) error {
 		if _, err := p.expectWord("key"); err != nil {
 			return err
 		}
+		if err := p.parseConstraintModifiers(); err != nil {
+			return err
+		}
 		cols, err := p.parseColumnList()
 		if err != nil {
 			return err
@@ -455,15 +673,32 @@ func (p *ddlParser) parseTableConstraint(t *Table) error {
 			return p.errf(p.cur(), "duplicate primary key in table %q", t.Name)
 		}
 		t.PrimaryKey = cols
+		if err := p.parseConstraintModifiers(); err != nil {
+			return err
+		}
 	case p.acceptWord("unique"):
+		p.acceptOne("key", "index")
+		if p.dialect == "mysql" && !p.atPunct("(") && (p.cur().kind == ddlTokWord || p.cur().kind == ddlTokIdent) {
+			if _, err := p.ident(); err != nil {
+				return err
+			}
+		}
 		cols, err := p.parseColumnList()
 		if err != nil {
 			return err
 		}
 		t.Unique = append(t.Unique, cols)
+		if err := p.parseConstraintModifiers(); err != nil {
+			return err
+		}
 	case p.acceptWord("foreign"):
 		if _, err := p.expectWord("key"); err != nil {
 			return err
+		}
+		if p.dialect == "mysql" && !p.atPunct("(") {
+			if _, err := p.ident(); err != nil {
+				return err
+			}
 		}
 		cols, err := p.parseColumnList()
 		if err != nil {
@@ -554,17 +789,34 @@ func (p *ddlParser) parseRefAction() (string, error) {
 	}
 }
 
+// parseColumnList parses "(col [, col]...)" and tolerates MySQL prefix lengths
+// (col(10)), ASC/DESC and functional key parts.
 func (p *ddlParser) parseColumnList() ([]string, error) {
 	if err := p.expectPunct("("); err != nil {
 		return nil, err
 	}
 	var cols []string
 	for {
-		name, err := p.ident()
-		if err != nil {
-			return nil, err
+		if p.cur().kind == ddlTokWord || p.cur().kind == ddlTokIdent {
+			name, err := p.ident()
+			if err != nil {
+				return nil, err
+			}
+			cols = append(cols, name)
+		} else if p.atPunct("(") {
+			// functional key part: ((expr))
+			if err := p.skipBalancedParens(); err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, p.errf(p.cur(), "expected a column name, got %s", p.cur().describe())
 		}
-		cols = append(cols, name)
+		if p.atPunct("(") {
+			if err := p.skipBalancedParens(); err != nil {
+				return nil, err
+			}
+		}
+		p.acceptOne("asc", "desc")
 		if p.acceptPunct(",") {
 			continue
 		}
@@ -572,6 +824,125 @@ func (p *ddlParser) parseColumnList() ([]string, error) {
 			return nil, err
 		}
 		return cols, nil
+	}
+}
+
+func (p *ddlParser) skipColumnList() error {
+	_, err := p.parseColumnList()
+	return err
+}
+
+// parseTableOptions consumes dialect-specific physical table options after the
+// closing paren. Unknown options fail closed.
+func (p *ddlParser) parseTableOptions() error {
+	for !p.atStatementEnd() {
+		switch p.dialect {
+		case "mysql":
+			if err := p.parseMySQLTableOption(); err != nil {
+				return err
+			}
+		case "sqlite":
+			if !p.acceptOne("strict", "without") {
+				return p.errf(p.cur(), "unsupported table option %s", p.cur().describe())
+			}
+			if p.atWord("rowid") {
+				if _, err := p.expectWord("rowid"); err != nil {
+					return err
+				}
+			}
+		case "oracle12", "oracle11":
+			if err := p.parseOracleTableOption(); err != nil {
+				return err
+			}
+		default:
+			return p.errf(p.cur(), "unsupported table option %s", p.cur().describe())
+		}
+	}
+	return nil
+}
+
+func (p *ddlParser) parseMySQLTableOption() error {
+	switch {
+	case p.acceptOne("engine", "charset", "collate", "auto_increment", "comment",
+		"row_format", "key_block_size", "stats_persistent", "stats_auto_recalc",
+		"pack_keys", "checksum", "delay_key_write", "tablespace", "compression", "encryption"):
+		if !p.acceptPunct("=") {
+			return p.errf(p.cur(), "expected '=' after table option")
+		}
+		return p.skipOptionValue()
+	case p.acceptWord("default"):
+		switch {
+		case p.acceptOne("charset", "collate"):
+		case p.acceptWord("character"):
+			if _, err := p.expectWord("set"); err != nil {
+				return err
+			}
+		default:
+			return p.errf(p.cur(), "unsupported table option DEFAULT %s", p.cur().describe())
+		}
+		if !p.acceptPunct("=") {
+			return p.errf(p.cur(), "expected '=' after table option")
+		}
+		return p.skipOptionValue()
+	case p.acceptOne("character"):
+		if _, err := p.expectWord("set"); err != nil {
+			return err
+		}
+		if !p.acceptPunct("=") {
+			return p.errf(p.cur(), "expected '=' after CHARACTER SET")
+		}
+		return p.skipOptionValue()
+	default:
+		return p.errf(p.cur(), "unsupported table option %s", p.cur().describe())
+	}
+}
+
+func (p *ddlParser) skipOptionValue() error {
+	t := p.cur()
+	switch t.kind {
+	case ddlTokWord, ddlTokIdent, ddlTokString, ddlTokNumber:
+		p.pos++
+		return nil
+	default:
+		return p.errf(t, "expected an option value, got %s", t.describe())
+	}
+}
+
+func (p *ddlParser) parseOracleTableOption() error {
+	switch {
+	case p.acceptWord("segment"):
+		if _, err := p.expectWord("creation"); err != nil {
+			return err
+		}
+		if !p.acceptOne("immediate", "deferred") {
+			return p.errf(p.cur(), "expected IMMEDIATE or DEFERRED")
+		}
+		return nil
+	case p.acceptOne("pctfree", "pctused", "initrans", "maxtrans", "parallel", "logging",
+		"nologging", "compress", "nocompress", "cache", "nocache", "monitoring", "nomonitoring",
+		"enable", "disable"):
+		if p.cur().kind == ddlTokNumber || p.cur().kind == ddlTokWord && p.atWord("row") {
+			p.pos++
+			if p.atWord("movement") {
+				p.pos++
+			}
+		}
+		return nil
+	case p.acceptWord("storage"):
+		return p.skipBalancedParens()
+	case p.acceptWord("tablespace"):
+		_, err := p.ident()
+		return err
+	case p.acceptWord("organization"):
+		if !p.acceptOne("index", "heap") {
+			return p.errf(p.cur(), "expected INDEX or HEAP after ORGANIZATION")
+		}
+		if p.atWord("external") {
+			return p.errf(p.cur(), "ORGANIZATION EXTERNAL is not supported")
+		}
+		return nil
+	default:
+		return p.errf(p.cur(), "unsupported table option %s", p.cur().describe())
 	}
 }
 
@@ -590,7 +961,7 @@ func (p *ddlParser) captureType(context string) (string, error) {
 			if t.kind == ddlTokPunct && (t.text == "," || t.text == ")") {
 				break
 			}
-			if t.kind == ddlTokWord && ddlConstraintStarters[strings.ToLower(t.text)] {
+			if t.kind == ddlTokWord && p.starters[strings.ToLower(t.text)] {
 				break
 			}
 		}
@@ -627,7 +998,7 @@ func (p *ddlParser) captureExpr() (string, error) {
 			if t.kind == ddlTokPunct && (t.text == "," || t.text == ")") {
 				break
 			}
-			if t.kind == ddlTokWord && ddlConstraintStarters[strings.ToLower(t.text)] {
+			if t.kind == ddlTokWord && p.starters[strings.ToLower(t.text)] {
 				// DEFAULT NULL is legal: let the first token through.
 				if last >= start || !strings.EqualFold(t.text, "null") {
 					break
@@ -689,8 +1060,7 @@ func (p *ddlParser) ident() (string, error) {
 	}
 }
 
-// fold applies the dialect's unquoted-identifier folding. Only PostgreSQL is
-// accepted by ParseDDL today; the others keep their rules for the later slice.
+// fold applies the dialect's unquoted-identifier folding.
 func (p *ddlParser) fold(s string) string {
 	switch p.dialect {
 	case "postgresql":
@@ -713,6 +1083,9 @@ func (p *ddlParser) qualifiedName() (namespace, name string, at ddlToken, err er
 			return "", "", at, err
 		}
 		return first, second, at, nil
+	}
+	if p.defaultNS == "" {
+		return "", "", at, p.errf(at, "unqualified table %q needs a namespace prefix for dialect %q", first, p.dialect)
 	}
 	return p.defaultNS, first, at, nil
 }

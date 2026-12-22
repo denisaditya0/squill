@@ -286,9 +286,10 @@ func TestRunDDLRequiresDialect(t *testing.T) {
 	}
 }
 
-func TestRunDDLDialectNotImplemented(t *testing.T) {
+func TestRunDDLWrongDialectFailsClosed(t *testing.T) {
+	// A PostgreSQL script parsed as MySQL: unqualified tables must be rejected.
 	code, _, stderr := runGen(t, "-ddl", fixtureDDL, "-dialect", "mysql", "-pkg", "p", "-out", t.TempDir())
-	if code != 1 || !strings.Contains(stderr, "planned for 0.3.5") {
+	if code != 1 || !strings.Contains(stderr, "needs a namespace prefix") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }
@@ -388,6 +389,48 @@ func TestRunTSVDialectConflict(t *testing.T) {
 		"-json", "../../testdata/harvest/pg.tsv", "-dialect", "mysql", "-pkg", "p", "-out", t.TempDir(),
 	)
 	if code != 1 || !strings.Contains(stderr, "does not match") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestRunDDLMatchesHarvestPerDialect(t *testing.T) {
+	cases := []struct{ dialect, ddl, tsv string }{
+		{"mysql", "../../testdata/ddl/mysql/schema.sql", "../../testdata/harvest/mysql.tsv"},
+		{"sqlite", "../../testdata/ddl/sqlite/schema.sql", "../../testdata/harvest/sqlite.tsv"},
+		{"oracle12", "../../testdata/ddl/oracle12/schema.sql", "../../testdata/harvest/oracle12.tsv"},
+		{"oracle11", "../../testdata/ddl/oracle11/schema.sql", "../../testdata/harvest/oracle11.tsv"},
+	}
+	for _, c := range cases {
+		fromDDL := t.TempDir()
+		if code, _, stderr := runGen(t,
+			"-ddl", c.ddl, "-dialect", c.dialect, "-types", "../../catalog/codegen/"+c.dialect+".json",
+			"-pkg", "dbschema", "-out", fromDDL,
+		); code != 0 {
+			t.Fatalf("%s ddl: code=%d stderr=%s", c.dialect, code, stderr)
+		}
+		fromTSV := t.TempDir()
+		if code, _, stderr := runGen(t,
+			"-json", c.tsv, "-dialect", c.dialect, "-types", "../../catalog/codegen/"+c.dialect+".json",
+			"-pkg", "dbschema", "-out", fromTSV,
+		); code != 0 {
+			t.Fatalf("%s tsv: code=%d stderr=%s", c.dialect, code, stderr)
+		}
+		if got, want := readGenerated(t, fromDDL), readGenerated(t, fromTSV); !bytes.Equal(got, want) {
+			t.Errorf("%s: DDL and harvest output differ.\n--- ddl ---\n%s\n--- tsv ---\n%s", c.dialect, got, want)
+		}
+	}
+}
+
+func TestRunDDLQualificationRequired(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unqualified.sql")
+	if err := os.WriteFile(path, []byte("CREATE TABLE users (id NUMBER PRIMARY KEY);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runGen(t,
+		"-ddl", path, "-dialect", "oracle12", "-types", "../../catalog/codegen/oracle12.json",
+		"-pkg", "p", "-out", t.TempDir(),
+	)
+	if code != 1 || !strings.Contains(stderr, "needs a namespace prefix") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }

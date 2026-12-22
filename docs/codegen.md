@@ -1,7 +1,8 @@
 # Codegen (`cmd/squill-gen`) - design specification
 
-Status: **`0.3.0`-`0.3.5` released** (`v0.3.0`-`v0.3.5`). Remaining slices
-[`0.3.6` DDL for the remaining dialects, `0.3.7` hardening](#slices). Companion to
+Status: **`0.3.0`-`0.3.5` released** (`v0.3.0`-`v0.3.5`); **`0.3.6`** (DDL for
+MySQL/SQLite/Oracle) implemented on `main`, tag pending. Remaining slice
+`0.3.7` (hardening). Companion to
 [`docs/roadmap.md`](roadmap.md) §Handoff to `0.3.0` and
 [`docs/security.md`](security.md) §8.
 
@@ -116,7 +117,7 @@ never silently ignored.
 | `-null-style` | `0.3.0` | `pointer` (default) or `sql` (`sql.Null[T]`); takes effect with `-rows` in `0.3.2` |
 | `-strict` | `0.3.0` | unknown SQL type → error instead of warning + alias |
 | `-version` | `0.3.0` | print version |
-| `-ddl PATH` | `0.3.1` | DDL file; repeatable, applied in order |
+| `-ddl PATH` | `0.3.1` | DDL file; repeatable, applied in order (all five dialects from `0.3.6`) |
 | `harvest` (subcommand) | `0.3.3` | print read-only introspection SQL (`squill-harvest/1` stream); all five dialects from `0.3.5` |
 | `-rows` | `0.3.2` | also emit `rows.go` with `db:"column"` tags for `exec.StructScan` |
 | `-row-suffix` | `0.3.2` | struct name suffix, default `Row` (`users` → `UsersRow`) |
@@ -297,13 +298,14 @@ CI runs the loop against a real server in the **Codegen live** workflow
 schema fixture → `harvest` → `psql -At` → `-json` → diff against the committed
 golden.
 
-Live verification status: PostgreSQL 16.16, sqlite3 and MySQL 8.4.13 have been
-run end to end; their captured output is committed (`pg_live16.tsv`,
-`sqlite_live.tsv`, `mysql_live.tsv`) and tests assert it generates the same code
-as the hand-written fixtures. Oracle 12c/11g harvest SQL is unit-tested and its
-fixtures parse, but has **not** been live-verified yet; run
-`testdata/harvest/oracle_live.sql` with `sqlplus` when an instance is available
-and compare against `oracle12.tsv`.
+Live verification status: PostgreSQL 16.16, sqlite3, MySQL 8.4.13 and Oracle
+26ai Free have been run end to end. Captured output is committed
+(`pg_live16.tsv`, `sqlite_live.tsv`, `mysql_live.tsv`, `oracle12_live.tsv`) and
+tests assert the PostgreSQL/SQLite/MySQL captures generate the same code as the
+hand-written fixtures; `oracle12_live.tsv` is a `SYS.OBJ$` sample pinning real
+`NUMBER`/`VARCHAR2`/`DATE`/`RAW` spellings. Oracle **11g** was not live-verified
+(the instance would not open in time); run `testdata/harvest/oracle11.tsv`'s SQL
+with sqlplus against 11g before relying on that dialect.
 
 This is the recommended production path: it keeps credentials in tools that
 are already audited and needs no new dependency.
@@ -378,10 +380,11 @@ module with the driver linked and calls `gen.Run`: against PostgreSQL 16.16,
 
 ## DDL subset
 
-`-ddl` parses DDL text with a hand-written, positioned scanner. Supported
-surface grows per dialect; everything else **fails closed**.
+`-ddl` parses DDL text with a hand-written, positioned scanner. All five
+dialects are supported (`0.3.6`); everything outside the documented subset
+**fails closed**.
 
-Supported (`0.3.1`, PostgreSQL):
+Supported (`0.3.1` PostgreSQL, `0.3.6` MySQL/SQLite/Oracle):
 
 ```sql
 CREATE TABLE [IF NOT EXISTS] [schema.]name (
@@ -396,27 +399,40 @@ CREATE TABLE [IF NOT EXISTS] [schema.]name (
 CREATE SCHEMA [IF NOT EXISTS] name;           -- accepted; namespaces are created on demand
 ALTER TABLE name ADD [COLUMN] ...             -- single-column add only
 DROP TABLE [IF EXISTS] name [, ...] [CASCADE|RESTRICT]  -- parsed and ignored
+USE name;                                     -- MySQL only: sets the default namespace
 ```
 
 `type` is captured verbatim (collapsed whitespace) up to the next constraint
-keyword, so `varchar(120)`, `numeric(12,2)`, `timestamp(6) with time zone` and
-`text[]` all survive to the type map. `PRIMARY KEY` and identity columns are
-normalized to `NOT NULL` (SQL semantics); `CHECK` bodies are skipped with
-balanced parentheses. Strings follow standard SQL only - no backslash escapes.
+keyword, so `varchar(120)`, `numeric(12,2)`, `timestamp(6) with time zone`,
+`bigint unsigned`, `enum('a','b')` and `text[]` all survive to the type map.
+`PRIMARY KEY` and identity columns are normalized to `NOT NULL` (SQL semantics);
+`CHECK` bodies are skipped with balanced parentheses. Strings follow standard SQL
+only - no backslash escapes.
 
-Per-dialect additions at `0.3.5`: MySQL `AUTO_INCREMENT`, `` ` `` quoting,
-inline `ENUM(...)`, `UNSIGNED`; SQLite `STRICT`, affinity names, `WITHOUT ROWID`;
-Oracle `VARCHAR2`/`NUMBER`/`DATE`, `GENERATED ALWAYS AS IDENTITY`, `ENABLE`/`DISABLE`.
+Per-dialect surface:
+
+| Dialect | Adds |
+|---|---|
+| PostgreSQL | baseline above; `SERIAL`/`BIGSERIAL`, `GENERATED ... AS IDENTITY`, `WITH (options)` tables |
+| MySQL | backtick identifiers, `AUTO_INCREMENT` (identity), `UNSIGNED`/`ZEROFILL` type words, inline `ENUM`/`SET`, `ON UPDATE CURRENT_TIMESTAMP`, `KEY`/`INDEX`/`FULLTEXT`/`SPATIAL` table elements (parsed, ignored), `UNIQUE KEY name (...)`, table options (`ENGINE=`, `DEFAULT CHARSET=`, `COLLATE=`, `AUTO_INCREMENT=`, `COMMENT=`, `ROW_FORMAT=`...) |
+| SQLite | `WITHOUT ROWID`, `STRICT`, `AUTOINCREMENT` (identity), affinity type names |
+| Oracle 12c/11g | `VARCHAR2`/`NUMBER`/`DATE`/`RAW`/`CLOB`/`BLOB`, `GENERATED ... AS IDENTITY`, `ENABLE`/`DISABLE`, `USING INDEX [TABLESPACE]`, `DEFERRABLE`/`INITIALLY`, `NOVALIDATE`, `SEGMENT CREATION`, `PCTFREE`/`INITRANS`/`STORAGE (...)`, `TABLESPACE` |
+
+**Namespace qualification**: PostgreSQL defaults to `public` and SQLite to
+`main`; MySQL and Oracle require `schema.table` (or a preceding `USE` for
+MySQL) because an offline script cannot know the connected database/schema.
+Unqualified names there are an error, not a guess.
 
 Ignored statements (documented allowlist): `CREATE INDEX` (incl. `UNIQUE`),
 `CREATE EXTENSION`, `CREATE SEQUENCE`, `COMMENT ON`, `GRANT`, `REVOKE`, `SET`,
-`USE`, `DROP TABLE`, and bare `--`/`/* */` comments (block comments nest).
+`DROP TABLE`, and bare `--`/`/* */` comments (block comments nest).
 
 Immediately rejected: `CREATE TYPE`, `CREATE VIEW`, `CREATE TABLE ... AS`,
 `CREATE TEMPORARY TABLE`, `PARTITION BY`, `INHERITS`, generated stored columns
-(`GENERATED ALWAYS AS (expr) STORED`), triggers, unbalanced parentheses,
-duplicate tables/columns/primary keys, and anything unrecognized. `-strict`
-does not relax the allowlist; it only affects unknown SQL *types*.
+(`GENERATED ALWAYS AS (expr) STORED`), `ORGANIZATION EXTERNAL`, triggers,
+unbalanced parentheses, duplicate tables/columns/primary keys, and anything
+unrecognized. `-strict` does not relax the allowlist; it only affects unknown
+SQL *types*.
 
 Identifier folding follows the dialect, because it changes generated names:
 
@@ -655,7 +671,7 @@ README matrix sync).
 | `0.3.3` | **implemented** - `harvest` (PostgreSQL): schema-scoped read-only SQL emitting a `squill-harvest/1` row stream, plus TSV parsing/auto-detection in `-json` | harvest TSV fixture generates the identical `schema.go` as the JSON/DDL fixtures; L2 `Codegen live` workflow (psql → `-json` → golden diff) |
 | `0.3.4` | **implemented** - public `squill/gen` with frozen `Config`; `Introspect`/`Run` through `database/sql` (`env:`/`file:` DSNs, read-only session, 30s default, one connection, driver hint); `internal/fakedriver` for L0 tests; `scripts/livecheck.ps1` | L0 tests cover the live path end to end; L3 parity run: `pgx` and `lib/pq` generated byte-identical files against PostgreSQL 16.16; literal DSN rejected and no secret in errors |
 | `0.3.5` | **released** - `harvest` for MySQL, SQLite and Oracle 12c/11g (`information_schema`, `pragma_table_info`, `all_tab_columns`), dialect-aware `-schema` filtering, client invocations documented; SQLite PK NOT NULL quirk fixed | SQL-shape tests per dialect; live parity: sqlite3 and MySQL 8.4 output generates identical code to the hand-written fixtures; per-dialect TSV fixtures for Oracle |
-| `0.3.6` | MySQL, SQLite, Oracle `-ddl` grammar (backticks, `AUTO_INCREMENT`/inline keys, `WITHOUT ROWID`/`STRICT`, Oracle `ENABLE`/`DISABLE`, table options), per-dialect DDL corpora; read-only Oracle harvest live check | each dialect's DDL fixture generates the same code as its harvest TSV |
+| `0.3.6` | **implemented** - `-ddl` for MySQL, SQLite and Oracle 12c/11g: backticks, `AUTO_INCREMENT`/`AUTOINCREMENT`, inline keys and `ON UPDATE`, MySQL table options, `WITHOUT ROWID`/`STRICT`, Oracle `ENABLE`/`USING INDEX`/physical options, `USE` for MySQL, qualified-name requirement; read-only Oracle live check | each dialect's DDL fixture generates the same code as its harvest TSV; Oracle 26ai SYS.OBJ$ fixture captured via sqlplus |
 | `0.3.7` | Hardening: fuzz targets, no-secret tests, L2 nightly stable, Pages codegen section | `go test -run Fuzz -fuzz FuzzDDL`; secrets test; docs complete |
 
 Approval gates are unchanged: every tag needs explicit approval. `0.3.4`

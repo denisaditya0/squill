@@ -241,6 +241,7 @@ FROM (
       ON c.owner = t.owner
      AND c.table_name = t.table_name
     WHERE %[5]s
+      AND c.column_id IS NOT NULL
       AND t.nested = 'NO'
     ORDER BY t.owner, t.table_name, c.column_id
 ) x;`, dialect, desc, HarvestFormat, dialect, where), nil

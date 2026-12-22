@@ -352,8 +352,13 @@ Next (ordered, each handed off before release):
   (allowlist, fail-closed diagnostics), `-rows` row structs with `db` tags for
   `exec.StructScan`, driver-free `harvest` for all five dialects, and the
   public `squill/gen` package with `-dsn` introspection (pgx/lib/pq parity).
-- `0.3.6`-`0.3.7` - codegen continued ([`docs/codegen.md`](docs/codegen.md)):
-  DDL for MySQL/SQLite/Oracle, hardening.
+- `0.3.6` (implemented on `main`, tag pending) - `-ddl` for MySQL, SQLite and
+  Oracle 12c/11g: backticks, `AUTO_INCREMENT`/`AUTOINCREMENT`, inline keys,
+  MySQL table options, `WITHOUT ROWID`/`STRICT`, Oracle `USING INDEX`/physical
+  options, `USE db;` and explicit namespace rules. Oracle 26ai harvest was
+  live-verified read-only; 11g was not.
+- `0.3.7` - hardening ([`docs/codegen.md`](docs/codegen.md)): fuzz, no-secret
+  tests, L2 workflow for the new dialects, Pages codegen section.
 - `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
   changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
   typed `Where(...Expr)`, and real-engine conformance tests

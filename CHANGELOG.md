@@ -9,8 +9,46 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-`0.3.6` (DDL for MySQL/SQLite/Oracle, plus a read-only Oracle harvest retry) is
-next; see [`docs/codegen.md`](docs/codegen.md).
+`0.3.6` (DDL for MySQL/SQLite/Oracle + Oracle harvest live check) is implemented
+on `main`; tag pending. `0.3.7` (hardening) is next; see
+[`docs/codegen.md`](docs/codegen.md).
+
+### Added - `0.3.6`
+
+- **`-ddl` for MySQL, SQLite and Oracle 12c/11g**: the same positioned parser
+  and fail-closed diagnostics as PostgreSQL, with dialect-aware grammar.
+- **MySQL**: backtick identifiers, `AUTO_INCREMENT` (identity), `ON UPDATE
+  CURRENT_TIMESTAMP`, inline `KEY`/`INDEX`/`FULLTEXT`/`SPATIAL` elements and
+  `UNIQUE KEY name (...)`, plus physical table options (`ENGINE=`,
+  `DEFAULT CHARSET=`, `COLLATE=`, `AUTO_INCREMENT=`, `COMMENT=`, ...).
+- **SQLite**: `WITHOUT ROWID`, `STRICT`, `AUTOINCREMENT` (identity), affinity
+  type names; unqualified tables default to `main`.
+- **Oracle**: `ENABLE`/`DISABLE`, `USING INDEX [TABLESPACE]`, `DEFERRABLE`/
+  `INITIALLY`, `NOVALIDATE`, `SEGMENT CREATION`, `PCTFREE`/`INITRANS`/
+  `STORAGE (...)`/`TABLESPACE`; unquoted names fold to upper case.
+- **Explicit namespaces**: MySQL accepts `USE db;` and requires qualified names
+  otherwise; Oracle requires `SCHEMA.TABLE`; both fail closed with a clear
+  message rather than guessing the connected database/schema.
+- **Oracle harvest live check**: `harvest -dialect oracle12 -schema sys` ran
+  read-only against Oracle 26ai Free through `sqlplus` (25,393 rows). Two real
+  findings fixed: hidden/virtual columns with `COLUMN_ID = NULL` are excluded,
+  and `SYS.ARGUMENT$` (`PROCEDURE$` vs `PROCEDURE#`) correctly trips the
+  identifier-collision error.
+
+### Fixed - `0.3.6`
+
+- **MySQL DDL types leaked `AUTO_INCREMENT`** into the type text (it was not a
+  constraint keyword); it now marks the column as an identity column.
+- **Oracle hidden columns** produced a `squill-harvest/1` row with an empty
+  position, which failed parsing; they are now excluded.
+- **MySQL table options after `)`** were rejected as "unsupported table
+  option"; the documented option set is now parsed and ignored.
+
+### Docs - `0.3.6`
+
+- `codegen.md` DDL section rewritten per dialect, including qualification
+  rules; `reference.md`, README and release notes updated. Oracle 11g is
+  explicitly marked as not live-verified.
 
 ## [0.3.5] - 2026-12-22
 

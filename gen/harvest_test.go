@@ -435,3 +435,42 @@ func TestLiveFixturesMatchHandwrittenFixtures(t *testing.T) {
 		}
 	}
 }
+
+// TestParseHarvestOracleLiveFixture pins a real 26ai/23ai output sample
+// (SYS.OBJ$ captured through sqlplus) and checks the Oracle type spellings the
+// live catalog returns: NUMBER, VARCHAR2(n), DATE and RAW(n).
+func TestParseHarvestOracleLiveFixture(t *testing.T) {
+	src, err := os.ReadFile("../testdata/harvest/oracle12_live.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ParseHarvest(src, "")
+	if err != nil {
+		t.Fatalf("ParseHarvest: %v", err)
+	}
+	if s.Dialect != "oracle12" || len(s.Names) != 1 || s.Names[0].Name != "SYS" {
+		t.Fatalf("schema = %+v", s)
+	}
+	tm, err := LoadTypeMap("../catalog/codegen/oracle12.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, warnings, err := Generate(s, Config{Dialect: "oracle12", Package: "dbschema", TypeMap: tm})
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v", warnings)
+	}
+	out := string(files["schema.go"])
+	for _, want := range []string{
+		`var Obj = squill.NewTable("OBJ$")`,
+		`NewField[string](Obj, "NAME")`,
+		`NewField[time.Time](Obj, "CTIME")`,
+		`NewField[[]byte](Obj, "OID$")`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("live Oracle output missing %q:\n%s", want, out)
+		}
+	}
+}
