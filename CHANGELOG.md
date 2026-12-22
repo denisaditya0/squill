@@ -62,6 +62,12 @@ tag versions both (see *Versioning* at the bottom).
   `expr.array_subscript`, `expr.any_array_value`, `expr.upsert_inserted_probe`,
   `fn.to_date` and `fn.sqlite_datetime`, and the one tracked gap
   (`expr.any_array_param`) is closed by `pg.AnyOf`.
+- `docs/sql-corpus.md` separates the two axes a verdict can be misread on:
+  `typed` answers "did I write SQL text", while "bound" is a different question.
+  A new *Binding: literal vs bound* section lists every position squill inlines
+  by design (`LIMIT`/`OFFSET`/`FETCH`, interval counts, SQLite date modifiers,
+  `TO_DATE` models, window frame bounds, sequence DDL) and says why, so a
+  "bind everything" audit and a `typed` row no longer look like a contradiction.
 - `corpus_test.go`: the statement corpus is local-only now (`testdata/sql/corpus/`
   is ignored - it held application SQL), so the tag tests skip when it is
   absent; a new check pins the verdict vocabulary (`typed`/`weird`/`fragment`/

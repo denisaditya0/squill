@@ -24,6 +24,16 @@ Status legend:
 | `fragment` | the statement is built; one leaf needs `squill.Raw` |
 | `raw` | no node for the construct; pass through `db.RawSQL` and keep the text |
 
+**`typed` does not promise `bound`.** A typed row states that no SQL text was
+hand-written; a value in it may still be a literal. The two axes are separate,
+and reading `typed` as "parameterised" is the most common misreading of this
+file:
+
+| Axis | Question | Where it is answered |
+|---|---|---|
+| typed | did I have to write SQL text? | the Status column |
+| bound | can the driver see this as a parameter? | [Binding: literal vs bound](#binding-literal-vs-bound) |
+
 Rows marked `typed` that were once `fragment`/`raw` are pinned by a render test
 in `corpus_render_test.go` - see [Open items](#open-items).
 
@@ -160,6 +170,36 @@ Rules for readers (human or agent):
 
 Status legend lives above; the open questions and the corrections are in
 [Open items](#open-items), and `AGENTS.md` points here before any port or fix.
+
+## Binding: literal vs bound
+
+Every value position in the builder falls into one of two groups. The first is
+bound (the driver sees a parameter); the second is a **literal by design**, and a
+`typed` row that uses one is still typed - it is just not parameterised.
+
+| Inlined position | API | Why it is not a bind |
+|---|---|---|
+| `LIMIT` / `OFFSET` / `FETCH FIRST n` | `.Limit(n)` / `.Offset(n)` / `.WithTies()` (`uint64`) | type-safe as a `uint64`; Oracle 12.1 has bind quirks with `OFFSET`/`FETCH`, and the page number never varies within one statement |
+| interval counts | `IntervalValue(n, unit)`, `pg.Ago`, `oracle.Ago`, `SubInterval` | the unit must be syntax, and the count is a `uint64`; MySQL's `INTERVAL n UNIT` cannot be a value expression at all |
+| SQLite date modifiers | `sqlite.Ago` | `datetime('now', '-35 minutes')` takes a *string modifier*; a bind is legal but the unit text still has to come from code |
+| Oracle format model | `oracle.ToDate(v, fmt)` | the model decides the parse, not the data; inlining it keeps the statement text stable and the allowlist makes it safe |
+| window frame bounds | `Preceding(n)`, `Following(n)`, `RowsBetween(...)`, `Ntile(n)` | frame bounds are clause syntax |
+| sequence DDL options | `Start`, `Increment`, `Min`, `Max`, `Cache` | DDL, not a statement value |
+
+Everything else is bound: `Where`/`Having` values, `Values`, `Set`, `In`, `Func`
+arguments, `Raw`'s `?`, `pg.AnyOf`'s whole slice.
+
+Consequences worth knowing:
+
+- **Statement text varies with the inlined value.** A page-size or window of 20 vs
+  21 is two distinct SQL strings, so a statement cache or plan cache sees two
+  entries. That is the price of the guarantees above.
+- **A "bind everything" audit will flag these rows.** It is measuring the bound
+  axis while the row answered the typed axis. Both statements are true.
+- **The fail-closed direction still holds:** an inlined value is never
+  interpolated user input. Counts are `uint64`, units and format models are
+  code constants checked against an allowlist, and anything outside it errors at
+  render.
 
 ## Behaviour that is not a gap
 
