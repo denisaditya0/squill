@@ -57,6 +57,37 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
 10. **Migrations** (Knex/Diesel/Ecto/Flyway): squill renders DDL now; migration
     planning/execution is `0.4.0` territory.
 
+## jOOQ / SeaQuery cross-check (before `0.2.10`)
+
+The original survey studied both in depth; this reconciliation makes the
+coverage auditable before tagging `0.2.10`:
+
+| Area | jOOQ | SeaQuery | squill 0.2.10 |
+|---|---|---|---|
+| Render for another dialect | `DSLContext`/`DSL.using` + `render` | `Query::to_string(backend)` | **not yet** — `0.4.0` portability/retargeting |
+| Recursive CTE, `MATERIALIZED`, `SEARCH`/`CYCLE` | ✅ | recursive ✅; no SEARCH/CYCLE | ✅ all (`CYCLE ... USING` PG-only) |
+| CTE columns / clone | ✅ | ✅ | ✅ |
+| Row values, `ANY`/`ALL`/`SOME`, `IN (subquery)` | ✅ | ✅ | ✅ |
+| Window functions, named `WINDOW`, `EXCLUDE`, `IGNORE/RESPECT NULLS`, interval frames | ✅ | ✅ frames; named/ignore partial | ✅ |
+| Locking: `FOR UPDATE OF`, `SKIP LOCKED`, `NOWAIT`, Oracle `WAIT n` | ✅ | ✅ | ✅ |
+| Upsert: conflict target/filter/do nothing/update, `ON CONSTRAINT`, MySQL mods, Oracle `MERGE` | ✅ | ✅ conflict filter | ✅ |
+| DDL depth: ALTER, views, sequences, schemas, index expression/`DESC`/`INCLUDE`/`USING`/`CONCURRENTLY` | ✅ | ✅ builders | ✅ |
+| CTAS, temporary and generated columns | ✅ | partial | ✅ |
+| Standalone `MERGE` statement | ✅ | ✗ | only as Oracle upsert emulation; not exposed standalone — later |
+| Insert modifiers (`IGNORE`/`REPLACE`), `RETURNING` | ✅ | ✅ returning | ✅ |
+| JSON construction (`JSON_OBJECT`/`JSON_ARRAY`/`JSON_TABLE`) | ✅ | backend JSON funcs, not construction | **partial** (dialect helpers, `JSONAgg`) — later |
+| `MULTISET` / nested records / implicit joins / path navigation | ✅ | ✗ | **out of scope** (non-ORM; result mapping) |
+| Diagnostics/listeners/logging | ✅ | ✗ | **out of scope** |
+| Plain SQL templating (named params) | ✅ | `cust`/raw | `?`/`??` raw only, constant-only by design |
+| Batch / prepared cache | ✅ | ✗ | `exec.ExecBatch`, `exec.StmtCache` |
+| Codegen / migrations | ✅ codegen, Flyway | sea-orm-migration | `0.3.0` / `0.4.0` |
+| Dialect-specific `PIVOT`/`MATCH_RECOGNIZE`/`CONNECT BY`/`QUALIFY` | ✅ | partial/✗ | out; optional later via dialect expansion |
+
+Conclusion: no missing `0.2.x` item. The only direct design gap is render
+retargeting, which is `0.4.0` territory (the new custom-dialect builder makes
+the mechanics explicit); the remaining differences are deliberate non-goals
+(ORM/result-mapping, diagnostics) or optional dialect expansions.
+
 ## Version handoff plan (`0.2.x` before codegen)
 
 Current published: `v0.2.9`. Each candidate is prepared on `main` and handed off

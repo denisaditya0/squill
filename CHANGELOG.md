@@ -41,6 +41,9 @@ local/internal, no comparison dependencies committed).
 
 ### Changed
 
+- **`docs/roadmap.md`**: added a jOOQ / SeaQuery feature-by-feature
+  reconciliation for the 0.2.10 surface, with explicit non-goals and the one
+  remaining design gap (render retargeting in `0.4.0`).
 - **`docs/security.md`**: trust-boundary and checklist now cover the literal
   and identifier sinks added since 0.2.4 — `AtTimeZone` zone, `NextVal`/
   `CurrVal` sequence names, CTE `Cycle` values, `COLLATE`/window/constraint/
