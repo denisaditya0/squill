@@ -41,6 +41,16 @@ review still open).
 - **`examples_ddl_extra_test.go`**: `TRUNCATE`, `DROP TABLE ... IF EXISTS
   CASCADE`, `DROP INDEX IF EXISTS`, CTAS, `DROP VIEW IF EXISTS`,
   `DROP SEQUENCE IF EXISTS` across all five dialects.
+- **Remaining example layers** (same per-dialect format): 
+  `examples_functions_test.go` (`FILTER` vs `CASE` emulation, `StringAgg` per
+  dialect, `PERCENTILE_CONT`/`WITHIN GROUP`, rank family/`LAG`/`LEAD`),
+  `examples_predicates_test.go` (`CASE`, `CAST`, `LIKE`, `IN`,
+  `IS DISTINCT FROM` emulation, `ANY (subquery)`, row values),
+  `examples_setops_test.go` (`INTERSECT`, `EXCEPT`/`MINUS`, parenthesized
+  branches, `VALUES` statement), `examples_raw_types_test.go`
+  (`Raw`/`RawSQL` with `??`, full logical type matrix vs unsupported extras).
+  `printDialects` moved to `examples_helper_test.go` and renders
+  `BuiltinDialects()`, so newly registered dialects appear automatically.
 
 ## [0.2.9] - 2026-12-22
 
