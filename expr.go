@@ -191,6 +191,18 @@ type rawExpr struct {
 // It is the explicit escape hatch and can appear anywhere an Expr is accepted.
 func Raw(sql string, args ...any) Expr { return rawExpr{s: sql, args: args} }
 
+// errExpr fails rendering with a fixed error. Dialect helper packages use it to
+// fail closed on invalid code-constant input (an unknown interval unit, a format
+// model with a quote in it) instead of emitting SQL.
+type errExpr struct{ err error }
+
+func (e errExpr) writeSQL(c *ctx) { c.fail(e.err) }
+
+// Err returns an expression whose render fails with err. It never emits SQL, so
+// a helper can validate its arguments when it builds the expression rather than
+// at render time and still surface the problem from ToSQL.
+func Err(err error) Expr { return errExpr{err: err} }
+
 func (r rawExpr) writeSQL(c *ctx) {
 	if strings.IndexByte(r.s, '?') < 0 {
 		if len(r.args) > 0 {

@@ -19,6 +19,9 @@ dist/
 coverage
 coverage-*
 
-# harvested corpus output (cmd/sqlcorpus writes it; the statements stay local so
-# each engine's licence stays with the engine)
+# locally harvested engine corpus (cmd/sqlcorpus): regenerable, GPL-tainted
 testdata/sql/reference/
+
+# local statement corpus: application SQL and engine examples stay out of the
+# repository; docs/sql-corpus.md keeps the construct list and verdicts
+testdata/sql/corpus/
