@@ -37,6 +37,11 @@ jobs:
       # Race and coverage in one pass: the profile feeds the Pages site, which
       # is why this workflow also publishes it as an artifact.
       - run: go test ./... -count=1 -race -covermode=atomic -coverprofile=coverage.out
+      # Floors live in coverage_floor_test.go so they run locally too; the step
+      # above leaves coverage.out in the workspace for it.
+      - run: go test . -run TestCoverageFloors -count=1
+        env:
+          SQUILL_COVERAGE_FLOOR: "1"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: coverage

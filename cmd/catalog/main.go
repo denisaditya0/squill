@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,12 +14,26 @@ import (
 )
 
 func main() {
-	root := flag.String("root", ".", "repository root (contains catalog/)")
-	flag.Parse()
-	if err := run(*root, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "catalog:", err)
-		os.Exit(1)
+	os.Exit(execute(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// execute is main without the process exit, so flag handling and the failure
+// exit code can be tested.
+func execute(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("catalog", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", ".", "repository root (contains catalog/)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
 	}
+	if err := run(*root, stdout); err != nil {
+		fmt.Fprintln(stderr, "catalog:", err)
+		return 1
+	}
+	return 0
 }
 
 func run(root string, w io.Writer) error {

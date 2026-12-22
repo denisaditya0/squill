@@ -33,6 +33,17 @@ real-engine conformance, with no signature changes. See
 - `bench_test.go` gains `Clone`, deep `And`/`Or` nesting, and CTE + named-window
   benchmarks.
 
+### Added
+
+- Coverage floors (`coverage_floor_test.go`), enforced by `TestCoverageFloors`
+  when a `coverage.out` profile is present and wired into CI: overall and
+  `squill`/`exec`/`gen`/`internal/catalog`/`internal/site`/`cmd/squill-gen`
+  at 85%, `cmd/catalog` at 90%.
+- `cmd/catalog` tests: `execute` (exit codes, `-h`, bad flag) plus snapshot
+  error paths and the unharvested/undefined report — 67.6% -> 97.6%.
+- `gen` tests for `WriteFiles` target validation, hand-written `rows.go`
+  preservation, `ValidateDSN` and DSN file resolution — 84.8% -> 85.1%.
+
 ## [0.3.9] - 2026-12-22
 
 Post-audit `exec` hardening: struct scanning resolves its column→field plan

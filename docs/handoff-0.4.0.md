@@ -166,9 +166,11 @@ below still lands **before** the API work: it touches internals and keeps
   `ci.yml`/`pages.yml`); move `configure-pages` out of the job that runs tests so
   `pages: write` never coexists with repo code; shrink `PGPASSWORD` scope in
   `codegen-live.yml`.
-- Coverage floors (after the API churn settles): overall ≥85%, `squill`/`exec`/
-  `gen` ≥85%, `cmd/catalog` ≥90% (add `run()` tests first), wrappers excluded by
-  design. Enforce in CI only after the numbers are comfortably above the floor.
+- Coverage floors: **landed in `0.3.10`** (`coverage_floor_test.go`,
+  `TestCoverageFloors` behind `SQUILL_COVERAGE_FLOOR=1`, wired into CI):
+  overall and `squill`/`exec`/`gen`/`internal/*`/`cmd/squill-gen` at 85%,
+  `cmd/catalog` at 90% (its tests landed with the floors). Wrappers are
+  excluded by design. Overall is 86.0% as of `0.3.10`.
 
 ### W5 — Docs, release mechanics, coverage
 
@@ -193,7 +195,7 @@ contains a breaking change.
    (No API change.) → `0.3.10`
 2. **CI batch**: dedupe workflows, Pages token scoping, `-race` in unit CI,
    nightly fuzz. (No API change.)
-3. **`cmd/catalog` tests + coverage floors** (raise 67.6% first).
+3. ~~`cmd/catalog` tests + coverage floors~~ — landed in `0.3.10` (97.6%, floors in CI).
 4. **W1 parameter budget** (feature/no breaking semantics; chunking API is
    additive).
 5. **W3 conformance module + workflow** (drivers isolate; approval gate).
@@ -265,7 +267,7 @@ on alternate ports:
 - [ ] W3: nested conformance module, PR/nightly tiers, approval recorded.
 - [ ] W4: remaining audit fixes landed with tests/benchmarks; CI
       dedupe/token scoping. (Audit batch 1 = `0.3.9`, batch 2 = `0.3.10`.)
-- [ ] Coverage: floors met, `cmd/catalog` ≥90%, cards still generated.
+- [x] Coverage: floors met in `0.3.10` (86.0% overall, `cmd/catalog` 97.6%), cards still generated.
 - [ ] DoD: `gofmt`, `vet`, `test`, catalog, README matrix, `-race`, fuzz run.
 - [ ] `docs/reference.md`, `docs/security.md`, `README`, `CHANGELOG` updated;
       release notes present; tag + GitHub Release after approval.
