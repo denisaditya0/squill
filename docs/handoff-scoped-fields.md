@@ -1,15 +1,13 @@
-# Handoff - scoped fields for nested queries/subqueries (candidate, ships with `0.4.2`)
+# Handoff - scoped fields for nested queries/subqueries (shipped in `v0.4.2`)
 
-Status: **candidate** - **priority scope for the next release**, shipping
-together with the port-feedback batch in
-[`handoff-port-feedback.md`](handoff-port-feedback.md) items 2.1-2.6. The release number is
-assigned at handoff; this document's file name is a content label, not a
-release promise. Nothing is tagged until approved. Additive:
+Status: **shipped in `v0.4.2`** together with the port-feedback batch in
+[`handoff-port-feedback.md`](handoff-port-feedback.md) 2.1-2.5 and 2.10-2.11.
+Additive:
 `NewUnqualifiedField` keeps rendering as it does today and `Subquery(q, alias)`
-keeps its `Expr` signature; the work adds scoped handles instead of changing
+keeps its `Expr` signature; the work added scoped handles instead of changing
 existing ones.
 
-Progress on `main`: **2.1 (`SubqueryAs` / `DerivedTable.Field`), 2.2
+Progress: **2.1 (`SubqueryAs` / `DerivedTable.Field`), 2.2
 (projection-name validation + `CTE.Field`) and 2.4 (docs/tests) landed; 2.3
 decided as lenient default (below).**
 

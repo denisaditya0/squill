@@ -7,11 +7,11 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [Unreleased]
+## [0.4.2] - 2026-12-23
 
-`0.4.2` is in progress: port-feedback additions plus scoped fields for nested
-queries. Additive except two fail-closed hardening fixes (`Cast`, `Op`); no
-`Statement` signature changes. See
+`0.4.2` is the additive feature-and-hardening slice: port-feedback additions plus
+scoped fields for nested queries. Additive except two fail-closed hardening fixes
+(`Cast`, `Op`); no `Statement` signature changes. See
 [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
 [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
 

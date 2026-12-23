@@ -131,8 +131,8 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.11` | **Port follow-through**: unqualified columns (`C`/`NewUnqualifiedField`), interval arithmetic with an explicit anchor (`SubInterval`, `pg.Ago`, pg clock anchors), `pg.AnyOf` for `= ANY($1)`, `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err`, `*Expr` comparators; statement corpus moved out of the repo, catalog 230/230 | released (`v0.3.11`) |
 | `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked`, driver-free real-engine conformance (generated scripts, engine CLIs in CI). See the handoff below | released (`v0.4.0`) |
 | `0.4.1` | **Patch slice**: `DB.Supports(f)`, panic-free `ToSQL` on a zero-value builder (the README code fence had already been fixed in `0.2.x`) | released (`v0.4.1`) |
-| `0.4.2` | **Port-feedback API additions + scoped fields + `Cast`/`Op` hardening** (additive, candidate): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, typed output aliases (stretch), derived-table handles and projection-aware fields for nested queries, `Cast` value/SQL ambiguity fix (§2.10), nested `Op`/predicate operand safety (§2.11). See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.6, §2.10-2.11 and [`handoff-scoped-fields.md`](handoff-scoped-fields.md) | in progress (2.1-2.5, 2.10-2.11 + scoped fields landed; 2.6 stretch open) |
-| `0.4.3` | **Function matrix + typed DML assignments + checked column metadata** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.7-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | candidate |
+| `0.4.2` | **Port-feedback API additions + scoped fields + `Cast`/`Op` hardening** (additive): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, derived-table handles and projection-aware fields for nested queries, `Cast` value/SQL binding fix, nested `Op`/predicate operand grouping. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.5, §2.10-2.11 and [`handoff-scoped-fields.md`](handoff-scoped-fields.md) | released (`v0.4.2`) |
+| `0.4.3` | **Function matrix + typed DML assignments + checked column metadata + typed output aliases** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals, typed output aliases (`Output[T]`, 2.6). See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.6-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | candidate |
 | `0.4.4` | **Single-source schema/row mapping for JSON transports** (additive, candidate): struct-first or schema-first generation, `db`-tag map-row scanner for `map[string]any` rows with custom decoders (base64 bytea/timestamps), manual `NewField` stays supported. See [`handoff-row-mapping.md`](handoff-row-mapping.md) | candidate (scope only; after 0.4.3) |
 | `0.4.5` | **Literal/raw SQL rendering (`ToRawSQL`)** (additive, candidate, security-gated): dialect-bound inline render mode for text-only transports, logging/replay; fail-closed literal writer, no general interpolator over strings. See [`handoff-literal-sql.md`](handoff-literal-sql.md) | candidate (unscheduled; needs security approval) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
@@ -226,12 +226,12 @@ them had already been fixed in `0.2.x`, so it is not part of the slice.
 
 ### Candidate for `0.4.2` (port-feedback API additions, additive)
 
-Status: **candidate** - planned for `0.4.2`, together with the scoped-fields
-scope below. In-scope hardening from the second port report: §2.10 (`Cast`
-value/SQL ambiguity) and §2.11 (nested `Op`/predicate operands). Items 6-8 of
-the numbered scope (function matrix, typed DML assignments, checked column
-metadata/value ranges) are **deferred to `0.4.3`**. The operative spec is
-[`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.6 and §2.10-2.11.
+Status: **shipped in `v0.4.2`** - with the scoped-fields scope below and the
+2.10/2.11 hardening. Items 2.6 (typed output aliases) and 2.7-2.9 are
+**deferred to `0.4.3`**. The spec is
+[`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.5, §2.10-2.11.
+Scope is **frozen for `0.4.2`**: new port-feedback reports are triaged into
+`0.4.3` or later, never added here.
 
 The port finished with 8 `Raw` sites - 7 positional (`GROUP BY 1` / `ORDER BY 1
 DESC`) and 1 `NULL` literal - and parameter counts up from 3-5 to 11-25 because
@@ -313,11 +313,10 @@ Non-goals: changing `Raw` semantics; accepting bare `int` in
 precedence; breaking the `Statement` interface; any hub/db-rest-specific code
 in core.
 
-### Scoped fields (ships in `0.4.2`)
+### Scoped fields (shipped in `0.4.2`)
 
-Status: **candidate** - the priority scope, shipping together with the
-port-feedback batch above; the release number is assigned at handoff. The
-operative spec is [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
+Status: **shipped in `v0.4.2`**, together with the port-feedback batch above.
+The operative spec is [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
 The same hub port left ~14 `NewUnqualifiedField` references to the deduped
 subquery (`FROM (...) AS "d"`). That works only while the outer query has a
@@ -355,15 +354,15 @@ Non-goals: auto-qualifying existing `NewUnqualifiedField` (changes SQL text and
 cannot pick the right scope for correlated references); changing `Subquery`'s
 signature; parsing SQL or introspecting schemas.
 
-### Candidate for `0.4.3` (function matrix + typed DML assignments + checked column metadata, additive)
+### Candidate for `0.4.3` (typed output aliases + function matrix + typed DML assignments + checked column metadata, additive)
 
 Status: **candidate** - deferred from the port-feedback batch because none is
-patch-sized. Scope: the function matrix (§2.7), typed DML assignments (§2.8) and
-checked column metadata/value ranges (§2.9) in
+patch-sized. Scope: typed output aliases (`Output[T]`, §2.6), the function matrix
+(§2.7), typed DML assignments (§2.8) and checked column metadata/value ranges
+(§2.9) in
 [`handoff-port-feedback.md`](handoff-port-feedback.md), plus the ownership inventory and
-enforcement in [`dialect-ownership.md`](dialect-ownership.md). The two
-hardening items §2.10/§2.11 live in the `0.4.2` batch. Split the rest into its
-own handoff when picked up.
+enforcement in [`dialect-ownership.md`](dialect-ownership.md). The 2.10/2.11
+hardening shipped in `0.4.2`. Split the rest into its own handoff when picked up.
 
 ### Candidate for `0.4.4` (single-source schema/row mapping for JSON transports, additive)
 

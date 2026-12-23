@@ -1,21 +1,13 @@
-# Handoff - port-feedback API additions (candidate, planned for `0.4.2`)
+# Handoff - port-feedback API additions (shipped in `v0.4.2`; 2.6-2.9 deferred to `0.4.3`)
 
-Status: **candidate** - planned release scope is items 2.1-2.6 together with
-the scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md) (the
-priority scope), **plus the two accepted hardening items from the second port
-report: 2.10 (`Cast` value/SQL ambiguity) and 2.11 (nested `Op`/predicate
-operands)**. Items 2.7 (function matrix), 2.8 (typed DML assignments) and
-2.9 (checked column metadata / value ranges) are **deferred to `0.4.3`** - they
-are not patch-sized and should get their own handoff when picked up. Nothing is
-implemented and nothing is tagged until explicitly approved. Additive except
-where noted in 2.10/2.11 (fail-closed hardening); no change to the `Statement`
-interface (`{ToSQL() (string, []any, error)}`).
-
-Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`), 2.2
-(`Null[T]` + `Case.ElseNull()`), 2.3 (`OptionalEq` / `OptionalILikePrefix`),
-2.4 (`Param`, no statement-level dedup), 2.5 (`StatementKindOf`), the 2.10/2.11
-hardening and the scoped-fields batch landed**; 2.6 (typed output aliases) is
-the open stretch item. See the per-item notes.
+Status: **shipped in `v0.4.2`** - 2.1-2.5, the 2.10/2.11 hardening and the
+scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md)
+landed in the release. Additive except the fail-closed hardening in 2.10/2.11;
+no change to the `Statement` interface (`{ToSQL() (string, []any, error)}`).
+**2.6** (typed output aliases, `Output[T]`), **2.7** (function matrix), **2.8**
+(typed DML assignments) and **2.9** (checked column metadata / value ranges)
+are **deferred to `0.4.3`**; new report items go to `0.4.3` or later too. See the
+per-item notes for the shipped decisions.
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -213,7 +205,7 @@ func StatementKindOf(stmt Statement) StatementKind
   the statement instead of `HasPrefix("SELECT")`, removing the `WITH` trap
   before CTE migrations.
 
-### 2.6 Typed output aliases (stretch, design spike)
+### 2.6 Typed output aliases (stretch, design spike) - **deferred to `0.4.3`**
 
 - Hub outer queries hand-declare `NewUnqualifiedField[any]("last_seen")`
   because `As(expr, alias)` returns only `Expr`.
