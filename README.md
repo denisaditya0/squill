@@ -97,7 +97,11 @@ constraints (`PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`CHECK`), partial/`IF NOT
 EXISTS` indexes, and per-dialect `pg`/`mysql`/`sqlite`/`oracle` expression
 helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
 
-## Functions and the function matrix (planned for `0.4.3`, §2.7)
+## Functions and the function matrix (`0.4.3` §2.7, in progress)
+
+Existing scalar helpers are already resolved through the matrix; `Least`,
+`DateTrunc` and the new dialect-owned helpers land in follow-up slices of this
+0.4.3 scope.
 
 The function matrix makes portability data, like `featureSupport` does for
 clauses. The call site states *what* a function means (`squill.Least(a, b)`,

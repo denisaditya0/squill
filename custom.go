@@ -78,6 +78,21 @@ func (b *DialectBuilder) Features(m map[Feature]SupportLevel) *DialectBuilder {
 	return b
 }
 
+// Functions sets the custom dialect's function cells (optional). Entries are
+// data only: SupportNative requires a valid SQL-identifier Name (rendered as
+// Name(args...) through the render context), and SupportNone records a gap
+// entry (optional Reason/Alternate) that fails closed at ToSQL.
+// SupportEmulated is rejected because emulation lives in squill's built-in
+// core cells. Functions omitted keep the fallback: portable standard-name
+// helpers render their standard spelling, semantic functions fail closed.
+func (b *DialectBuilder) Functions(m map[Function]FunctionCell) *DialectBuilder {
+	if m == nil {
+		return b.fail(errors.New("squill: custom dialect Functions map is nil"))
+	}
+	b.d.functionCells = m
+	return b
+}
+
 // Types maps logical Types to SQL type names (render-time; unmapped kinds fail
 // closed). Entries may contain %d for VarChar/Char/Bit length or Decimal
 // precision/scale, matching the built-in table.
@@ -295,6 +310,30 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 			types[k] = v
 		}
 		d.typeMap = types
+	}
+	if d.functionCells != nil {
+		cells := make(map[Function]FunctionCell, len(d.functionCells))
+		for fn, cell := range d.functionCells {
+			if _, ok := functionSpecs[fn]; !ok {
+				return nil, fmt.Errorf("squill: custom dialect %s declares unknown function %q (see AllFunctions)", d.name, fn)
+			}
+			switch cell.Level {
+			case SupportNative:
+				if cell.Name == "" || !sqlNameRe.MatchString(cell.Name) {
+					return nil, fmt.Errorf("squill: custom dialect %s: function %q requires a valid SQL name for SupportNative (got %q)", d.name, fn, cell.Name)
+				}
+			case SupportNone:
+				if cell.Name != "" && !sqlNameRe.MatchString(cell.Name) {
+					return nil, fmt.Errorf("squill: custom dialect %s: function %q has invalid SQL name %q", d.name, fn, cell.Name)
+				}
+			case SupportEmulated:
+				return nil, fmt.Errorf("squill: custom dialect %s: function %q cannot declare SupportEmulated (emulation is built-in only)", d.name, fn)
+			default:
+				return nil, fmt.Errorf("squill: custom dialect %s: function %q has invalid support level %d", d.name, fn, cell.Level)
+			}
+			cells[fn] = cell
+		}
+		d.functionCells = cells
 	}
 	return d, nil
 }

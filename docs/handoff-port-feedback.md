@@ -243,7 +243,7 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   projection-aware fields, ambiguity checks) lives in
   [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
-### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled (slice 1 pending)
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled; **slice 1 landed on `main`**, slices 2-3 open
 
 **0.4.3 design (settled):** the matrix turns function portability into data, like
 `featureSupport`:
@@ -288,8 +288,9 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   `pg.Concat`, `pg.GenRandomUUID` (owned; inventory 42 -> 47). `Func[T]` stays
   the escape hatch outside the matrix.
 - Slices: (1) matrix core + existing helpers + `.Functions` + fallback +
-  introspection/doc-sync tests; (2) `Least`/`DateTrunc` + conformance cases;
-  (3) dialect-only helpers + gap register + reference/docs updates.
+  introspection/doc-sync tests (**landed**); (2) `Least`/`DateTrunc` +
+  conformance cases; (3) dialect-only helpers + gap register + reference/docs
+  updates.
 
 The two ported files still pass string names to `squill.Func[...]`, or work
 around an existing helper, because the helpers cover only a subset of
@@ -382,9 +383,9 @@ translation. The 0.5.x retarget report prints the gap entry (function, source
 
 **How the matrix is wired:**
 
-- Core defines a semantic function id per helper (e.g. `FuncCoalesce`,
-  `FuncLeast`, `FuncDateTrunc`) and a table
-  `funcSupport map[dialectID]map[funcID]funcCell`, where the cell carries the
+- Core defines a semantic function id per helper (`FunctionCoalesce`,
+  `FunctionLeast`, `FunctionDateTrunc`, ...) and a table
+  `funcSupport map[dialectID]map[Function]funcCell`, where the cell carries the
   support level and the dialect-specific emitter (spelling, arg order, or
   `name` for the simple case). This mirrors `featureSupport` in
   `features.go`.

@@ -108,20 +108,26 @@ func Cast[T any](x any, sqlType string) Value[T] {
 	return NewValue[T](castExpr{x: toValueExpr(x), typ: sqlType, valid: castTypeRe.MatchString(sqlType)})
 }
 
-// ---------- curated scalar wrappers (portable names) ----------
+// ---------- curated scalar wrappers (function matrix) ----------
 
 // Lower renders LOWER(v).
-func Lower[S ~string](v Value[S]) Value[string] { return Func[string]("LOWER", v) }
+func Lower[S ~string](v Value[S]) Value[string] {
+	return semanticCall[string](FunctionLower, v)
+}
 
 // Upper renders UPPER(v).
-func Upper[S ~string](v Value[S]) Value[string] { return Func[string]("UPPER", v) }
+func Upper[S ~string](v Value[S]) Value[string] {
+	return semanticCall[string](FunctionUpper, v)
+}
 
 // Length renders LENGTH(v).
-func Length[S ~string](v Value[S]) Value[int64] { return Func[int64]("LENGTH", v) }
+func Length[S ~string](v Value[S]) Value[int64] {
+	return semanticCall[int64](FunctionLength, v)
+}
 
 // Substr renders SUBSTR(v, start, length) with bound numeric arguments.
 func Substr[S ~string](v Value[S], start, length int64) Value[string] {
-	return Func[string]("SUBSTR", v, start, length)
+	return semanticCall[string](FunctionSubstr, v, start, length)
 }
 
 // Coalesce renders COALESCE(first, rest...). rest items may be Values, Exprs or
@@ -130,11 +136,13 @@ func Coalesce[T any](first Value[T], rest ...any) Value[T] {
 	args := make([]any, 0, 1+len(rest))
 	args = append(args, first)
 	args = append(args, rest...)
-	return Func[T]("COALESCE", args...)
+	return semanticCall[T](FunctionCoalesce, args...)
 }
 
 // NullIf renders NULLIF(a, b); b may be an Expr or a bound value.
-func NullIf[T any](a Value[T], b any) Value[T] { return Func[T]("NULLIF", a, b) }
+func NullIf[T any](a Value[T], b any) Value[T] {
+	return semanticCall[T](FunctionNullIf, a, b)
+}
 
 // Round renders ROUND(v) or ROUND(v, digits).
 func Round[T Number](v Value[T], digits ...int64) Value[T] {
@@ -143,11 +151,13 @@ func Round[T Number](v Value[T], digits ...int64) Value[T] {
 	for _, d := range digits {
 		args = append(args, d)
 	}
-	return Func[T]("ROUND", args...)
+	return semanticCall[T](FunctionRound, args...)
 }
 
 // Abs renders ABS(v).
-func Abs[T Number](v Value[T]) Value[T] { return Func[T]("ABS", v) }
+func Abs[T Number](v Value[T]) Value[T] {
+	return semanticCall[T](FunctionAbs, v)
+}
 
 // ---------- aggregate helpers ----------
 

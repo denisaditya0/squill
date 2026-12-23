@@ -272,12 +272,13 @@ type dialect struct {
 	indexUsing             indexUsingPlace
 	seqValue               sequenceValueStyle
 	cycleUsing             bool
-	features               map[Feature]SupportLevel // custom dialect cells
-	row                    map[Feature]SupportLevel // built-in capability row, resolved once
-	typeMap                map[typeKind]string      // custom type names
-	useFuncPlaceholder     bool                     // append placeholders via placeholder func
-	maxParamsCap           int                      // bind budget, 0 = no cap
-	maxInListCap           int                      // IN-list budget, 0 = no cap
+	features               map[Feature]SupportLevel  // custom dialect cells
+	row                    map[Feature]SupportLevel  // built-in capability row, resolved once
+	typeMap                map[typeKind]string       // custom type names
+	functionCells          map[Function]FunctionCell // custom dialect function cells
+	useFuncPlaceholder     bool                      // append placeholders via placeholder func
+	maxParamsCap           int                       // bind budget, 0 = no cap
+	maxInListCap           int                       // IN-list budget, 0 = no cap
 }
 
 func (d *dialect) maxParams() int { return d.maxParamsCap }
