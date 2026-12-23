@@ -68,6 +68,9 @@ func StatementKindOf(s Statement) StatementKind {
 // kindOfNode classifies a node that may be a statement (a CTE body or a union
 // branch is stored as Expr).
 func kindOfNode(v any) StatementKind {
+	if v == nil {
+		return KindUnknown
+	}
 	if k, ok := v.(statementKinder); ok {
 		return k.statementKind()
 	}
@@ -88,35 +91,86 @@ func cteKind(ctes []*CTE) StatementKind {
 	return KindSelect
 }
 
+// builderKind keeps a typed-nil builder conservative (KindUnknown) instead of
+// reporting the concrete kind or panicking on a dereference.
+func builderKind[T any](b *T, k StatementKind) StatementKind {
+	if b == nil {
+		return KindUnknown
+	}
+	return k
+}
+
 // SelectBuilder promotes a non-read CTE, so a WITH prefix cannot hide a write
-// behind a SELECT.
-func (s *SelectBuilder) statementKind() StatementKind { return cteKind(s.with) }
+// behind a SELECT. SELECT ... INTO creates and populates a table (DDL), and a
+// row-locking SELECT (FOR UPDATE/SHARE/...) needs a write-capable session, so
+// neither is reported as a plain read.
+func (s *SelectBuilder) statementKind() StatementKind {
+	if s == nil {
+		return KindUnknown
+	}
+	if s.into != "" {
+		return KindDDL
+	}
+	if s.lockMode != lockNone {
+		return KindUnknown
+	}
+	return cteKind(s.with)
+}
 
-func (*InsertBuilder) statementKind() StatementKind { return KindInsert }
-func (*UpdateBuilder) statementKind() StatementKind { return KindUpdate }
-func (*DeleteBuilder) statementKind() StatementKind { return KindDelete }
+func (b *InsertBuilder) statementKind() StatementKind {
+	if b == nil {
+		return KindUnknown
+	}
+	if k := cteKind(b.with); k != KindSelect {
+		return k
+	}
+	return KindInsert
+}
 
-func (*CreateTableBuilder) statementKind() StatementKind    { return KindDDL }
-func (*CreateTableAsBuilder) statementKind() StatementKind  { return KindDDL }
-func (*DropTableBuilder) statementKind() StatementKind      { return KindDDL }
-func (*TruncateBuilder) statementKind() StatementKind       { return KindDDL }
-func (*CreateIndexBuilder) statementKind() StatementKind    { return KindDDL }
-func (*DropIndexBuilder) statementKind() StatementKind      { return KindDDL }
-func (*AlterTableBuilder) statementKind() StatementKind     { return KindDDL }
-func (*CreateViewBuilder) statementKind() StatementKind     { return KindDDL }
-func (*DropViewBuilder) statementKind() StatementKind       { return KindDDL }
-func (*CreateSequenceBuilder) statementKind() StatementKind { return KindDDL }
-func (*DropSequenceBuilder) statementKind() StatementKind   { return KindDDL }
-func (*CreateSchemaBuilder) statementKind() StatementKind   { return KindDDL }
-func (*DropSchemaBuilder) statementKind() StatementKind     { return KindDDL }
+func (b *UpdateBuilder) statementKind() StatementKind {
+	if b == nil {
+		return KindUnknown
+	}
+	if k := cteKind(b.with); k != KindSelect {
+		return k
+	}
+	return KindUpdate
+}
+
+func (b *DeleteBuilder) statementKind() StatementKind {
+	if b == nil {
+		return KindUnknown
+	}
+	if k := cteKind(b.with); k != KindSelect {
+		return k
+	}
+	return KindDelete
+}
+
+func (b *CreateTableBuilder) statementKind() StatementKind    { return builderKind(b, KindDDL) }
+func (b *CreateTableAsBuilder) statementKind() StatementKind  { return builderKind(b, KindDDL) }
+func (b *DropTableBuilder) statementKind() StatementKind      { return builderKind(b, KindDDL) }
+func (b *TruncateBuilder) statementKind() StatementKind       { return builderKind(b, KindDDL) }
+func (b *CreateIndexBuilder) statementKind() StatementKind    { return builderKind(b, KindDDL) }
+func (b *DropIndexBuilder) statementKind() StatementKind      { return builderKind(b, KindDDL) }
+func (b *AlterTableBuilder) statementKind() StatementKind     { return builderKind(b, KindDDL) }
+func (b *CreateViewBuilder) statementKind() StatementKind     { return builderKind(b, KindDDL) }
+func (b *DropViewBuilder) statementKind() StatementKind       { return builderKind(b, KindDDL) }
+func (b *CreateSequenceBuilder) statementKind() StatementKind { return builderKind(b, KindDDL) }
+func (b *DropSequenceBuilder) statementKind() StatementKind   { return builderKind(b, KindDDL) }
+func (b *CreateSchemaBuilder) statementKind() StatementKind   { return builderKind(b, KindDDL) }
+func (b *DropSchemaBuilder) statementKind() StatementKind     { return builderKind(b, KindDDL) }
 
 // ValuesBuilder is a standalone VALUES row constructor: read-only, classified
 // with KindSelect (the transport's read path), not DDL.
-func (*ValuesBuilder) statementKind() StatementKind { return KindSelect }
+func (v *ValuesBuilder) statementKind() StatementKind { return builderKind(v, KindSelect) }
 
 // UnionBuilder is read-only when every branch and every CTE is; a DML branch
 // (which the builder does not itself produce) is promoted instead of hidden.
 func (u *UnionBuilder) statementKind() StatementKind {
+	if u == nil {
+		return KindUnknown
+	}
 	if k := cteKind(u.with); k != KindSelect {
 		return k
 	}

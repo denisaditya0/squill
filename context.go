@@ -29,6 +29,11 @@ type ctx struct {
 	// statement (Param, optional filters) for numbered-placeholder dialects.
 	// It is allocated only on first use, so ordinary renders pay nothing.
 	shared map[any]int
+	// reuseKnown caches whether the dialect can reuse numbered placeholders,
+	// so the capability probe (which allocates on PostgreSQL/Oracle) runs at
+	// most once per render.
+	reuseKnown bool
+	reuse      bool
 }
 
 func (c *ctx) write(s string)   { c.buf = append(c.buf, s...) }
@@ -71,7 +76,11 @@ func (c *ctx) writePlaceholder(n int) {
 // (PostgreSQL $n, Oracle :n). A positional style (?) must bind the value again
 // at each occurrence, so reuse is refused there.
 func (c *ctx) canReusePlaceholders() bool {
-	return c.d.Placeholder(1) != c.d.Placeholder(2)
+	if !c.reuseKnown {
+		c.reuse = c.d.Placeholder(1) != c.d.Placeholder(2)
+		c.reuseKnown = true
+	}
+	return c.reuse
 }
 
 // bindShared binds v once per key and re-emits the same placeholder for later
@@ -242,9 +251,18 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 		return
 	}
 	// The sub-context numbers its placeholders from the enclosing count via
-	// argBase, so no prefix argument slice has to be allocated or copied.
-	sub := newCtx(c.d, len(c.buf)+32)
+	// argBase, so no prefix argument slice has to be allocated or copied. It
+	// inherits the render flags and shared-bind table: RETURNING unqualified
+	// mode, upsert target qualification (Existing) and Param reuse must not
+	// change just because the statement is paginated. The buffer hint is fixed
+	// (not derived from the outer prefix), so deeply nested pagination cannot
+	// reserve quadratically.
+	const paginationCtxHint = 128
+	sub := newCtx(c.d, paginationCtxHint)
 	sub.argBase = c.argBase + len(c.args)
+	sub.unqualified = c.unqualified
+	sub.upsertTarget = c.upsertTarget
+	sub.shared = c.shared
 	writeCore(sub)
 	if sub.err != nil {
 		c.fail(sub.err)
@@ -257,4 +275,7 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 	}
 	c.write(stmt)
 	c.args = append(c.args, sub.args...)
+	if c.shared == nil {
+		c.shared = sub.shared
+	}
 }

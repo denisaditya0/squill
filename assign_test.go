@@ -178,6 +178,9 @@ func TestTypedAssignCheckedFieldValidation(t *testing.T) {
 				t.Errorf("%s: error = %q, want %q", name, err, w)
 			}
 		}
+		if strings.Contains(err.Error(), "5000000000") {
+			t.Errorf("%s: error must not echo the bound value: %q", name, err)
+		}
 	}
 
 	name := squill.NewFieldChecked[string](tbl, "name", squill.SQLVarchar(3))

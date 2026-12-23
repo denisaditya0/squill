@@ -41,6 +41,9 @@ func TestStatementKindOf(t *testing.T) {
 		{"raw sql", pg.RawSQL("SELECT 1"), squill.KindUnknown},
 		{"external statement", externalStatement{}, squill.KindUnknown},
 		{"nil", nil, squill.KindUnknown},
+		{"select into", pg.Select(usersID).From(users).Into("copy"), squill.KindDDL},
+		{"select for update", pg.Select(usersID).From(users).ForUpdate(), squill.KindUnknown},
+		{"select for share", pg.Select(usersID).From(users).ForShare(), squill.KindUnknown},
 	}
 	for _, tc := range cases {
 		if got := squill.StatementKindOf(tc.stmt); got != tc.want {
@@ -90,5 +93,43 @@ func TestStatementKindOfCTEs(t *testing.T) {
 	unionCTE := pg.With("x", pg.UnionAll(pg.Select(usersID).From(users), pg.Select(usersID).From(users)))
 	if got := squill.StatementKindOf(pg.Select(usersID).From(unionCTE.Ref()).With(unionCTE)); got != squill.KindSelect {
 		t.Errorf("union CTE kind = %v, want select", got)
+	}
+}
+
+func TestStatementKindOfTypedNilAndDMLCTEs(t *testing.T) {
+	pg := squill.New(squill.Postgres)
+
+	var nilSel *squill.SelectBuilder
+	var nilIns *squill.InsertBuilder
+	var nilUpd *squill.UpdateBuilder
+	var nilDel *squill.DeleteBuilder
+	var nilUnion *squill.UnionBuilder
+	var nilValues *squill.ValuesBuilder
+	var nilCreate *squill.CreateTableBuilder
+	for name, stmt := range map[string]squill.Statement{
+		"typed nil select": nilSel,
+		"typed nil insert": nilIns,
+		"typed nil update": nilUpd,
+		"typed nil delete": nilDel,
+		"typed nil union":  nilUnion,
+		"typed nil values": nilValues,
+		"typed nil create": nilCreate,
+	} {
+		if got := squill.StatementKindOf(stmt); got != squill.KindUnknown {
+			t.Errorf("%s: kind = %v, want unknown", name, got)
+		}
+	}
+
+	writeCTE := pg.With("x", pg.Update(users).Set("name", "x"))
+	if got := squill.StatementKindOf(pg.InsertInto(users).Columns("id").Values(int64(1)).With(writeCTE)); got == squill.KindSelect || got.ReadOnly() {
+		t.Errorf("insert with write CTE kind = %v, want non-read", got)
+	}
+	rawCTE := pg.With("x", squill.Raw("DELETE FROM users"))
+	if got := squill.StatementKindOf(pg.InsertInto(users).Columns("id").Values(int64(1)).With(rawCTE)); got != squill.KindUnknown {
+		t.Errorf("insert with raw CTE kind = %v, want unknown", got)
+	}
+	readCTE := pg.With("x", pg.Select(usersID).From(users))
+	if got := squill.StatementKindOf(pg.InsertInto(users).Columns("id").Values(int64(1)).With(readCTE)); got != squill.KindInsert {
+		t.Errorf("insert with read CTE kind = %v, want insert", got)
 	}
 }

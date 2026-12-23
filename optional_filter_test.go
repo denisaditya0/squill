@@ -60,3 +60,29 @@ func TestOptionalILikePrefix(t *testing.T) {
 		t.Errorf("args = %#v, want escaped pattern 100\\%%\\_%%", args)
 	}
 }
+
+func TestOptionalFiltersEmptyShortCircuit(t *testing.T) {
+	dbs := []struct {
+		name string
+		db   *squill.DB
+	}{
+		{"pg", pg.Default},
+		{"mysql", mysql.Default},
+		{"sqlite", sqlite.Default},
+		{"oracle", oracle.Default},
+	}
+	for _, d := range dbs {
+		for name, expr := range map[string]squill.Expr{
+			"optional eq":     squill.OptionalEq(usersName, ""),
+			"optional prefix": squill.OptionalILikePrefix(usersName, ""),
+		} {
+			sql, args, err := d.db.Select(usersID).From(users).Where(expr).ToSQL()
+			if err != nil {
+				t.Fatalf("%s/%s: %v", d.name, name, err)
+			}
+			if !strings.HasSuffix(sql, "WHERE 1 = 1") || len(args) != 0 {
+				t.Errorf("%s/%s = %q args %#v, want WHERE 1 = 1 with no binds", d.name, name, sql, args)
+			}
+		}
+	}
+}

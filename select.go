@@ -557,8 +557,9 @@ func (s *SelectBuilder) writeCore(c *ctx) {
 			}
 			// A position is only valid where the dialect supports it; Oracle
 			// reads a numeric GROUP BY literal as a constant, not a position,
-			// so fail closed instead of grouping by a constant.
-			if _, ok := g.(ordinalExpr); ok && c.d.Support(FeatureGroupByOrdinal) != SupportNative {
+			// so fail closed instead of grouping by a constant. Wrappers such
+			// as As/Desc around Ordinal are checked recursively.
+			if hasSelectPosition(g) && c.d.Support(FeatureGroupByOrdinal) != SupportNative {
 				c.unsupported(FeatureGroupByOrdinal)
 				return
 			}

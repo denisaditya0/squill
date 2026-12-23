@@ -179,3 +179,21 @@ func TestRawChunkedPlaceholders(t *testing.T) {
 	expectErrContains(t, "raw extra arg", pg.Default.Select(squill.Raw("x = 1", 1)).From("t"), "only 0 placeholder")
 	expectErrContains(t, "raw extra arg with placeholder", pg.Default.Select(squill.Raw("x = ?", 1, 2)).From("t"), "only 1 placeholder")
 }
+
+func TestForeignKeyReferenceRejectsBoundParams(t *testing.T) {
+	// DDL cannot bind parameters; a bound reference table must fail closed like
+	// any other DDL expression (string refTable remains the raw-SQL constant path).
+	q := pg.Default.CreateTable("orders").
+		Column("id", squill.Int32).Table().
+		ForeignKey([]string{"id"}, squill.Val("users"), "id")
+	expectErrContains(t, "create table fk bind rejected", q, "DDL expression cannot contain bound parameters")
+
+	alt := pg.Default.AlterTable("orders").
+		AddForeignKey("fk", []string{"id"}, squill.Val("users"), "id")
+	expectErrContains(t, "alter table fk bind rejected", alt, "DDL expression cannot contain bound parameters")
+
+	check(t, "table fk still renders", pg.Default.CreateTable("orders").
+		Column("id", squill.Int32).Table().
+		ForeignKey([]string{"id"}, users, "id"),
+		`CREATE TABLE "orders" ("id" INTEGER, FOREIGN KEY ("id") REFERENCES "users" ("id"))`, nil)
+}

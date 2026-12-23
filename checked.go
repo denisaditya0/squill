@@ -85,7 +85,7 @@ func (t SQLType) validate() error {
 // type domain:
 //
 //	retry := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
-//	retry.Eq(5_000_000_000) // ToSQL: column "retry" (int4): value 5000000000 out of range for int4
+//	retry.Eq(5_000_000_000) // ToSQL: column "retry" (int4): value out of range for int4
 //
 // T may be wider than the column; the SQL type still checks the bound value.
 // Validation runs at ToSQL on the typed paths that bind a value against the
@@ -144,10 +144,10 @@ func (v Value[T]) bindValue(x T) Expr {
 	return bindVal{v: any(x)}
 }
 
-// validateCheckedValue validates v against the checked column's domain when
-// columnExpr refers to one; it reports false and fails the render otherwise.
-func validateCheckedValue(c *ctx, columnExpr Expr, v any) bool {
-	meta, name := checkedColumn(columnExpr)
+// validateCheckedMeta validates v against resolved checked-column metadata;
+// it reports false and fails the render otherwise. Errors never include the
+// bound value (only the column, SQL type, and counts/bounds).
+func validateCheckedMeta(c *ctx, meta *SQLType, name string, v any) bool {
 	if meta == nil {
 		return true
 	}
@@ -156,6 +156,12 @@ func validateCheckedValue(c *ctx, columnExpr Expr, v any) bool {
 		return false
 	}
 	return true
+}
+
+// validateCheckedValue resolves the column metadata and validates v.
+func validateCheckedValue(c *ctx, columnExpr Expr, v any) bool {
+	meta, name := checkedColumn(columnExpr)
+	return validateCheckedMeta(c, meta, name, v)
 }
 
 func (t *SQLType) check(v any) error {
@@ -176,14 +182,14 @@ func (t *SQLType) checkInteger(v any) error {
 		i := rv.Int()
 		if t.kind == sqlKindUnsigned {
 			if i < 0 {
-				return t.outOfRange(v)
+				return t.outOfRange()
 			}
-			return t.checkUnsigned(uint64(i), v)
+			return t.checkUnsigned(uint64(i))
 		}
 		if t.bits < 64 {
 			max := int64(1)<<(t.bits-1) - 1
 			if i < -max-1 || i > max {
-				return t.outOfRange(v)
+				return t.outOfRange()
 			}
 		}
 		return nil
@@ -195,11 +201,11 @@ func (t *SQLType) checkInteger(v any) error {
 				max = uint64(int64(1)<<(t.bits-1) - 1)
 			}
 			if u > max {
-				return t.outOfRange(v)
+				return t.outOfRange()
 			}
 			return nil
 		}
-		return t.checkUnsigned(u, v)
+		return t.checkUnsigned(u)
 	default:
 		if rv.IsValid() {
 			return fmt.Errorf("value of type %T is not an integer", v)
@@ -208,9 +214,9 @@ func (t *SQLType) checkInteger(v any) error {
 	}
 }
 
-func (t *SQLType) checkUnsigned(u uint64, v any) error {
+func (t *SQLType) checkUnsigned(u uint64) error {
 	if t.bits < 64 && u > (uint64(1)<<t.bits)-1 {
-		return t.outOfRange(v)
+		return t.outOfRange()
 	}
 	return nil
 }
@@ -219,10 +225,10 @@ func (t *SQLType) checkText(v any) error {
 	rv := reflect.ValueOf(v)
 	switch rv.Kind() {
 	case reflect.String:
-		return t.checkLen(utf8.RuneCountInString(rv.String()), v)
+		return t.checkLen(utf8.RuneCountInString(rv.String()))
 	case reflect.Slice:
 		if rv.Type().Elem().Kind() == reflect.Uint8 {
-			return t.checkLen(utf8.RuneCount(rv.Bytes()), v)
+			return t.checkLen(utf8.RuneCount(rv.Bytes()))
 		}
 	}
 	if rv.IsValid() {
@@ -231,13 +237,13 @@ func (t *SQLType) checkText(v any) error {
 	return errors.New("value <nil> is not text; use IsNull for NULL")
 }
 
-func (t *SQLType) checkLen(n int, v any) error {
+func (t *SQLType) checkLen(n int) error {
 	if n > t.maxLen {
-		return fmt.Errorf("value has %d characters, over %s (%v)", n, t.name, v)
+		return fmt.Errorf("value has %d characters, over %s", n, t.name)
 	}
 	return nil
 }
 
-func (t *SQLType) outOfRange(v any) error {
-	return fmt.Errorf("value %v out of range for %s", v, t.name)
+func (t *SQLType) outOfRange() error {
+	return fmt.Errorf("value out of range for %s", t.name)
 }

@@ -15,7 +15,22 @@ func (e ordinalExpr) writeSQL(c *ctx) {
 		c.fail(fmt.Errorf("squill: Ordinal(%d): a select-list position is 1-based", e.n))
 		return
 	}
-	c.write(strconv.Itoa(e.n))
+	c.buf = strconv.AppendInt(c.buf, int64(e.n), 10)
+}
+
+// hasSelectPosition reports whether e is or wraps an Ordinal position, so the
+// GROUP BY capability gate cannot be bypassed with As(...)/Asc(...)/Desc(...).
+func hasSelectPosition(e Expr) bool {
+	switch x := e.(type) {
+	case ordinalExpr:
+		return true
+	case *OrderTerm:
+		return x != nil && hasSelectPosition(x.expr)
+	case aliasExpr:
+		return hasSelectPosition(x.x)
+	default:
+		return false
+	}
 }
 
 // Ordinal returns the n-th select-list item as a position reference:

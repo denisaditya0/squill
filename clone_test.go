@@ -114,3 +114,14 @@ func TestUnionClone(t *testing.T) {
 		`SELECT "users"."id" FROM "users" WHERE "users"."active" = $1 UNION ALL SELECT "orders"."user_id" FROM "orders" ORDER BY "users"."id" ASC LIMIT 10`,
 		[]any{true})
 }
+
+func TestCloneCTEDefinitionIndependence(t *testing.T) {
+	cte := pg.Default.With("active_users", pg.Default.Select(usersID).From(users))
+	base := pg.Default.Select(squill.Raw("id")).From(cte.Ref()).With(cte)
+	clone := base.Clone()
+
+	// Mutating the original CTE definition after Clone must not reach the clone.
+	cte.Columns("uid")
+	check(t, "clone keeps its own CTE definition", clone,
+		`WITH "active_users" AS (SELECT "users"."id" FROM "users") SELECT id FROM "active_users"`, nil)
+}

@@ -13,7 +13,7 @@ what to review when changing the builder.
 | **Operators** | `Op(lhs, op, rhs)` token, `RegexMatch` pattern | Code constants / dialect helpers only | Token allowlisted to safe operator chars (no whitespace, quotes, semicolons or comment markers); operands are expressions or bound values; prefer `pg`/`mysql`/`sqlite`/`oracle` helpers |
 | **Inlined literals in helpers** | Oracle `JSONValue`/`JSONQuery` path | Code constant only — never user input | Oracle requires a literal JSON path (`ORA-40454` for binds), so the path is inlined as an Oracle string literal with `'` doubled |
 | **Raw SQL text** | `Raw(sql, args...)`, `RawSQL(sql, args...)` | Code constants only ❌ never user input | `?` placeholders rewritten; **args still bound**; `??` literal `?` |
-| **Plain `string` in expression positions** | `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`, `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`/`Union*` bodies, `As`/`Subquery`/`Lateral`/`Asc`/`Desc`, `Row`, `Case` operand, `Cast`/`CastType` input, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup`, DDL `Check`/`ForeignKey` ref table/`CreateIndex.Where` | Code constants only ❌ never user input | Treated as **raw, unquoted SQL** (like `Raw`); they bypass identifier quoting. Only value positions (`Values`, `Set`, `Assign`, `Func` args, `RowVals`, comparisons) bind strings. Referential actions in `ON DELETE`/`ON UPDATE` are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`, `SET DEFAULT`, `NO ACTION`) |
+| **Plain `string` in expression positions** | `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`, `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`/`Union*` bodies, `As`/`Subquery`/`Lateral`/`Asc`/`Desc`, `Row`, `Case` operand, `Scalar(q)`, `Op` lhs, `Extract` value/`SubInterval` anchor, `PercentileCont`/`JSONAgg`/`Grouping` args, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup`, DDL `Check`/`ForeignKey` ref table/`CreateIndex.Where` | Code constants only ❌ never user input | Treated as **raw, unquoted SQL** (like `Raw`); they bypass identifier quoting. Only value positions (`Values`, `Set`, `Assign`, `Func` args, `RowVals`, comparisons) bind strings. `Cast`/`CastType` and `Index` bind a non-`Expr` argument (including a plain string); pass `Raw`/`Expr` for SQL. Referential actions in `ON DELETE`/`ON UPDATE` are whitelisted (`CASCADE`, `RESTRICT`, `SET NULL`, `SET DEFAULT`, `NO ACTION`) |
 
 Rule of thumb: **user input may only ever flow into a value position.** For
 anything that must be chosen dynamically from a request (sort column, filter
@@ -107,6 +107,10 @@ Future helpers that fit here: a generic whitelist lookup (map key → typed
   `standard_conforming_strings=off` a trailing `\` could escape the closing
   quote, and the builder cannot read the server setting. `LIKE ... ESCAPE` uses
   an explicit `E''` literal, so it is unaffected by the legacy setting.
+- **External `Dialect` implementations** cannot implement the unexported
+  string-literal writer. The fallback doubles `'` and fails closed on NUL and
+  backslash instead of guessing a backslash-escape mode; dialect packages
+  needing richer literals go through `NewDialect` / the built-in writer.
 - Later features added more inline **literal/identifier sinks**, all documented
   as code-constant-only and all escaped/quoted by the builder:
   `AtTimeZone(zone)` (Oracle only accepts a literal zone),
@@ -131,8 +135,11 @@ pattern itself is still bound; the ESCAPE character is a literal (`'\\'` on
 MySQL).
 
 `OptionalILikePrefix` applies `EscapeLike` itself and emits the same `ESCAPE`
-clause, so a request prefix cannot expand into a wildcard; `OptionalEq` compares
-against a bound value and never inlines the empty sentinel.
+clause, so a request prefix cannot expand into a wildcard. Both optional
+filters short-circuit an empty input to the constant predicate `1 = 1` (no
+bind), so "empty means every row" also holds on Oracle where `''` is NULL; a
+non-empty value/prefix is bound, and the prefix pattern is escaped once at
+construction.
 
 ### 4. Identifier / type / function names built at runtime
 

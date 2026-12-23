@@ -73,3 +73,20 @@ func TestIndexRejectsNonPositive(t *testing.T) {
 		}
 	}
 }
+
+// TestIndexBindsPlainStrings pins the trust boundary: a plain string operand is
+// a bound value, never raw SQL; raw SQL must be passed through Raw/RawSQL.
+func TestIndexBindsPlainStrings(t *testing.T) {
+	payload := `x) WHERE 1=1 --`
+	got, args, err := pg.Default.Select(squill.Index(payload, 1)).From(users).ToSQL()
+	if err != nil {
+		t.Fatalf("ToSQL: %v", err)
+	}
+	const want = `SELECT ($1)[1] FROM "users"`
+	if got != want {
+		t.Errorf("got:\n  %s\nwant:\n  %s", got, want)
+	}
+	if len(args) != 1 || args[0] != payload {
+		t.Errorf("args = %#v, want the payload bound as one value", args)
+	}
+}

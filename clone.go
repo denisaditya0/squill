@@ -14,7 +14,7 @@ package squill
 // Clone returns an independent copy of the SELECT builder.
 func (s *SelectBuilder) Clone() *SelectBuilder {
 	c := *s
-	c.with = append([]*CTE(nil), s.with...)
+	c.with = cloneCTEs(s.with)
 	c.distinctOn = append([]Expr(nil), s.distinctOn...)
 	c.cols = append([]Expr(nil), s.cols...)
 	c.from = append([]Expr(nil), s.from...)
@@ -40,7 +40,7 @@ func (s *SelectBuilder) Clone() *SelectBuilder {
 // RETURNING list and upsert clause.
 func (b *InsertBuilder) Clone() *InsertBuilder {
 	c := *b
-	c.with = append([]*CTE(nil), b.with...)
+	c.with = cloneCTEs(b.with)
 	c.cols = append([]string(nil), b.cols...)
 	c.rows = cloneRows(b.rows)
 	c.returning = append([]Expr(nil), b.returning...)
@@ -59,7 +59,7 @@ func (b *InsertBuilder) Clone() *InsertBuilder {
 // assignments, joins, WHERE conditions and RETURNING list.
 func (b *UpdateBuilder) Clone() *UpdateBuilder {
 	c := *b
-	c.with = append([]*CTE(nil), b.with...)
+	c.with = cloneCTEs(b.with)
 	c.joins = cloneJoins(b.joins)
 	c.sets = append([]Assignment(nil), b.sets...)
 	c.from = append([]Expr(nil), b.from...)
@@ -71,7 +71,7 @@ func (b *UpdateBuilder) Clone() *UpdateBuilder {
 // Clone returns an independent copy of the DELETE builder.
 func (b *DeleteBuilder) Clone() *DeleteBuilder {
 	c := *b
-	c.with = append([]*CTE(nil), b.with...)
+	c.with = cloneCTEs(b.with)
 	c.using = append([]Expr(nil), b.using...)
 	c.where = append([]Expr(nil), b.where...)
 	c.returning = append([]Expr(nil), b.returning...)
@@ -81,7 +81,7 @@ func (b *DeleteBuilder) Clone() *DeleteBuilder {
 // Clone returns an independent copy of the UNION/set-op builder.
 func (u *UnionBuilder) Clone() *UnionBuilder {
 	c := *u
-	c.with = append([]*CTE(nil), u.with...)
+	c.with = cloneCTEs(u.with)
 	c.parts = append([]unionPart(nil), u.parts...)
 	c.orderBy = append([]Expr(nil), u.orderBy...)
 	if u.limit != nil {
@@ -100,6 +100,23 @@ func (v *ValuesBuilder) Clone() *ValuesBuilder {
 	c := *v
 	c.rows = cloneRows(v.rows)
 	return &c
+}
+
+// cloneCTEs deep-copies the CTE definitions attached to a query. Expression
+// nodes inside the CTEs stay shared (configure them before sharing), but the
+// CTE's own clauses (Columns/Materialized/Search/Cycle) become independent so
+// mutating a CTE after Clone does not change the original or its clones.
+func cloneCTEs(ctes []*CTE) []*CTE {
+	if ctes == nil {
+		return nil
+	}
+	out := make([]*CTE, len(ctes))
+	for i, c := range ctes {
+		if c != nil {
+			out[i] = c.Clone()
+		}
+	}
+	return out
 }
 
 // Clone returns an independent copy of the CTE definition.

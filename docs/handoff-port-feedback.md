@@ -493,10 +493,11 @@ constructor; `NewField` unchanged) with `SQLInt2`/`SQLInt4`/`SQLInt8`,
 the comparison nodes (`binaryExpr` for the six comparison operators,
 `betweenExpr`, `distinctExpr`, `inExpr` including chunked IN) whenever the lhs is
 a checked column and the rhs is a bound value, so every listed typed path is
-covered without changing method signatures. Errors name the column, SQL type
-and value (`column "retry" (int4): value 5000000000 out of range for int4`) and
-return empty SQL/args; non-integer values (string/float/nil) and non-text values
-for text domains fail closed too. A named Go integer kind is accepted via
+covered without changing method signatures. Errors name the column and SQL type
+and never echo the bound value (e.g. `column "retry" (int4): value out of range
+for int4`) and return empty SQL/args; non-integer values (string/float/nil) and
+non-text values for text domains fail closed too; the value is only named by its
+Go type. A named Go integer kind is accepted via
 `reflect.Kind`; the zero `SQLType`, `SQLVarchar(0)` and negative lengths fail
 closed. Fields without metadata bind exactly as before; generated `schema.go`
 emission of checked fields is an optional follow-up (`gen` unchanged here).
@@ -526,7 +527,7 @@ retry := squill.NewFieldChecked[int32](tbl, "retry", squill.SQLInt4)
 // the Go type may be wider than the column: the SQL type still checks the value
 wider := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
 // wider.Eq(5_000_000_000)
-//   -> ToSQL error: value 5000000000 out of range for integer column ... (int4)
+//   -> ToSQL error: column "retry" (int4): value out of range for int4
 ```
 
 - Validate on the typed paths where the value is linked to the field:
@@ -538,8 +539,9 @@ wider := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
   dialect/type map records them), optionally varchar/char length and
   numeric(p,s) syntax/scale; only where metadata is known. No metadata ->
   unchanged behaviour (additive), never guess.
-- Out-of-range is a render error from `ToSQL` naming column, expected SQL type
-  and value (fail closed, like the parameter budget); no panic and no silent
+- Out-of-range is a render error from `ToSQL` naming column and expected SQL
+  type, never the bound value (fail closed, like the parameter budget); no panic
+  and no silent
   truncation. Dialect differences (SQLite INTEGER is 64-bit; Oracle NUMBER maps
   to string) come from the dialect type map/cells, not from `d.Name()` checks.
 - Not in scope: CHECK/FK/NOT NULL constraint enforcement, evaluating

@@ -31,12 +31,15 @@ func (e indexExpr) writeSQL(c *ctx) {
 //
 //	first := squill.Index(squill.ArrayAgg(usersName).OrderBy(usersID), 1)
 //
-// x follows the expression rules (Expr or raw SQL string); a non-Expr operand
-// is bound as a parameter, which is rarely useful for a subscript target.
+// x is an expression or a bound value: Expr values render as SQL, any other
+// Go value (including a plain string) is bound as a parameter. Pass Raw/RawSQL
+// for raw SQL text; a plain string is never interpolated.
 func Index(x any, n int) Value[any] {
-	e := toExpr(x)
-	if e == nil {
+	var e Expr
+	if x == nil {
 		e = invalidExpr{x}
+	} else {
+		e = toValueExpr(x)
 	}
 	return NewValue[any](indexExpr{x: e, n: n})
 }

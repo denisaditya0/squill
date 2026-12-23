@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/denisaditya0/squill"
+	"github.com/denisaditya0/squill/pg"
 )
 
 func int64Range(n int) []int64 {
@@ -261,6 +262,25 @@ func TestInsertChunkedRefusesUnsafeShapes(t *testing.T) {
 }
 
 // A custom dialect declares no bind budget, so deriving a chunk size must fail
+func TestInsertChunkedChunksDoNotAliasSource(t *testing.T) {
+	ib := pg.Default.InsertInto(users).Columns("email").
+		Values("a@x").Values("b@x").Values("c@x")
+	chunks, err := ib.Chunked(2)
+	if err != nil {
+		t.Fatalf("Chunked: %v", err)
+	}
+	if len(chunks) != 2 {
+		t.Fatalf("chunks = %d, want 2", len(chunks))
+	}
+	// Appending to a chunk must not overwrite the source or the next chunk.
+	chunks[0].(*squill.InsertBuilder).Values("d@x")
+	check(t, "chunked source unchanged", ib,
+		`INSERT INTO "users" ("email") VALUES ($1), ($2), ($3)`,
+		[]any{"a@x", "b@x", "c@x"})
+	check(t, "chunked second unchanged", chunks[1],
+		`INSERT INTO "users" ("email") VALUES ($1)`, []any{"c@x"})
+}
+
 // closed instead of guessing, while an explicit chunk size still works.
 func TestInsertChunkedRequiresExplicitSizeWithoutBudget(t *testing.T) {
 	d := customDialect(t, map[squill.Feature]squill.SupportLevel{

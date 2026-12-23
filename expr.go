@@ -472,9 +472,12 @@ func (in inExpr) writeSQL(c *ctx) {
 			c.d.Name(), max, len(in.vals)))
 		return
 	}
-	for _, v := range in.vals {
-		if !validateCheckedValue(c, in.lhs, v) {
-			return
+	meta, name := checkedColumn(in.lhs)
+	if meta != nil {
+		for _, v := range in.vals {
+			if !validateCheckedMeta(c, meta, name, v) {
+				return
+			}
 		}
 	}
 	in.lhs.writeSQL(c)

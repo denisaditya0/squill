@@ -101,6 +101,9 @@ func scopedField[T any](qualifier, name string, known bool, names map[string]str
 	if qualifier == "" {
 		return NewValue[T](Err(fmt.Errorf("squill: %s requires a non-empty alias", what)))
 	}
+	if name == "" {
+		return NewValue[T](Err(fmt.Errorf("squill: %s %q requires a non-empty column name", what, qualifier)))
+	}
 	if known {
 		if _, ok := names[name]; !ok {
 			return NewValue[T](Err(fmt.Errorf("squill: %s %q has no output column %q (available: %s)",

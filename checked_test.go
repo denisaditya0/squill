@@ -165,7 +165,31 @@ func TestCheckedPathsValidateEveryBoundValue(t *testing.T) {
 		{"is not distinct", base().Where(retry.IsNotDistinctFrom(bad))},
 	}
 	for _, tc := range cases {
-		expectCheckedErr(t, tc.name, tc.q, `column "retry"`, "int4", "5000000000", "out of range")
+		expectCheckedErr(t, tc.name, tc.q, `column "retry"`, "int4", "out of range")
+	}
+}
+
+func TestCheckedErrorsDoNotLeakValues(t *testing.T) {
+	tbl := squill.T("t")
+	const secret = "s3cret-value-must-not-appear"
+	v5 := squill.NewFieldChecked[string](tbl, "name", squill.SQLVarchar(5))
+	q := pg.Default.Select(squill.Raw("1")).From(tbl).Where(v5.Eq(secret))
+	_, _, err := q.ToSQL()
+	if err == nil {
+		t.Fatal("expected length error")
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Errorf("error leaked the bound value: %v", err)
+	}
+
+	retry := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
+	q = pg.Default.Select(squill.Raw("1")).From(tbl).Where(retry.Eq(int64(5_000_000_000)))
+	_, _, err = q.ToSQL()
+	if err == nil {
+		t.Fatal("expected range error")
+	}
+	if strings.Contains(err.Error(), "5000000000") {
+		t.Errorf("error leaked the bound value: %v", err)
 	}
 }
 

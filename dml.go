@@ -204,7 +204,22 @@ func (b *InsertBuilder) Chunked(rowsPerChunk int) ([]Statement, error) {
 			hi = len(b.rows)
 		}
 		chunk := *b
-		chunk.rows = b.rows[lo:hi]
+		// Full-slice expression caps the chunk so appending Values to a chunk
+		// allocates a new backing array instead of overwriting the next rows;
+		// the other mutable clauses are copied so a chunk is independent when
+		// type-asserted back to *InsertBuilder.
+		chunk.with = cloneCTEs(b.with)
+		chunk.cols = append([]string(nil), b.cols...)
+		chunk.rows = b.rows[lo:hi:hi]
+		chunk.returning = append([]Expr(nil), b.returning...)
+		chunk.updateWhere = append([]Expr(nil), b.updateWhere...)
+		if b.upsert != nil {
+			u := *b.upsert
+			u.target = append([]string(nil), b.upsert.target...)
+			u.targetWhere = append([]Expr(nil), b.upsert.targetWhere...)
+			u.assignments = append([]Assignment(nil), b.upsert.assignments...)
+			chunk.upsert = &u
+		}
 		out = append(out, &chunk)
 		lo = hi
 	}

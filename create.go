@@ -453,7 +453,7 @@ func writeTableConstraint(c *ctx, con *tableConstraint) {
 		c.write("FOREIGN KEY (")
 		writeIdentList(c, con.cols)
 		c.write(") REFERENCES ")
-		con.refTable.writeSQL(c)
+		writeDDLExpr(c, con.refTable)
 		if c.err != nil {
 			return
 		}
@@ -599,6 +599,21 @@ func writeSQLStringLiteral(c *ctx, s string) {
 	if w, ok := c.d.(stringLiteralWriter); ok {
 		w.writeStringLiteral(c, s)
 		return
+	}
+	// External Dialect implementations cannot implement the unexported
+	// stringLiteralWriter, so the fallback is conservative: NUL and backslash
+	// are rejected (a dialect with backslash escapes would otherwise turn a
+	// trailing backslash into an unterminated literal). Built-ins and
+	// NewDialect dialects use writeStringLiteral with their exact rules.
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case 0:
+			c.fail(errors.New("squill: string literal contains a NUL byte"))
+			return
+		case '\\':
+			c.fail(errors.New("squill: external dialect string literals cannot contain a backslash; use a bound value"))
+			return
+		}
 	}
 	c.writeByte('\'')
 	c.write(strings.ReplaceAll(s, "'", "''"))

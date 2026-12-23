@@ -31,8 +31,8 @@ Additive except one fail-closed hardening (foreign dialect helpers).
   `SQLChar(n)`. The typed paths that bind a value against the field (`Eq`, `Ne`,
   `Gt`, `Gte`, `Lt`, `Lte`, `In`, `NotIn`, `InChunked`, `Between`, `NotBetween`,
   `IsDistinctFrom`, `IsNotDistinctFrom`) validate at `ToSQL` and fail closed with
-  the column, SQL type and value (e.g. `column "retry" (int4): value 5000000000
-  out of range for int4`); non-integer/non-text values and invalid `SQLType`
+  the column and SQL type (the bound value is never echoed, e.g. `column "retry"
+  (int4): value out of range for int4`); non-integer/non-text values and invalid `SQLType`
   values fail too. The Go type may be wider than the column; fields without
   metadata behave exactly as before. `numeric(p,s)` is not modelled yet.
 

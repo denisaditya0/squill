@@ -45,6 +45,8 @@ func TestSubqueryAsValidatesProjectionNames(t *testing.T) {
 	// Empty alias is a render error, not invalid SQL.
 	bad := squill.SubqueryAs(pg.Default.Select(usersID).From(users), "")
 	expectErrContains(t, "empty alias", pg.Default.Select(bad.Field[int64]("id")).From(bad), "non-empty alias")
+	expectErrContains(t, "empty derived name", pg.Default.Select(d.Field[int64]("")).From(d), "non-empty column name")
+	expectErrContains(t, "empty opaque derived name", pg.Default.Select(raw.Field[int64]("")).From(raw), "non-empty column name")
 
 	if got := d.Alias(); got != "d" {
 		t.Errorf("Alias() = %q, want d", got)
