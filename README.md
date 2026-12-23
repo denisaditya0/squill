@@ -185,7 +185,7 @@ Full policy and gap-register rules:
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.4.3
+go get github.com/denisaditya0/squill@v0.4.4
 ```
 
 Core has zero third-party dependencies; `squill/exec` and `squill/gen` use only
@@ -391,17 +391,16 @@ are in [`docs/roadmap.md`](docs/roadmap.md).
   `Least`/`DateTrunc` and dialect-only rows). See
   [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
   [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
-- **`0.4.4` implemented on main (security-gated; awaiting approval/tag)**:
-  literal/raw SQL rendering `ToRawSQL`
+- **`0.4.4` released**: literal/raw SQL rendering `ToRawSQL`
   ([`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md)).
-- **`0.4.5` candidate (later, separate module)**: static analysis / `squill-lint`
-  ([`docs/handoff-lint.md`](docs/handoff-lint.md)).
-- **`0.4.6` candidate (last `0.4.x` core slice)**: derived dialects, user-supplied
+- **`0.4.5` candidate (last `0.4.x` core slice)**: derived dialects, user-supplied
   function cells and factory-mixing errors
   ([`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md)).
 - **`0.5.x`-`0.8.x`**: migrations and portability reports; SQL-first
-  import/advisor (optional module); dialect expansion (SQL Server/MariaDB/DuckDB)
-  through the custom-dialect builder; agent-facing guardrails (idea). Details in
+  import/advisor (optional module, also home to the static-analysis/`squill-lint`
+  rules - [`docs/handoff-lint.md`](docs/handoff-lint.md)); dialect expansion
+  (SQL Server/MariaDB/DuckDB) through the custom-dialect builder; agent-facing
+  guardrails (idea). Details in
   [`docs/roadmap.md`](docs/roadmap.md).
 
 Run `go test ./...` from this directory.

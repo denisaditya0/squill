@@ -1,6 +1,6 @@
-# Handoff - derived dialects, user-supplied function cells and factory-mixing errors (candidate, planned for `0.4.6`)
+# Handoff - derived dialects, user-supplied function cells and factory-mixing errors (candidate, planned for `0.4.5`)
 
-Status: **candidate** - planned for `0.4.6` (last `0.4.x` core slice unless a
+Status: **candidate** - planned for `0.4.5` (last `0.4.x` core slice unless a
 scope moves), additive, not implemented, no tag until approved. `ToSQL`, the
 `Statement` interface and the `Dialect` interface are unchanged; no global
 mutable registry is added.

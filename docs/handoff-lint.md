@@ -1,6 +1,7 @@
-# Handoff - static analysis / `squill-lint` (candidate, later release)
+# Handoff - static analysis / `squill-lint` (candidate, later with the `0.6.0` advisor)
 
-Status: **candidate** - later release, optional separate module/CLI. Core stays
+Status: **candidate** - moved out of the `0.4.x` line; planned with the `0.6.0`
+SQL-first import/advisor, optional separate module/CLI. Core stays
 zero-dependency and its render behavior is unchanged; the linter is an
 enforcement/authoring layer, not a new query API.
 

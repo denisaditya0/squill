@@ -187,6 +187,31 @@ func TestInlineArgsEdges(t *testing.T) {
 	}
 }
 
+func TestEmbedRawFailsClosed(t *testing.T) {
+	pg := squill.New(squill.Postgres)
+	if _, err := embedRaw(nil); err == nil {
+		t.Error("expected an error for a nil statement")
+	}
+	// Values without a safe dialect literal must fail closed, not leak SQL.
+	if _, err := embedRaw(pg.RawSQL("SELECT ?", time.Now())); err == nil {
+		t.Error("expected an error for an unrenderable literal value")
+	}
+	// An empty statement is a generator bug, not a silently empty script line.
+	if _, err := embedRaw(pg.RawSQL("")); err == nil {
+		t.Error("expected an error for empty rendered SQL")
+	}
+	if got, err := embedRaw(pg.RawSQL("SELECT ?", int64(2))); err != nil || got != "SELECT 2" {
+		t.Errorf("embedRaw(raw) = %q, %v", got, err)
+	}
+}
+
+func TestExpectIDsRawError(t *testing.T) {
+	pg := squill.New(squill.Postgres)
+	if _, err := expectIDsRaw(pg, pg.RawSQL("SELECT ?", time.Now())); err == nil {
+		t.Error("expected the literal-render error to propagate")
+	}
+}
+
 func TestEmbedPropagatesRenderErrors(t *testing.T) {
 	pg := squill.New(squill.Postgres)
 	// Raw with more args than placeholders is a render error, not SQL.

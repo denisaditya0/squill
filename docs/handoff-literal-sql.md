@@ -1,10 +1,8 @@
-# Handoff - literal/raw SQL rendering mode (`ToRawSQL`) (candidate, planned for `0.4.4`, security-gated)
+# Handoff - literal/raw SQL rendering mode (`ToRawSQL`) (released in `v0.4.4`, security-gated)
 
-Status: **implemented on main** - still **security-gated**: explicit approval is
-required before this is tagged/released (roadmap takeaway 6 / `DB.Interpolate`
-policy). Scope captured from the `apimicro-testing-hub` /
-`apimicro-testing-worker` ports. Additive: `ToSQL` and the `Statement`
-interface are unchanged.
+Status: **released in `v0.4.4`** - implemented on main, security-gated approval granted,
+tagged and published. Additive: `ToSQL`, the `Statement` interface and the
+`Dialect` interface are unchanged.
 
 ## 1. Motivation
 
