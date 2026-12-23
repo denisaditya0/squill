@@ -9,7 +9,10 @@ existing ones.
 
 Progress: **2.1 (`SubqueryAs` / `DerivedTable.Field`), 2.2
 (projection-name validation + `CTE.Field`) and 2.4 (docs/tests) landed; 2.3
-decided as lenient default (below).**
+decided as lenient default (below).** Follow-up landed in `0.4.3`: raw-string
+projections are recognised when they are plain/qualified/quoted identifiers or
+`expr AS alias`; when no projection has a determinable name the handle stays
+unchecked instead of reporting `available: none`.
 
 Related: `0.4.2` item 2.6 (typed output aliases) is the same design space for a
 single select list; this candidate owns nested/subquery scoping and the

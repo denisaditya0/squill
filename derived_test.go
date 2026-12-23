@@ -117,3 +117,61 @@ func TestCTEField(t *testing.T) {
 		pgDB.Select(opaque.Field[int64]("whatever")).From(opaque.Ref()),
 		`SELECT "c3"."whatever" FROM "c3"`, nil)
 }
+
+func TestScopedFieldsRawProjections(t *testing.T) {
+	tbl := squill.T("t")
+	pgDB := squill.New(squill.Postgres)
+
+	// Plain identifier string projections are named, so the handle validates.
+	d := squill.SubqueryAs(pgDB.Select("a", "b").From(tbl), "d")
+	check(t, "raw identifier projection",
+		pgDB.Select(d.Field[string]("a")).From(d),
+		`SELECT "d"."a" FROM (SELECT a, b FROM "t") AS "d"`, nil)
+	expectErrContains(t, "raw identifier unknown",
+		pgDB.Select(d.Field[string]("c")).From(d), "available: a, b")
+
+	// expr AS alias and qualified/quoted identifiers.
+	aliased := squill.SubqueryAs(pgDB.Select("count(*) AS total", "t.x", `"my col"`, `"t"."other col"`).From(tbl), "a")
+	check(t, "raw alias",
+		pgDB.Select(aliased.Field[int64]("total")).From(aliased),
+		`SELECT "a"."total" FROM (SELECT count(*) AS total, t.x, "my col", "t"."other col" FROM "t") AS "a"`, nil)
+	check(t, "raw qualified tail",
+		pgDB.Select(aliased.Field[int64]("x")).From(aliased),
+		`SELECT "a"."x" FROM (SELECT count(*) AS total, t.x, "my col", "t"."other col" FROM "t") AS "a"`, nil)
+	check(t, "raw quoted identifier",
+		pgDB.Select(aliased.Field[string]("my col"), aliased.Field[string]("other col")).From(aliased),
+		`SELECT "a"."my col", "a"."other col" FROM (SELECT count(*) AS total, t.x, "my col", "t"."other col" FROM "t") AS "a"`, nil)
+
+	// A parenthesised expression with AS is named; CAST(x AS type) inside
+	// parentheses is not mistaken for an alias.
+	paren := squill.SubqueryAs(pgDB.Select("(a + b) AS sum_ab").From(tbl), "p")
+	check(t, "paren alias",
+		pgDB.Select(paren.Field[int64]("sum_ab")).From(paren),
+		`SELECT "p"."sum_ab" FROM (SELECT (a + b) AS sum_ab FROM "t") AS "p"`, nil)
+
+	// An unaliased complex expression has no name: the handle stays unchecked
+	// rather than reporting a closed world with "available: none".
+	complexQ := squill.SubqueryAs(pgDB.Select("count(*)").From(tbl), "n")
+	check(t, "unnamed complex projection",
+		pgDB.Select(complexQ.Field[int64]("anything")).From(complexQ),
+		`SELECT "n"."anything" FROM (SELECT count(*) FROM "t") AS "n"`, nil)
+	castQ := squill.SubqueryAs(pgDB.Select("CAST(a AS int)").From(tbl), "c")
+	check(t, "cast projection is unnamed",
+		pgDB.Select(castQ.Field[int64]("a")).From(castQ),
+		`SELECT "c"."a" FROM (SELECT CAST(a AS int) FROM "t") AS "c"`, nil)
+
+	// Mixed raw and typed projections combine both names.
+	mixed := squill.SubqueryAs(pgDB.Select("a", usersName).From(users), "m")
+	check(t, "mixed raw and typed",
+		pgDB.Select(mixed.Field[string]("a")).From(mixed),
+		`SELECT "m"."a" FROM (SELECT a, "users"."name" FROM "users") AS "m"`, nil)
+	expectErrContains(t, "mixed unknown", pgDB.Select(mixed.Field[string]("z")).From(mixed), "available: a, name")
+
+	// CTE.Field uses the same projection naming for a raw select body.
+	cte := pgDB.With("cw", pgDB.Select("a", "b").From(tbl))
+	check(t, "cte raw projection",
+		pgDB.Select(cte.Field[string]("a")).From(cte.Ref()),
+		`SELECT "cw"."a" FROM "cw"`, nil)
+	expectErrContains(t, "cte raw unknown",
+		pgDB.Select(cte.Field[string]("z")).From(cte.Ref()), "available: a, b")
+}

@@ -106,6 +106,15 @@ func ToRawSQL(stmt Statement) (string, error)          // custom/unknown -> erro
   to the parameterized `ToSQL` result for every supported value kind.
 - Placeholder/arg reuse, nested subqueries, CTE/UNION/upsert, `Raw` args, and
   placeholder-lookalike values (`$1`, `?`, `??`) covered.
+- Literal mode and shared binds (`Param`, `OptionalEq`, `OptionalILikePrefix`):
+  the literal renderer inlines the value at every occurrence instead of
+  emitting a placeholder (two literals for a reused value); add conformance
+  cases (`optional_eq_raw`, `param_raw`) across the engines.
+- Budgets in literal mode: `ToRawSQL` skips the bind-parameter and IN-list
+  budget checks (there are no binds) and applies a conservative statement-text
+  length guard instead (Oracle caps SQL text at 64 KB; MySQL's
+  `max_allowed_packet` stays server-side), with an error naming `InChunked` /
+  `InsertBuilder.Chunked`. The exact limit is chosen in the security review.
 - `docs/security.md` updated with the new literal sink + review checklist;
   `docs/reference.md`, README, `docs/migrating-from-go-sqlbuilder.md` §4
   updated (replace local interpolators / go-sqlbuilder once approved).

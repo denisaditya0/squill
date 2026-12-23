@@ -48,6 +48,15 @@ Additive except one fail-closed hardening (foreign dialect helpers).
   11g; a `NewDialect` dialect never matches a built-in helper; owner-factory
   SQL/args are byte-identical. See `docs/dialect-ownership.md`.
 
+### Fixed
+
+- **`SubqueryAs` / `CTE.Field` with string projections** - a raw select item
+  that is a plain identifier (`Select("a", "b")`, optionally table-qualified or
+  double-quoted) or `expr AS alias` is now recognised as an output name, so the
+  scoped handle validates against `a, b`. When no projection has a determinable
+  name (e.g. an unaliased `count(*)`), the handle stays unchecked instead of
+  failing with a misleading `available: none`.
+
 ### Internal
 
 - `owned.go` (`Owned`, `DialectMismatchError`), a per-package `owned.go`, all 42

@@ -618,6 +618,27 @@ Scope:
   boundary; this is a precedence/render-safety fix plus optional boolean
   helpers.
 
+### 2.13 `FromSelect()` + `OnConflict()` - worker-report candidate, not scheduled
+
+The worker report (`recap.go`) upserts a cursor with `INSERT … SELECT … ON
+CONFLICT (kind) DO UPDATE`, which `InsertBuilder` currently rejects ("upsert
+with FromSelect() is not supported"). PostgreSQL and SQLite accept that form
+directly (the ON CONFLICT tail can follow the SELECT source); MySQL's
+`AS new_row` alias is VALUES-only, so its SELECT form needs different column
+references; Oracle's MERGE needs a SELECT source instead of the row UNION ALL.
+Scope decision pending: start with PostgreSQL/SQLite, keep MySQL/Oracle failing
+closed or implement separately, add a conformance case per dialect. Not part of
+the current `0.4.3` batch.
+
+### 2.14 `RawSQL` / external `StatementKindOf` hint - design only
+
+`StatementKindOf(RawSQL(...))` is `KindUnknown` by design; the report's auth
+routing treats raw reads as writes as a result. Do **not** guess the kind from
+the first SQL keyword (a `WITH del AS (DELETE …) INSERT` proves prefix checks
+lie). If needed, add an explicit opt-in hint (a wrapper or constructor carrying
+`StatementKind`, or an exported optional kind method so external statements can
+declare themselves read-only). Default stays `KindUnknown`.
+
 ## 3. Non-goals
 
 - Changing `Raw` semantics or removing the escape hatch.
