@@ -42,6 +42,11 @@ func (c *ColumnBuilder) ToSQL() (string, []any, error) {
 	return c.owner.ToSQL()
 }
 
+// ToRawSQL renders the owning CREATE TABLE with values inlined as literals.
+func (c *ColumnBuilder) ToRawSQL() (string, error) {
+	return c.owner.ToRawSQL()
+}
+
 // Table returns the owning CREATE TABLE builder so table-level constraints
 // (PrimaryKey, Unique, ForeignKey, Check) can be chained after a column:
 //
@@ -182,6 +187,9 @@ func (f *ForeignKeyBuilder) ForeignKey(cols []string, refTable any, refCols ...s
 // ToSQL renders the owning CREATE TABLE statement.
 func (f *ForeignKeyBuilder) ToSQL() (string, []any, error) { return f.owner.ToSQL() }
 
+// ToRawSQL renders the owning CREATE TABLE with values inlined as literals.
+func (f *ForeignKeyBuilder) ToRawSQL() (string, error) { return f.owner.ToRawSQL() }
+
 // CreateTableBuilder builds a basic CREATE TABLE statement: columns with logical
 // Types, inline NOT NULL / PRIMARY KEY / UNIQUE, DEFAULT, identity columns, and
 // table-level PRIMARY KEY / UNIQUE / FOREIGN KEY / CHECK constraints.
@@ -316,6 +324,11 @@ func (b *CreateTableBuilder) NamedCheck(name string, cond any) *CreateTableBuild
 // ToSQL renders the statement for the factory's dialect.
 func (b *CreateTableBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the CREATE TABLE with values inlined as dialect literals.
+func (b *CreateTableBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *CreateTableBuilder) writeSQL(c *ctx) {

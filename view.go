@@ -58,6 +58,11 @@ func (b *CreateViewBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the CREATE VIEW with values inlined as dialect literals.
+func (b *CreateViewBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *CreateViewBuilder) writeSQL(c *ctx) {
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE VIEW requires a view name"))
@@ -122,6 +127,11 @@ func (b *DropViewBuilder) IfExists() *DropViewBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropViewBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the DROP VIEW with values inlined as dialect literals.
+func (b *DropViewBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *DropViewBuilder) writeSQL(c *ctx) {

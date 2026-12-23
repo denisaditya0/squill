@@ -40,6 +40,11 @@ func (b *DropTableBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the DROP TABLE with values inlined as dialect literals.
+func (b *DropTableBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *DropTableBuilder) writeSQL(c *ctx) {
 	if b.table == "" {
 		c.fail(errors.New("squill: DROP TABLE requires a table name"))
@@ -92,6 +97,11 @@ func (db *DB) Truncate(table string) *TruncateBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (b *TruncateBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the TRUNCATE with values inlined as dialect literals.
+func (b *TruncateBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *TruncateBuilder) writeSQL(c *ctx) {

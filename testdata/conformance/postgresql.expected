@@ -11,3 +11,6 @@ ok:optional_null_semantics
 ok:derived_join
 ok:least_nulls
 ok:date_trunc
+ok:optional_eq_raw
+ok:param_raw
+ok:literal_values_raw

@@ -120,6 +120,11 @@ func (b *CreateIndexBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the CREATE INDEX with values inlined as dialect literals.
+func (b *CreateIndexBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *CreateIndexBuilder) writeSQL(c *ctx) {
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE INDEX requires an index name"))
@@ -290,6 +295,11 @@ func (b *DropIndexBuilder) On(table string) *DropIndexBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropIndexBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the DROP INDEX with values inlined as dialect literals.
+func (b *DropIndexBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *DropIndexBuilder) writeSQL(c *ctx) {

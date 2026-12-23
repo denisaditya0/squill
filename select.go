@@ -298,6 +298,11 @@ func (s *SelectBuilder) ToSQL() (string, []any, error) {
 	return renderWith(s.db, s)
 }
 
+// ToRawSQL renders the SELECT with bound values inlined as dialect literals.
+func (s *SelectBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(s.db, s)
+}
+
 func (s *SelectBuilder) writeSQL(c *ctx) {
 	if s.withTies {
 		// Gate on the dialect first: an unsupported request must surface as

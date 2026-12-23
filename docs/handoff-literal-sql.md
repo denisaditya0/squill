@@ -1,10 +1,10 @@
-# Handoff - literal/raw SQL rendering mode (`ToRawSQL`) (candidate, unscheduled)
+# Handoff - literal/raw SQL rendering mode (`ToRawSQL`) (candidate, planned for `0.4.4`, security-gated)
 
-Status: **candidate** - unscheduled and **security-gated**: explicit approval is
-required before this ships (roadmap takeaway 6 / `DB.Interpolate` policy). Scope
-captured from the `apimicro-testing-hub` / `apimicro-testing-worker` ports;
-nothing implemented, no tag until approved. Additive: `ToSQL` and the
-`Statement` interface are unchanged.
+Status: **implemented on main** - still **security-gated**: explicit approval is
+required before this is tagged/released (roadmap takeaway 6 / `DB.Interpolate`
+policy). Scope captured from the `apimicro-testing-hub` /
+`apimicro-testing-worker` ports. Additive: `ToSQL` and the `Statement`
+interface are unchanged.
 
 ## 1. Motivation
 
@@ -122,3 +122,31 @@ func ToRawSQL(stmt Statement) (string, error)          // custom/unknown -> erro
   statements; `go test -race ./...`, coverage floors, catalog unchanged.
 - Release mechanics only after explicit approval (this candidate is
   security-gated; roadmap takeaway 6).
+
+## 6. Implemented on main (2026-12-23) - decisions made
+
+- API: `ToRawSQL() (string, error)` on every built-in statement builder
+  (`Select`, `Insert`, `Update`, `Delete`, `Union`, `Values`, all DDL builders,
+  `Column`/`ForeignKey` wrappers) and `rawStatement`; optional
+  `RawSQLer` interface + `squill.ToRawSQL(stmt)` helper; custom statements
+  fail closed. `Statement` and `ToSQL` are unchanged.
+- Literal writer is built-in dialect data (`dialect.go`, `literalEnabled`);
+  `NewDialect` and external `Dialect` implementations fail closed.
+- Supported values: `nil` -> `NULL`; bool -> `TRUE`/`FALSE` where
+  `FeatureBoolLiteral` is native (Oracle fails closed); all int/uint widths;
+  finite `float32`/`float64`; `string` via `checkStringLiteral` (NUL rejected,
+  MySQL backslash + ASCII-only, PostgreSQL backslash rejected); `[]byte`
+  (PostgreSQL `E'\\x..'::bytea`, MySQL/SQLite `X'..'`, Oracle
+  `HEXTORAW('..')`; nil slice -> `NULL`). `time.Time`, other slices, structs,
+  `driver.Valuer`/custom types fail closed with position/type errors (no value).
+- Shared binds/optional filters inline at every occurrence; Oracle statement
+  text cap is `65536` bytes; bind budget skipped; IN-list expression cap kept.
+- Tests: `rawsql_test.go` (dialects/values/budgets/nested/reuse/fail-closed
+  dialects), `rawsql_fuzz_test.go` (strings/bytes), conformance cases
+  `optional_eq_raw`, `param_raw`, `literal_values_raw` via `embedRaw`
+  (`internal/conformance`); docs `reference.md`, `security.md` §10, README,
+  `migrating-from-go-sqlbuilder.md` §4 updated.
+- Still open before release: run `gofmt`/`vet`/`go test -race`/coverage,
+  optionally live-engine verify the new `E'\\x..'` / `X'..'` / `HEXTORAW`
+  literals, then create `docs/release-notes/v0.4.4.md` and tag only after
+  explicit approval.

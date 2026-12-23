@@ -6,15 +6,15 @@ Core renders SQL only; `squill/exec` is an optional `database/sql` runner.
 Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy),
 [`docs/security.md`](docs/security.md) (trust boundaries + checklist),
 [`docs/dialect-ownership.md`](docs/dialect-ownership.md) (dialect-only helper ownership + policy),
-[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff; candidate handoffs: [`0.4.2`](docs/handoff-port-feedback.md), [`0.4.3`](docs/handoff-scoped-fields.md), [`0.4.4`](docs/handoff-row-mapping.md)), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
+[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff; candidate handoffs: [`0.4.4`](docs/handoff-literal-sql.md), [`0.4.5`](docs/handoff-lint.md), [`0.4.6`](docs/handoff-dialect-extension.md)), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
 [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/),
 [`docs/sql-corpus.md`](docs/sql-corpus.md) (raw corpus + local engine-corpus builder),
 [`catalog/SOURCES.md`](catalog/SOURCES.md) (construct/function inventory + harvest queries).
 
-The GitHub Pages site (landing page, catalog/progress dashboard, coverage
-reports) is **generated on every push to `main`** by `cmd/site` in the Pages
-workflow (`go test ... -coverprofile=coverage.out` -> `go run ./cmd/site -out
+The GitHub Pages site (landing page, catalog/progress dashboard, function
+matrix/inventories, runnable examples, coverage reports) is **generated on
+every push to `main`** by `cmd/site` in the Pages workflow (`go test ... -coverprofile=coverage.out` -> `go run ./cmd/site -out
 _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 
 ## Ground rules (do not break)
@@ -84,10 +84,10 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `catalog/codegen/*.json` | SQL -> Go type maps per dialect (validated by `cmd/catalog`, consumed by `gen`/`cmd/squill-gen`) |
 | `cmd/squill-gen/` | codegen CLI: `-json` (0.3.0), `-ddl` (0.3.1 PostgreSQL, 0.3.6 all dialects), `-rows` (0.3.2), `harvest` (0.3.3 PostgreSQL, 0.3.5 all dialects), `-dsn` (0.3.4) - see [`docs/codegen.md`](docs/codegen.md) |
 | `cmd/catalog/` | CLI: validates the catalog and prints the progress summary (CI step) |
-| `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
+| `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `functions.html`, `examples.html`, `.nojekyll`) from `features.go`, `func_matrix.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |
 | `docs/release-notes/` | one `<tag>.md` per release, byte-identical to the published GitHub release body; `TEMPLATE.md` holds the rules (no version heading, one line per change, `**Diff**` link, upgrade notes) |
-| `docs/handoff-<scope>.md` | candidate specs, content-named (e.g. `handoff-port-feedback.md`, `handoff-scoped-fields.md`, `handoff-row-mapping.md`); the planned release lives in the status line and the roadmap row, so a scope can move between numbers without renaming. `handoff-0.4.0.md` stays the released `0.4.0` kickoff |
+| `docs/handoff-<scope>.md` | candidate specs, content-named (e.g. `handoff-port-feedback.md`, `handoff-scoped-fields.md`, `handoff-literal-sql.md`); the planned release lives in the status line and the roadmap row, so a scope can move between numbers without renaming. `handoff-0.4.0.md` stays the released `0.4.0` kickoff |
 
 ## Playbooks
 

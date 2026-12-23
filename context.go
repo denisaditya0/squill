@@ -34,6 +34,10 @@ type ctx struct {
 	// most once per render.
 	reuseKnown bool
 	reuse      bool
+	// literal switches c.bind to dialect literal rendering for ToRawSQL.
+	// literalPos numbers attempted literal arguments for error messages.
+	literal    bool
+	literalPos int
 }
 
 func (c *ctx) write(s string)   { c.buf = append(c.buf, s...) }
@@ -47,6 +51,10 @@ func (c *ctx) ident(s string) {
 }
 
 func (c *ctx) bind(v any) {
+	if c.literal {
+		c.bindLiteral(v)
+		return
+	}
 	c.args = append(c.args, v)
 	n := c.argBase + len(c.args)
 	if a, ok := c.d.(placeholderAppender); ok {
@@ -54,6 +62,18 @@ func (c *ctx) bind(v any) {
 		return
 	}
 	c.buf = append(c.buf, c.d.Placeholder(n)...)
+}
+
+// bindLiteral writes v as a dialect literal instead of a placeholder. The
+// dialect's writer is optional and unexported, so custom/external dialects
+// without one fail closed.
+func (c *ctx) bindLiteral(v any) {
+	c.literalPos++
+	if w, ok := c.d.(literalWriter); ok {
+		w.writeLiteral(c, v, c.literalPos)
+		return
+	}
+	c.fail(fmt.Errorf("squill: ToRawSQL: dialect %s does not support literal SQL rendering; use ToSQL with a bind-capable transport", c.d.Name()))
 }
 
 // bindIndex appends v and returns its 1-based placeholder number, without
@@ -88,6 +108,12 @@ func (c *ctx) canReusePlaceholders() bool {
 // dialects it binds again so the SQL stays correct. The key is the node
 // identity, so it never leaks across statements or renders.
 func (c *ctx) bindShared(key any, v any) {
+	// In literal mode reuse would write one literal once; repeat it at every
+	// occurrence instead, matching the value's position in the SQL text.
+	if c.literal {
+		c.bind(v)
+		return
+	}
 	if !c.canReusePlaceholders() {
 		c.bind(v)
 		return
@@ -106,7 +132,7 @@ func (c *ctx) bindShared(key any, v any) {
 
 // reserveArgs grows the arg slice once for a known number of upcoming binds.
 func (c *ctx) reserveArgs(n int) {
-	if n > 0 {
+	if n > 0 && !c.literal {
 		c.args = slices.Grow(c.args, n)
 	}
 }
@@ -196,11 +222,46 @@ var errNoDialect = errors.New("squill: builder has no dialect; construct builder
 
 // renderWith is the ToSQL entry used by the builders: it guards the zero value
 // (nil DB) and otherwise renders through the same single-pass path.
+// literalTextLimit is the dialect's maximum literal SQL text length in bytes,
+// or 0 when the dialect declares none.
+func literalTextLimit(d Dialect) int {
+	if l, ok := d.(literalTextLimiter); ok {
+		return l.maxLiteralBytes()
+	}
+	return 0
+}
+
 func renderWith(db *DB, n Expr) (string, []any, error) {
 	if db == nil {
 		return "", nil, errNoDialect
 	}
 	return render(db.d, n)
+}
+
+// renderLiteralWith is the ToRawSQL entry used by builders: it renders with
+// values inlined as dialect literals instead of placeholders.
+func renderLiteralWith(db *DB, n Expr) (string, error) {
+	if db == nil {
+		return "", errNoDialect
+	}
+	return renderLiteral(db.d, n)
+}
+
+func renderLiteral(d Dialect, n Expr) (string, error) {
+	c := newCtx(d, 256)
+	c.literal = true
+	n.writeSQL(c)
+	if c.err != nil {
+		return "", c.err
+	}
+	if max := literalTextLimit(d); max > 0 && len(c.buf) > max {
+		return "", fmt.Errorf("squill: literal SQL for %s is %d bytes, over the %d-byte limit; split the statement with InsertBuilder.Chunked or InChunked or use ToSQL with a bind-capable transport",
+			d.Name(), len(c.buf), max)
+	}
+	if len(c.args) != 0 {
+		return "", errors.New("squill: ToRawSQL: internal error: bound arguments were emitted in literal mode")
+	}
+	return string(c.buf), nil
 }
 
 func render(d Dialect, n Expr) (string, []any, error) {
@@ -263,6 +324,8 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 	sub.unqualified = c.unqualified
 	sub.upsertTarget = c.upsertTarget
 	sub.shared = c.shared
+	sub.literal = c.literal
+	sub.literalPos = c.literalPos
 	writeCore(sub)
 	if sub.err != nil {
 		c.fail(sub.err)
@@ -275,6 +338,7 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 	}
 	c.write(stmt)
 	c.args = append(c.args, sub.args...)
+	c.literalPos = sub.literalPos
 	if c.shared == nil {
 		c.shared = sub.shared
 	}

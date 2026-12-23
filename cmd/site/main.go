@@ -1,6 +1,7 @@
 // Command site builds the GitHub Pages site (index.html, catalog.html,
-// .nojekyll) into -out. The implementation lives in internal/site so the logic
-// is not importable outside this module; see internal/site for details.
+// functions.html, examples.html, .nojekyll) into -out. The implementation lives
+// in internal/site so the logic is not importable outside this module; see
+// internal/site for details.
 //
 // Usage (from the repository root):
 //

@@ -36,6 +36,9 @@ func Cases() []Case {
 		{Name: "derived_join", Build: caseDerivedJoin},
 		{Name: "least_nulls", Build: caseLeast},
 		{Name: "date_trunc", Build: caseDateTrunc},
+		{Name: "optional_eq_raw", Build: caseOptionalEqRaw},
+		{Name: "param_raw", Build: caseParamRaw},
+		{Name: "literal_values_raw", Build: caseLiteralValuesRaw},
 	}
 }
 
@@ -103,6 +106,23 @@ func mismatch(db *squill.DB, parts ...[]string) squill.Statement {
 		flat = append(flat, p...)
 	}
 	return db.RawSQL(strings.Join(flat, "\nUNION ALL "))
+}
+
+// expectIDsRaw is expectIDs with the tested query rendered through ToRawSQL,
+// so the generated script executes literal-mode SQL instead of the test-only
+// inliner. Used by the *_raw conformance cases.
+func expectIDsRaw(db *squill.DB, q squill.Statement, ids ...int64) ([]string, error) {
+	sql, err := embedRaw(q)
+	if err != nil {
+		return nil, err
+	}
+	parts := []string{
+		fmt.Sprintf("SELECT 1 WHERE (SELECT COUNT(*) FROM (%s) squill_got) <> %d", sql, len(ids)),
+	}
+	if len(ids) > 0 {
+		parts = append(parts, fmt.Sprintf("SELECT 1 FROM (%s) squill_got WHERE squill_got.id NOT IN (%s)", sql, idList(ids)))
+	}
+	return parts, nil
 }
 
 // caseLikeEscape: LIKE ... ESCAPE must treat % and _ from data as literals.
@@ -373,4 +393,55 @@ func caseDateTrunc(db *squill.DB) ([]squill.Statement, squill.Statement, error) 
 		return nil, db.RawSQL(`SELECT 1 WHERE 1 = 0`), nil
 	}
 	return seedWords(db), mismatch(db, parts...), nil
+}
+
+// caseOptionalEqRaw: OptionalEq emits the sentinel and the value at two
+// positions; ToRawSQL inlines the literal at both occurrences (instead of
+// reusing a placeholder) and keeps the same rows as the bound form.
+func caseOptionalEqRaw(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	all, err := expectIDsRaw(db, db.Select(wordID).From(words).
+		Where(squill.OptionalEq(wordName, "")), 1, 2, 3, 4, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	bob, err := expectIDsRaw(db, db.Select(wordID).From(words).
+		Where(squill.OptionalEq(wordName, "Bob")), 3)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, all, bob), nil
+}
+
+// caseParamRaw: a Param shared by two predicates is inlined at each occurrence
+// by ToRawSQL; the literal SQL returns the same rows as the reused placeholder.
+func caseParamRaw(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	p := squill.Param(int64(2))
+	q := db.Select(wordID).From(words).
+		Where(squill.Or(wordID.LtExpr(p), wordID.GtExpr(p)))
+	parts, err := expectIDsRaw(db, q, 1, 3, 4, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
+}
+
+// caseLiteralValuesRaw exercises ToRawSQL for every supported value kind
+// (bool, int, uint, float32/64, string with a quote, []byte, nil) on a real
+// engine. Every comparison is true, so the only matching row is id 4.
+func caseLiteralValuesRaw(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	q := db.Select(wordID).From(words).Where(
+		wordID.Eq(int64(4)),
+		squill.Raw("? = ?", true, true),
+		squill.Raw("? = ?", uint64(7), uint64(7)),
+		squill.Raw("? = ?", float32(1.5), float32(1.5)),
+		squill.Raw("? = ?", 2.25, 2.25),
+		squill.Raw("? = ?", "o'brien", "o'brien"),
+		squill.Raw("? = ?", []byte{0x00, 0xde}, []byte{0x00, 0xde}),
+		squill.Raw("? IS NULL", nil),
+	)
+	parts, err := expectIDsRaw(db, q, 4)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
 }

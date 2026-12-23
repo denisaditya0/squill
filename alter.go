@@ -240,6 +240,11 @@ func (b *AlterTableBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the ALTER TABLE with values inlined as dialect literals.
+func (b *AlterTableBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *AlterTableBuilder) writeSQL(c *ctx) {
 	if b.table == "" {
 		c.fail(errors.New("squill: ALTER TABLE requires a table name"))

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>squill — functions &amp; matrix</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d;
+    --fg: #e6edf3; --muted: #8b949e; --accent: #7ee787; --accent2: #79c0ff; --warn: #ffa657;
+    --code-bg: #0b0f14;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 56px 0 28px; border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.05; margin: 16px 0 12px; letter-spacing: -0.03em; }
+  h1 span { color: var(--accent); }
+  .tag { color: var(--muted); max-width: 800px; margin: 0 0 14px; }
+  .back { font-size: 14px; color: var(--muted); }
+  section { padding: 36px 0; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 22px; margin: 0 0 14px; }
+  h3 { font-size: 15px; margin: 0 0 6px; }
+  p { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
+  .snippet { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .snippet p { margin: 0 0 8px; font-size: 14px; }
+  .tok-s { color: var(--accent); }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.5; margin: 0; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 720px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { background: #1c2129; font-weight: 600; }
+  td { color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td code { color: var(--fg); font-size: 12.5px; }
+  .yes { color: var(--accent); }
+  .no { color: var(--warn); }
+  .emul { color: var(--accent2); }
+  .ok { color: var(--accent); }
+  .todo { color: var(--warn); }
+  .num { color: var(--fg); font-variant-numeric: tabular-nums; }
+  footer { padding: 28px 0 56px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><span class="dot"></span> squill &nbsp;·&nbsp; functions &amp; matrix</div>
+    <h1>One helper, <span>every dialect</span>.</h1>
+    <p class="tag">Typed helpers resolve through the per-dialect function matrix: <strong>native</strong> means the same documented semantics and spelling; <strong>emulated</strong> is a deterministic core rewrite; <strong>unsupported</strong> fails closed with a gap entry (reason + alternate) instead of silently changing NULL or format semantics.</p>
+    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="examples.html">examples</a> &nbsp;·&nbsp; <a href="catalog.html">catalog &amp; progress</a> &nbsp;·&nbsp; <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">surface reference</a></p>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Function snippets</h2>
+    <div class="grid">
+      <div class="snippet">
+        <h3>Portable scalar helpers</h3>
+        <p>Typed helpers check <code>Value[T]</code> inputs and render the same semantics; dialect spelling stays in data.</p>
+<pre>pg.Default.Select(
+    squill.Coalesce(Email, squill.Val(<span class="tok-s">"(none)"</span>)),
+    squill.NullIf(Status, squill.Val(<span class="tok-s">"deleted"</span>)),
+    squill.Lower(Name),
+).From(Users)</pre>
+      </div>
+      <div class="snippet">
+        <h3>Semantic helpers with strict cells</h3>
+        <p><code>Least</code> ignores NULLs (PostgreSQL <code>LEAST</code>); MySQL/Oracle <code>LEAST</code> and SQLite scalar <code>MIN</code> propagate NULL, so those cells are <code>SupportNone</code> and fail closed.</p>
+<pre>pg.Default.Select(
+    squill.Least(Score, squill.Val(int64(0))),
+    squill.DateTrunc(squill.DateDay, CreatedAt),
+).From(Users)</pre>
+      </div>
+      <div class="snippet">
+        <h3>Dialect-only helpers stay owned</h3>
+        <p>Different syntax/semantics live in the dialect package, tagged with <code>Owned(...)</code>; rendering through another factory fails with <code>*DialectMismatchError</code>.</p>
+<pre>pg.JSONGetText(Meta, <span class="tok-s">"profile"</span>)
+pg.AnyOf(Email, emails)
+mysql.JSONExtract(Doc, <span class="tok-s">"$.name"</span>)
+oracle.ToDate(Text, <span class="tok-s">"YYYY-MM-DD"</span>)</pre>
+      </div>
+      <div class="snippet">
+        <h3>Escape hatch: <code>Func[T]</code></h3>
+        <p>Unmodelled functions stay reachable with explicit arguments; portable helpers should use the typed helpers above so the matrix can report gaps.</p>
+<pre>squill.Func[float64](<span class="tok-s">"percentile_cont"</span>,
+    squill.RawValue[float64](<span class="tok-s">"0.5"</span>),
+).WithinGroup(...)</pre>
+      </div>
+    </div>
+    <p style="margin-top:14px">Full rule and gap register: <a href="https://github.com/denisaditya0/squill/blob/main/docs/handoff-port-feedback.md">handoff-port-feedback.md §2.7</a> and <a href="https://github.com/denisaditya0/squill/blob/main/docs/dialect-ownership.md">dialect-ownership.md</a>.</p>
+  </div>
+</section>
+
+<section id="matrix">
+  <div class="wrap">
+    <h2>Function support matrix ({{.FunctionCount}} functions × {{len .Dialects}} dialects)</h2>
+    <p>Derived from <code>squill.FunctionMatrix()</code> / <code>func_matrix.go</code>. Hover a cell for the cell's spelling/reason/alternate. Rows include core semantic helpers, aggregate introspection rows and dialect-owned gap rows; <code>Func[T]</code> reaches anything else.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Function</th>{{range .Dialects}}<th>{{.}}</th>{{end}}</tr></thead>
+        <tbody>
+        {{range .Matrix}}
+          <tr>
+            <td><code>{{.Name}}</code></td>
+            {{range .Cells}}<td class="{{.Class}}" title="{{.Detail}}">{{.Label}}</td>{{end}}
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Function inventories (harvested)</h2>
+    <p>Raw function/operator lists dumped from each engine (see <code>catalog/SOURCES.md</code> for the harvest queries and commands). Generic <code>Func[T]</code> makes every valid function reachable; curated typed wrappers are tracked separately as constructs.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Dialect</th><th>Status</th><th>Functions</th><th>Source</th><th>Server version</th><th>Harvested</th></tr></thead>
+        <tbody>
+        {{range .Functions}}
+          <tr>
+            <td><code>{{.Dialect}}</code></td>
+            {{if .Harvested}}
+            <td class="ok">harvested</td>
+            <td class="num">{{.Count}}</td>
+            <td>{{.Source}}</td>
+            <td>{{.ServerVersion}}</td>
+            <td>{{.HarvestedAt}}</td>
+            {{else}}
+            <td class="todo">not harvested</td>
+            <td>&mdash;</td>
+            <td>&mdash;</td>
+            <td>&mdash;</td>
+            <td>&mdash;</td>
+            {{end}}
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    Generated automatically on every push to <code>main</code> by <code>cmd/site</code> from <code>func_matrix.go</code>, <code>features.go</code>, <code>catalog/constructs.json</code> and <code>catalog/functions/*.json</code> &mdash; do not edit this file by hand.
+  </div>
+</footer>
+</body>
+</html>

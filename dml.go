@@ -231,6 +231,11 @@ func (b *InsertBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the INSERT with bound values inlined as dialect literals.
+func (b *InsertBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *InsertBuilder) writeSQL(c *ctx) {
 	if b.err != nil {
 		c.fail(b.err)
@@ -555,6 +560,11 @@ func (b *UpdateBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the UPDATE with bound values inlined as dialect literals.
+func (b *UpdateBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *UpdateBuilder) writeSQL(c *ctx) {
 	writeWith(c, b.with)
 	c.write("UPDATE ")
@@ -681,6 +691,11 @@ func (b *DeleteBuilder) With(ctes ...*CTE) *DeleteBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (b *DeleteBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the DELETE with bound values inlined as dialect literals.
+func (b *DeleteBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *DeleteBuilder) writeSQL(c *ctx) {

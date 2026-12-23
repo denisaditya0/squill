@@ -11,29 +11,41 @@
     --code-bg: #0b0f14;
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   a { color: var(--accent2); text-decoration: none; }
   a:hover { text-decoration: underline; }
   code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
-  header { padding: 56px 0 28px; border-bottom: 1px solid var(--border); }
+  header { padding: 52px 0 26px; border-bottom: 1px solid var(--border); }
   .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-size: 13px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
   h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.05; margin: 16px 0 12px; letter-spacing: -0.03em; }
   h1 span { color: var(--accent); }
-  .tag { color: var(--muted); max-width: 760px; margin: 0; }
-  .back { font-size: 14px; }
-  section { padding: 36px 0; border-bottom: 1px solid var(--border); }
+  .tag { color: var(--muted); max-width: 760px; margin: 0 0 12px; }
+  .back { font-size: 14px; color: var(--muted); }
+  .filters { position: sticky; top: 0; z-index: 5; background: rgba(13, 17, 23, .94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--border); padding: 12px 0; }
+  .filters .wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .filters input { flex: 1 1 240px; min-width: 180px; background: var(--panel); border: 1px solid var(--border); color: var(--fg); border-radius: 8px; padding: 9px 12px; font: inherit; font-size: 14px; }
+  .filters input:focus { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); font-size: 12.5px; }
+  .pill:hover { text-decoration: none; border-color: var(--accent2); }
+  .count { color: var(--muted); font-size: 13px; }
+  section { padding: 34px 0; border-bottom: 1px solid var(--border); }
   h2 { font-size: 22px; margin: 0 0 6px; }
-  h3 { font-size: 15px; margin: 26px 0 8px; }
+  h3 { font-size: 15px; margin: 22px 0 8px; }
   h3 code { color: var(--accent); font-size: 15px; }
   p { color: var(--muted); margin: 0; }
-  article { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 10px; }
+  .example-item { scroll-margin-top: 72px; }
+  article { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 8px; }
+  .label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+  .label:first-child { margin-top: 2px; }
+  .copy { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+  .copy:hover { color: var(--fg); border-color: var(--accent2); }
   pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.5; margin: 0; }
-  pre + .label { margin-top: 10px; }
-  .label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
   pre.out { color: var(--accent); }
-  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .empty { display: none; color: var(--muted); padding: 24px 0; }
   footer { padding: 28px 0 56px; color: var(--muted); font-size: 14px; }
 </style>
 </head>
@@ -42,28 +54,42 @@
   <div class="wrap">
     <div class="brand"><span class="dot"></span> squill &nbsp;·&nbsp; runnable examples</div>
     <h1>Every example, <span>verbatim</span>.</h1>
-    <p class="tag">Extracted at build time from the repository's <code>example_test.go</code> files by <code>cmd/site</code>; the expected output blocks are the ones <code>go test</code> asserts. Nothing here is hand-written.</p>
-    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="catalog.html">catalog &amp; progress</a> &nbsp;·&nbsp; <a href="coverage.html">coverage</a></p>
+    <p class="tag">Copyable snippets extracted at build time from the repository's <code>example_test.go</code> files; expected output blocks are the ones <code>go test</code> asserts. Nothing here is hand-written.</p>
+    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="functions.html">functions &amp; matrix</a> &nbsp;·&nbsp; <a href="catalog.html">catalog &amp; progress</a> &nbsp;·&nbsp; <a href="coverage.html">coverage</a></p>
   </div>
 </header>
 
+<div class="filters">
+  <div class="wrap">
+    <input id="ex-filter" type="search" placeholder="Filter snippets by name, package or code…" aria-label="Filter examples">
+    {{range .Groups}}<a class="pill" href="#pkg-{{.Package}}">{{.Package}} ({{len .Examples}})</a>{{end}}
+    <span class="count" id="ex-count"></span>
+  </div>
+</div>
+
+<div class="wrap">
+  <p class="empty" id="ex-empty">No examples match this filter.</p>
+</div>
+
 {{range .Groups}}
 {{$pkg := .Package}}
-<section>
+<section class="pkg-group" id="pkg-{{$pkg}}">
   <div class="wrap">
     <h2>Package <code>{{$pkg}}</code></h2>
     <p>{{len .Examples}} runnable example{{if ne (len .Examples) 1}}s{{end}} — each is a Go test with a checked <code>// Output:</code> block.</p>
     {{range .Examples}}
-    <h3><code>{{.Title}}</code></h3>
-    <article>
-      <div class="label">Go</div>
-      <pre>{{.Code}}</pre>
-      {{if .Output}}
-      <div class="label">Output</div>
-      <pre class="out">{{.Output}}</pre>
-      {{end}}
-      <div class="meta">{{$pkg}} · {{.File}} · {{.Name}}</div>
-    </article>
+    <div class="example-item">
+      <h3><code>{{.Title}}</code></h3>
+      <article>
+        <div class="label"><span>Go</span><button class="copy" type="button" data-copy>Copy</button></div>
+        <pre class="code">{{.Code}}</pre>
+        {{if .Output}}
+        <div class="label"><span>Output</span></div>
+        <pre class="out">{{.Output}}</pre>
+        {{end}}
+        <div class="meta">{{$pkg}} · {{.File}} · {{.Name}}</div>
+      </article>
+    </div>
     {{end}}
   </div>
 </section>
@@ -81,5 +107,56 @@
     Generated by <code>go run ./cmd/site</code> in the Pages workflow on every push to <code>main</code>. Never edit the HTML by hand.
   </div>
 </footer>
+<script>
+(function () {
+  var input = document.getElementById('ex-filter');
+  var items = Array.prototype.slice.call(document.querySelectorAll('.example-item'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll('.pkg-group'));
+  var count = document.getElementById('ex-count');
+  var empty = document.getElementById('ex-empty');
+  function apply() {
+    var q = (input && input.value || '').trim().toLowerCase();
+    var shown = 0;
+    items.forEach(function (item) {
+      var ok = !q || item.textContent.toLowerCase().indexOf(q) !== -1;
+      item.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    sections.forEach(function (sec) {
+      var any = items.some(function (it) {
+        return sec.contains(it) && it.style.display !== 'none';
+      });
+      sec.style.display = any ? '' : 'none';
+    });
+    if (count) count.textContent = q ? (shown + ' / ' + items.length + ' snippets') : (items.length + ' snippets');
+    if (empty) empty.style.display = shown === 0 ? 'block' : 'none';
+  }
+  if (input) {
+    input.addEventListener('input', apply);
+    apply();
+  }
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.closest('.example-item').querySelector('pre.code');
+      var text = pre ? pre.textContent : '';
+      function done() {
+        var old = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = old; }, 1200);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { btn.textContent = 'Copy failed'; });
+      } else {
+        var range = document.createRange();
+        range.selectNodeContents(pre);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = 'Selected';
+      }
+    });
+  });
+})();
+</script>
 </body>
 </html>

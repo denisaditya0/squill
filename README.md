@@ -50,6 +50,28 @@ sql, args, err := pg.Select("id", "name").From("users").
 	ToSQL()
 ```
 
+### Literal SQL for text-only paths (`ToRawSQL`)
+
+`ToSQL()` always returns placeholders plus args. For a text-only transport,
+`EXPLAIN`, logging or replay, `stmt.ToRawSQL()` (or `squill.ToRawSQL(stmt)`)
+renders the statement with each bound value inlined as a dialect-correct
+literal:
+
+```go
+sql, err := pg.Select(ID, Name).From(Users).
+	Where(Email.Eq("o'brien")).ToRawSQL()
+// SELECT "users"."id", "users"."name" FROM "users"
+// WHERE "users"."email" = 'o''brien'
+```
+
+It fails closed (error, no SQL) for values without a safe literal (NUL;
+PostgreSQL backslash; MySQL non-ASCII; Oracle booleans; `time.Time`, slices,
+custom types, non-finite floats), renders `[]byte` as the dialect hex literal,
+inlines shared binds at every occurrence, and skips the bind-parameter budget
+while keeping the IN-list cap and Oracle's 64 KB text cap. `ToSQL()` remains
+the execution path for bind-capable transports. See
+[`docs/reference.md`](docs/reference.md) and [`docs/security.md`](docs/security.md).
+
 ### Dialect helpers, types, upserts and nested queries
 
 ```go
@@ -175,12 +197,12 @@ the standard library. Requires **Go 1.27+**. Release history:
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and emulation notes
 - [`docs/roadmap.md`](docs/roadmap.md) - ordered `0.2.x` → `0.8.x` plan; [`CHANGELOG.md`](CHANGELOG.md) - releases and versioning
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist; [`docs/dialect-ownership.md`](docs/dialect-ownership.md) - dialect-helper ownership policy
-- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md), [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md), [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md), [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md), [`docs/handoff-lint.md`](docs/handoff-lint.md), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - candidate specs and release kickoffs
+- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md), [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md), [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md), [`docs/handoff-lint.md`](docs/handoff-lint.md), [`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - candidate specs and release kickoffs
 - [`docs/codegen.md`](docs/codegen.md), [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/) - extension guides
 - [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules; [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) - security/perf audit + dispositions
 - [`catalog/SOURCES.md`](catalog/SOURCES.md) - construct/function inventory sources; `catalog/constructs.json` + `catalog/functions/*.json` are the snapshots
-- Landing page <https://denisaditya0.github.io/squill/> · catalog <https://denisaditya0.github.io/squill/catalog.html> · coverage <https://denisaditya0.github.io/squill/coverage.html> (`coverage.txt` alongside)
-- **Pages are auto-generated** by `cmd/site` in CI (`index.html`, `catalog.html`, `coverage.html` built into `_site/` from `features.go`, `catalog/` and `coverage.out`). No generated HTML is committed; edit `internal/site/templates/` only for layout changes.
+- Landing page <https://denisaditya0.github.io/squill/> · catalog <https://denisaditya0.github.io/squill/catalog.html> · functions <https://denisaditya0.github.io/squill/functions.html> · examples <https://denisaditya0.github.io/squill/examples.html> · coverage <https://denisaditya0.github.io/squill/coverage.html> (`coverage.txt` alongside)
+- **Pages are auto-generated** by `cmd/site` in CI (`index.html`, `catalog.html`, `functions.html`, `examples.html`, `coverage.html` built into `_site/` from `features.go`, `func_matrix.go`, `catalog/` and `coverage.out`). No generated HTML is committed; edit `internal/site/templates/` only for layout/content changes.
 
 ## Layout
 
@@ -350,7 +372,7 @@ tags, embedded structs, NULL fields) and `ExecBatch`. Runners are `*sql.DB`,
 
 - Typed fields: `squill.NewField[T](table, "col")` gives `Eq/Ne/Gt/Gte/Lt/Lte/In/NotIn/EqField/IsNull/IsNotNull/Like/ILike/InQuery` with `T`-checked values; see [`docs/reference.md`](docs/reference.md).
 - `And`/`Or` drop `nil` args; an empty result makes `Where` disappear entirely.
-- Values are always bound; `Raw("...", args...)` is the explicit escape hatch (`??` for a literal `?`; arg/placeholder mismatch is an error).
+- Values are always bound by default; `ToRawSQL()`/`squill.ToRawSQL(stmt)` is the explicit opt-in literal renderer for text-only transports/logging (fail closed per value kind, never a replacement for `ToSQL` on bind-capable paths); `Raw("...", args...)` is the explicit raw-SQL escape hatch (`??` for a literal `?`; arg/placeholder mismatch is an error).
 - Plain strings in projections / `From` / `Where` are raw SQL; values passed to `Insert.Values` / `Update.Set` are bound parameters.
 
 ## Roadmap
@@ -369,12 +391,14 @@ are in [`docs/roadmap.md`](docs/roadmap.md).
   `Least`/`DateTrunc` and dialect-only rows). See
   [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
   [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
-- **`0.4.4` candidate**: single-source schema/row mapping for JSON transports
-  ([`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md)).
-- **`0.4.5` candidate (security-gated)**: literal/raw SQL rendering `ToRawSQL`
+- **`0.4.4` implemented on main (security-gated; awaiting approval/tag)**:
+  literal/raw SQL rendering `ToRawSQL`
   ([`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md)).
-- **`0.4.6` candidate (later, separate module)**: static analysis / `squill-lint`
+- **`0.4.5` candidate (later, separate module)**: static analysis / `squill-lint`
   ([`docs/handoff-lint.md`](docs/handoff-lint.md)).
+- **`0.4.6` candidate (last `0.4.x` core slice)**: derived dialects, user-supplied
+  function cells and factory-mixing errors
+  ([`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md)).
 - **`0.5.x`-`0.8.x`**: migrations and portability reports; SQL-first
   import/advisor (optional module); dialect expansion (SQL Server/MariaDB/DuckDB)
   through the custom-dialect builder; agent-facing guardrails (idea). Details in

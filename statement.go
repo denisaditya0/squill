@@ -1,9 +1,38 @@
 package squill
 
+import (
+	"errors"
+	"fmt"
+)
+
 // Statement is anything that renders to one SQL statement plus bind args:
 // the typed builders (Select/Insert/Update/Delete/Union) and raw SQL commands.
 type Statement interface {
 	ToSQL() (string, []any, error)
+}
+
+// RawSQLer is the optional interface implemented by squill's built-in builders
+// for literal rendering. It is not part of Statement so external Statement
+// implementations keep compiling; use the ToRawSQL helper to render any
+// Statement and fail closed for implementations without it.
+type RawSQLer interface {
+	ToRawSQL() (string, error)
+}
+
+// ToRawSQL renders stmt with every bound value inlined as a dialect SQL
+// literal, for text-only transports, logging, replay and tooling. It is not a
+// replacement for ToSQL on bind-capable transports: values are escaped by the
+// rendering dialect, SQL text remains code (never pass untrusted SQL), and any
+// value that cannot be rendered safely returns an error with no SQL.
+func ToRawSQL(stmt Statement) (string, error) {
+	if stmt == nil {
+		return "", errors.New("squill: ToRawSQL: nil statement")
+	}
+	r, ok := stmt.(RawSQLer)
+	if !ok {
+		return "", fmt.Errorf("squill: ToRawSQL: %T does not support literal SQL rendering; use ToSQL", stmt)
+	}
+	return r.ToRawSQL()
 }
 
 var (
@@ -29,6 +58,11 @@ type rawStatement struct {
 
 func (s *rawStatement) ToSQL() (string, []any, error) {
 	return renderWith(s.db, rawExpr{s: s.query, args: s.args})
+}
+
+// ToRawSQL renders the raw SQL with its arguments inlined as dialect literals.
+func (s *rawStatement) ToRawSQL() (string, error) {
+	return renderLiteralWith(s.db, rawExpr{s: s.query, args: s.args})
 }
 
 // RawSQL returns a standalone raw SQL statement for commands that are not

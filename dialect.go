@@ -3,6 +3,7 @@ package squill
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -218,6 +219,29 @@ type stringLiteralWriter interface {
 	writeStringLiteral(c *ctx, s string)
 }
 
+// literalWriter is implemented by built-in dialects for ToRawSQL. External
+// Dialect implementations cannot satisfy the unexported method and fail closed.
+type literalWriter interface {
+	writeLiteral(c *ctx, v any, pos int)
+}
+
+// literalTextLimiter optionally caps the rendered text length of a literal SQL
+// statement (Oracle's 64 KB statement text limit).
+type literalTextLimiter interface {
+	maxLiteralBytes() int
+}
+
+// byteaLiteralStyle is how a dialect spells a binary literal.
+type byteaLiteralStyle int
+
+const (
+	byteaLiteralNone byteaLiteralStyle = iota
+	byteaLiteralPostgres
+	byteaLiteralMySQL
+	byteaLiteralSQLite
+	byteaLiteralOracle
+)
+
 type nullSafeEqualer interface {
 	nullSafeEqual() bool
 }
@@ -279,6 +303,9 @@ type dialect struct {
 	useFuncPlaceholder     bool                      // append placeholders via placeholder func
 	maxParamsCap           int                       // bind budget, 0 = no cap
 	maxInListCap           int                       // IN-list budget, 0 = no cap
+	literalEnabled         bool                      // built-in literal SQL writer (ToRawSQL)
+	byteaLiteral           byteaLiteralStyle         // dialect hex/binary literal spelling
+	literalTextLimit       int                       // literal SQL text byte cap, 0 = none
 }
 
 func (d *dialect) maxParams() int { return d.maxParamsCap }
@@ -327,16 +354,12 @@ func (d *dialect) appendPlaceholder(dst []byte, n int) []byte {
 
 func (d *dialect) nullSafeEqual() bool { return d.nullSafeEq }
 
-// writeStringLiteral writes a dialect-safe single-quoted SQL string literal into
-// c. MySQL/MariaDB (backslash escapes enabled by default) needs backslash
-// doubling and quote doubling; PostgreSQL (standard_conforming_strings=on,
-// the default), Oracle and SQLite use SQL-standard quote doubling. NUL bytes
-// are rejected.
-func (d *dialect) writeStringLiteral(c *ctx, s string) {
+// checkStringLiteral validates a single-quoted SQL string literal for the
+// dialect's escaping rules. It never includes the value in its error.
+func (d *dialect) checkStringLiteral(s string) error {
 	for i := 0; i < len(s); i++ {
 		if s[i] == 0 {
-			c.fail(errors.New("squill: string literal contains a NUL byte"))
-			return
+			return errors.New("string literal contains a NUL byte")
 		}
 	}
 	if d.literalBackslashUnsafe {
@@ -346,8 +369,7 @@ func (d *dialect) writeStringLiteral(c *ctx, s string) {
 		// "\'" escaping the closing quote on legacy settings.
 		for i := 0; i < len(s); i++ {
 			if s[i] == '\\' {
-				c.fail(errors.New("squill: PostgreSQL string literals cannot contain a backslash (standard_conforming_strings may be off); use a bound value"))
-				return
+				return errors.New("PostgreSQL string literals cannot contain a backslash (standard_conforming_strings may be off); use a bound value")
 			}
 		}
 	}
@@ -360,10 +382,22 @@ func (d *dialect) writeStringLiteral(c *ctx, s string) {
 		// (DDL defaults, StringAgg separators) must stay ASCII constants.
 		for i := 0; i < len(s); i++ {
 			if s[i] >= 0x80 {
-				c.fail(errors.New("squill: MySQL string literals must be ASCII (multibyte client charsets make backslash escaping unsafe)"))
-				return
+				return errors.New("MySQL string literals must be ASCII (multibyte client charsets make backslash escaping unsafe)")
 			}
 		}
+	}
+	return nil
+}
+
+// writeStringLiteral writes a dialect-safe single-quoted SQL string literal into
+// c. MySQL/MariaDB (backslash escapes enabled by default) needs backslash
+// doubling and quote doubling; PostgreSQL (standard_conforming_strings=on,
+// the default), Oracle and SQLite use SQL-standard quote doubling. NUL bytes
+// are rejected.
+func (d *dialect) writeStringLiteral(c *ctx, s string) {
+	if err := d.checkStringLiteral(s); err != nil {
+		c.fail(fmt.Errorf("squill: %v", err))
+		return
 	}
 	c.writeByte('\'')
 	if d.backslashEscapes {
@@ -387,6 +421,108 @@ func (d *dialect) writeStringLiteral(c *ctx, s string) {
 		}
 	}
 	c.writeByte('\'')
+}
+
+func (d *dialect) maxLiteralBytes() int { return d.literalTextLimit }
+
+const hexDigits = "0123456789abcdef"
+
+func appendHexBytes(buf, data []byte) []byte {
+	for _, b := range data {
+		buf = append(buf, hexDigits[b>>4], hexDigits[b&0x0f])
+	}
+	return buf
+}
+
+// writeLiteral renders one bound value as a dialect SQL literal for ToRawSQL.
+// It fails closed for values whose literal cannot be determined safely; errors
+// name the argument position and Go type, never the value itself.
+func (d *dialect) writeLiteral(c *ctx, v any, pos int) {
+	if !d.literalEnabled {
+		c.fail(fmt.Errorf("squill: ToRawSQL: dialect %s does not support literal SQL rendering; use ToSQL with a bind-capable transport", d.name))
+		return
+	}
+	fail := func(format string, args ...any) {
+		c.fail(fmt.Errorf("squill: ToRawSQL: argument #%d (%T) for %s: %s", pos, v, d.name, fmt.Sprintf(format, args...)))
+	}
+	switch x := v.(type) {
+	case nil:
+		c.write("NULL")
+	case bool:
+		if !d.Supports(FeatureBoolLiteral) {
+			fail("boolean literals are not supported; use ToSQL with a bind-capable transport")
+			return
+		}
+		if x {
+			c.write("TRUE")
+		} else {
+			c.write("FALSE")
+		}
+	case int:
+		c.write(strconv.FormatInt(int64(x), 10))
+	case int8:
+		c.write(strconv.FormatInt(int64(x), 10))
+	case int16:
+		c.write(strconv.FormatInt(int64(x), 10))
+	case int32:
+		c.write(strconv.FormatInt(int64(x), 10))
+	case int64:
+		c.write(strconv.FormatInt(x, 10))
+	case uint:
+		c.write(strconv.FormatUint(uint64(x), 10))
+	case uint8:
+		c.write(strconv.FormatUint(uint64(x), 10))
+	case uint16:
+		c.write(strconv.FormatUint(uint64(x), 10))
+	case uint32:
+		c.write(strconv.FormatUint(uint64(x), 10))
+	case uint64:
+		c.write(strconv.FormatUint(x, 10))
+	case float32:
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			fail("non-finite float values have no SQL literal")
+			return
+		}
+		c.write(strconv.FormatFloat(f, 'g', -1, 32))
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			fail("non-finite float values have no SQL literal")
+			return
+		}
+		c.write(strconv.FormatFloat(x, 'g', -1, 64))
+	case string:
+		if err := d.checkStringLiteral(x); err != nil {
+			fail("%v", err)
+			return
+		}
+		d.writeStringLiteral(c, x)
+	case []byte:
+		if x == nil {
+			c.write("NULL")
+			return
+		}
+		switch d.byteaLiteral {
+		case byteaLiteralPostgres:
+			// E'\\x..' yields the bytea hex input '\x..' independent of
+			// standard_conforming_strings; only hex digits are interpolated.
+			c.write("E'\\\\x")
+			c.buf = appendHexBytes(c.buf, x)
+			c.write("'::bytea")
+		case byteaLiteralMySQL, byteaLiteralSQLite:
+			c.write("X'")
+			c.buf = appendHexBytes(c.buf, x)
+			c.writeByte('\'')
+		case byteaLiteralOracle:
+			c.write("HEXTORAW('")
+			c.buf = appendHexBytes(c.buf, x)
+			c.write("')")
+		default:
+			fail("binary literals are not supported")
+		}
+	default:
+		fail("value type has no supported SQL literal; use ToSQL with a bind-capable transport")
+	}
 }
 
 func (d *dialect) IdentityStyle() IdentityStyle   { return d.identity }
@@ -579,7 +715,9 @@ var (
 		generatedStored:        true,
 		// PostgreSQL rejects a statement with more than 65,535 bind
 		// parameters. There is no separate IN-list limit.
-		maxParamsCap: 65535,
+		maxParamsCap:   65535,
+		literalEnabled: true,
+		byteaLiteral:   byteaLiteralPostgres,
 	}
 
 	MySQL Dialect = &dialect{
@@ -612,7 +750,9 @@ var (
 		replacePrefix:    "REPLACE INTO",
 		// MySQL rejects a prepared statement over 65,535 placeholders; its
 		// packet limit is a separate, deployment-specific ceiling.
-		maxParamsCap: 65535,
+		maxParamsCap:   65535,
+		literalEnabled: true,
+		byteaLiteral:   byteaLiteralMySQL,
 	}
 
 	SQLite Dialect = &dialect{
@@ -635,7 +775,9 @@ var (
 		replacePrefix:   "INSERT OR REPLACE INTO",
 		// SQLite's SQLITE_MAX_VARIABLE_NUMBER is 32,766 since 3.32 (999
 		// before). There is no separate IN-list limit.
-		maxParamsCap: 32766,
+		maxParamsCap:   32766,
+		literalEnabled: true,
+		byteaLiteral:   byteaLiteralSQLite,
 	}
 
 	// Oracle12 targets 12c and newer (OFFSET ... ROWS FETCH ... ROWS ONLY).
@@ -663,8 +805,12 @@ var (
 		jsonAgg:          "JSON_ARRAYAGG",
 		// Oracle rejects a statement over 65,535 binds, and a single IN list
 		// over 1,000 expressions (a subquery in IN is not limited).
-		maxParamsCap: 65535,
-		maxInListCap: 1000,
+		maxParamsCap:   65535,
+		maxInListCap:   1000,
+		literalEnabled: true,
+		byteaLiteral:   byteaLiteralOracle,
+		// Oracle SQL statement text is capped at 64 KB.
+		literalTextLimit: 64 * 1024,
 	}
 
 	// Oracle11 targets 11g and older (ROWNUM pagination emulation).
@@ -689,8 +835,11 @@ var (
 		lockOf:           lockOfColumns,
 		interval:         intervalStandard,
 		// Same server limits as 12c; pagination differs only.
-		maxParamsCap: 65535,
-		maxInListCap: 1000,
+		maxParamsCap:     65535,
+		maxInListCap:     1000,
+		literalEnabled:   true,
+		byteaLiteral:     byteaLiteralOracle,
+		literalTextLimit: 64 * 1024,
 	}
 
 	// Oracle is an alias for Oracle12.

@@ -28,6 +28,11 @@ func (b *CreateSchemaBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the CREATE SCHEMA with values inlined as dialect literals.
+func (b *CreateSchemaBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *CreateSchemaBuilder) writeSQL(c *ctx) {
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE SCHEMA requires a schema name"))
@@ -76,6 +81,11 @@ func (b *DropSchemaBuilder) Cascade() *DropSchemaBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropSchemaBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the DROP SCHEMA with values inlined as dialect literals.
+func (b *DropSchemaBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *DropSchemaBuilder) writeSQL(c *ctx) {

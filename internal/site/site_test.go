@@ -114,6 +114,9 @@ func TestRunBuildsSiteFromSources(t *testing.T) {
 
 	index := readFile(t, filepath.Join(out, "index.html"))
 	for _, want := range []string{
+		// snippet + feature-first landing
+		"Snippets", "Features", "ToRawSQL", "Function matrix",
+		"Runnable examples", "fail-closed matrices",
 		// catalog progress derived from catalog/constructs.json
 		"<strong>2 / 3</strong>", "66.7%", "1 planned",
 		// feature matrix derived from features.go at build time
@@ -134,9 +137,20 @@ func TestRunBuildsSiteFromSources(t *testing.T) {
 	}
 
 	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
-	for _, want := range []string{"2 / 3", "66.7%", "a.two", "pg_proc", "not harvested", "Planned backlog (1)"} {
+	for _, want := range []string{"2 / 3", "66.7%", "a.two", "Planned backlog (1)", "Function inventories", "functions.html"} {
 		if !strings.Contains(catalogPage, want) {
 			t.Errorf("catalog.html missing %q", want)
+		}
+	}
+
+	functionsPage := readFile(t, filepath.Join(out, "functions.html"))
+	for _, want := range []string{
+		"Function support matrix", "Function inventories (harvested)",
+		"least", "coalesce", "native", "unsupported", "oracle (12c",
+		"pg_proc", "harvested", "not harvested",
+	} {
+		if !strings.Contains(functionsPage, want) {
+			t.Errorf("functions.html missing %q", want)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(out, ".nojekyll")); err != nil {
@@ -184,9 +198,20 @@ func TestRunRepo(t *testing.T) {
 		}
 	}
 	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
-	for _, want := range []string{"Construct coverage", "Function inventories", "Planned backlog", "examples.html"} {
+	for _, want := range []string{"Construct coverage", "Function inventories", "Planned backlog", "examples.html", "functions.html"} {
 		if !strings.Contains(catalogPage, want) {
 			t.Errorf("repo catalog.html missing %q", want)
+		}
+	}
+
+	functionsPage := readFile(t, filepath.Join(out, "functions.html"))
+	for _, want := range []string{
+		"Function snippets", "Function support matrix", "Function inventories (harvested)",
+		"squill.Func[float64]", "least", "date_trunc", "native", "unsupported",
+		"pg_proc", "harvested",
+	} {
+		if !strings.Contains(functionsPage, want) {
+			t.Errorf("repo functions.html missing %q", want)
 		}
 	}
 
@@ -311,6 +336,9 @@ func TestRunWritesExamplesPage(t *testing.T) {
 		"one",
 		"two",
 		"example_test.go",
+		"Filter snippets",
+		"data-copy",
+		"pkg-squill",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("examples.html missing %q", want)

@@ -28,6 +28,7 @@ Legend: ✅ available today · 🧭 planned / designed, not implemented.
 | Dialect introspection: `d.Name()`, `d.Quote`, `d.Placeholder`, `d.Support(f)`, `d.Supports(f)`, `d.CompilePagination` | `Dialect` interface | ✅ |
 | Factory introspection: `db.Dialect()`, `db.Supports(f)` (native only, same as `Dialect.Supports`; use `db.Dialect().Support(f)` for native/emulated/unsupported) | `select.go` | ✅ |
 | Custom dialect builder: `NewDialect(name).Quote/Placeholder/Pagination/Features/Types/...`.Build() | `custom.go` | ✅ | validated configuration; missing feature cells or unmapped types fail closed; optional capability setters mirror the built-in hooks |
+| Literal SQL rendering: `stmt.ToRawSQL()`, `squill.ToRawSQL(stmt)`, `squill.RawSQLer` | `statement.go`, `dialect.go` | ✅ | inlines bound values as dialect literals for text-only transports/logging/replay; `Statement` unchanged (optional interface; custom statements fail closed); fail closed per value kind; see *Literal SQL rendering* below |
 | Capability matrix: `squill.SupportMatrix()`, `SupportMatrixMarkdown()`, `AllFeatures` | `features.go` | ✅ |
 
 ## 2. Statements (top-level builders — the "outside")
@@ -36,6 +37,40 @@ Every statement renders to `(sql, args)` via `ToSQL()` and satisfies
 `squill.Statement` (used by `squill/exec`). A builder that was never attached to
 a DB (a zero value) returns an error naming the missing dialect instead of
 panicking.
+
+Every built-in builder also has `ToRawSQL() (string, error)`, exposed through the
+optional `squill.RawSQLer` interface and the `squill.ToRawSQL(stmt)` helper
+(`Statement` itself is unchanged, so external implementations keep compiling
+and fail closed with an error). It renders the same statement with bound values
+inlined as dialect literals, for text-only transports, `EXPLAIN`, logging and
+replay; it is not a replacement for `ToSQL` on bind-capable transports:
+
+- **Supported value kinds:** `nil` -> `NULL`; bool -> `TRUE`/`FALSE` where
+  `FeatureBoolLiteral` is native (PostgreSQL/MySQL/SQLite; Oracle fails
+  closed); signed/unsigned integers -> decimal; `float32`/`float64` -> shortest
+  round-trip decimal (`NaN`/`±Inf` fail closed); `string` -> dialect string
+  literal (quote doubling; MySQL also doubles backslash and rejects non-ASCII;
+  PostgreSQL rejects backslash; NUL rejected everywhere); `[]byte` ->
+  dialect binary literal (PostgreSQL `E'\\x..'::bytea`, MySQL/SQLite `X'..'`,
+  Oracle `HEXTORAW('..')`; a nil slice renders `NULL`; `[]byte{}` renders the
+  empty literal). `time.Time`, other slices, structs, `driver.Valuer` and custom
+  types fail closed in this first slice.
+- **Errors** name the argument position and Go type (never the value), return
+  no partial SQL, and point at `ToSQL` with a bind-capable transport.
+- **Shared binds** (`Param`, `OptionalEq`, ...) inline the value at every
+  occurrence instead of emitting a placeholder.
+- **Budgets:** literal mode has no bound parameters, so the statement bind
+  budget is not applied; the IN-list expression cap still applies, and Oracle's
+  64 KB statement-text limit is enforced with an error naming
+  `InsertBuilder.Chunked` / `InChunked`. `NewDialect` dialects and external
+  `Dialect` implementations have no writer and fail closed; built-in dialect
+  data owns the per-dialect literal spelling.
+
+```go
+sql, err := pg.Select(usersID).From(users).
+    Where(usersName.Eq("o'brien")).ToRawSQL()
+// SELECT "users"."id" FROM "users" WHERE "users"."name" = 'o''brien'
+```
 
 | Statement | Factory | Status | Notes |
 |---|---|---|---|
@@ -126,6 +161,9 @@ blocked.
 - `ToSQL` checks the finished statement and fails closed with the limit, the
   actual count and the remedy. It never splits or rewrites a statement: silent
   `IN` → `OR` or row splitting would change the statement the caller asked for.
+- `ToRawSQL` skips the bind-parameter budget (it emits no binds), keeps the
+  IN-list expression cap, and enforces Oracle's 64 KB literal text limit instead
+  (see *Literal SQL rendering* above).
 - `Value.InChunked(vals...)` splits at the list budget: 2,500 values render as
   three `OR`ed lists on Oracle and as one list on the other dialects. It refuses
   more than eight lists, because a single Oracle statement is capped at 64 KB.

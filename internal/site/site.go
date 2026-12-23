@@ -1,11 +1,12 @@
 // Package site builds the GitHub Pages site from live sources so the published
 // HTML never has to be edited by hand:
 //
-//   - index.html   — landing page: support matrix from features.go, construct
-//     progress from catalog/constructs.json, coverage cards from coverage.out
-//   - catalog.html — per-construct progress, area/dialect tables, function
-//     inventories from catalog/functions/*.json
-//   - examples.html — every runnable godoc example, extracted from the
+//   - index.html    - landing page: snippets + feature cards, then the
+//     generated support matrix, construct progress, coverage cards and codegen
+//   - catalog.html  - per-construct progress, area/dialect tables and backlog
+//   - functions.html - function matrix cells from func_matrix.go, snippets and
+//     harvested function inventories from catalog/functions/*.json
+//   - examples.html - every runnable godoc example, extracted from the
 //     repository's *_test.go files (code + asserted Output blocks)
 //   - .nojekyll
 //
@@ -36,15 +37,16 @@ import (
 	"github.com/denisaditya0/squill/internal/catalog"
 )
 
-//go:embed templates/index.tmpl templates/catalog.tmpl templates/examples.tmpl
+//go:embed templates/index.tmpl templates/catalog.tmpl templates/functions.tmpl templates/examples.tmpl
 var templateFS embed.FS
 
 // Templates keep a .tmpl extension so the repository tracks no .html files
 // (only the generated Pages output is HTML; see .gitattributes/.gitignore).
 var (
-	indexTmpl    = template.Must(template.ParseFS(templateFS, "templates/index.tmpl"))
-	catalogTmpl  = template.Must(template.ParseFS(templateFS, "templates/catalog.tmpl"))
-	examplesTmpl = template.Must(template.ParseFS(templateFS, "templates/examples.tmpl"))
+	indexTmpl     = template.Must(template.ParseFS(templateFS, "templates/index.tmpl"))
+	catalogTmpl   = template.Must(template.ParseFS(templateFS, "templates/catalog.tmpl"))
+	functionsTmpl = template.Must(template.ParseFS(templateFS, "templates/functions.tmpl"))
+	examplesTmpl  = template.Must(template.ParseFS(templateFS, "templates/examples.tmpl"))
 )
 
 // ---------- coverage profile parsing ----------
@@ -227,6 +229,65 @@ func buildMatrix() (dialects []string, rows []matrixRow) {
 	return dialects, rows
 }
 
+type functionMatrixCell struct {
+	Label  string
+	Class  string
+	Detail string
+}
+
+type functionMatrixRow struct {
+	Name  string
+	Cells []functionMatrixCell
+}
+
+type functionsData struct {
+	Dialects      []string
+	Matrix        []functionMatrixRow
+	Functions     []catalog.FunctionSummary
+	FunctionCount int
+	Harvested     int
+	Report        catalog.Report
+}
+
+// buildFunctionMatrix derives the function-support matrix from the runtime
+// matrix (func_matrix.go), the same way buildMatrix derives features.go.
+func buildFunctionMatrix() (dialects []string, rows []functionMatrixRow) {
+	matrix := squill.FunctionMatrix()
+	for _, d := range matrix {
+		dialects = append(dialects, d.Dialect)
+	}
+	for _, fn := range squill.AllFunctions {
+		row := functionMatrixRow{Name: string(fn)}
+		for _, d := range matrix {
+			cell := d.Functions[fn]
+			class := "no"
+			switch cell.Level {
+			case squill.SupportNative:
+				class = "yes"
+			case squill.SupportEmulated:
+				class = "emul"
+			}
+			detail := cell.Level.String()
+			if cell.Name != "" {
+				detail += " · " + cell.Name
+			}
+			if cell.Reason != "" {
+				detail += " — " + cell.Reason
+			}
+			if cell.Alternate != "" {
+				detail += " (alternate: " + cell.Alternate + ")"
+			}
+			row.Cells = append(row.Cells, functionMatrixCell{
+				Label:  cell.Level.String(),
+				Class:  class,
+				Detail: detail,
+			})
+		}
+		rows = append(rows, row)
+	}
+	return dialects, rows
+}
+
 func moduleInfo(root string) (modulePath, base string, err error) {
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
@@ -295,6 +356,7 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	}
 
 	dialects, matrix := buildMatrix()
+	functionDialects, functionMatrix := buildFunctionMatrix()
 	harvested := 0
 	for _, f := range fns {
 		if f.Harvested {
@@ -317,6 +379,14 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 		CodegenTypes:   codegenTypes,
 		CodegenDialect: len(maps),
 	}
+	fnData := functionsData{
+		Dialects:      functionDialects,
+		Matrix:        functionMatrix,
+		Functions:     rep.Functions,
+		FunctionCount: len(squill.AllFunctions),
+		Harvested:     harvested,
+		Report:        rep,
+	}
 
 	indexHTML, err := render(indexTmpl, "index.tmpl", data)
 	if err != nil {
@@ -325,6 +395,10 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	catalogHTML, err := render(catalogTmpl, "catalog.tmpl", rep)
 	if err != nil {
 		return fmt.Errorf("render catalog.html: %w", err)
+	}
+	functionsHTML, err := render(functionsTmpl, "functions.tmpl", fnData)
+	if err != nil {
+		return fmt.Errorf("render functions.html: %w", err)
 	}
 	groups, err := extractExamples(root)
 	if err != nil {
@@ -344,6 +418,7 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	}{
 		{"index.html", indexHTML},
 		{"catalog.html", catalogHTML},
+		{"functions.html", functionsHTML},
 		{"examples.html", examplesHTML},
 		{".nojekyll", []byte{}},
 	}
@@ -359,6 +434,6 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 			fmt.Fprintf(w, "  coverage %-16s %.1f%% (%d/%d)\n", card.Name, card.Percent, card.Covered, card.Total)
 		}
 	}
-	fmt.Fprintf(w, "wrote %s (index.html, catalog.html, examples.html, .nojekyll)\n", outDir)
+	fmt.Fprintf(w, "wrote %s (index.html, catalog.html, functions.html, examples.html, .nojekyll)\n", outDir)
 	return nil
 }

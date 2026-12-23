@@ -157,6 +157,11 @@ func (u *UnionBuilder) ToSQL() (string, []any, error) {
 	return renderWith(u.db, u)
 }
 
+// ToRawSQL renders the set operation with bound values inlined as literals.
+func (u *UnionBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(u.db, u)
+}
+
 func (u *UnionBuilder) writeSQL(c *ctx) {
 	if u.limit == nil && u.offset == nil {
 		u.writeCore(c)
@@ -264,6 +269,11 @@ func (db *DB) Values(rows ...[]any) *ValuesBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (v *ValuesBuilder) ToSQL() (string, []any, error) {
 	return renderWith(v.db, v)
+}
+
+// ToRawSQL renders the VALUES statement with values inlined as literals.
+func (v *ValuesBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(v.db, v)
 }
 
 func (v *ValuesBuilder) writeSQL(c *ctx) {

@@ -49,7 +49,7 @@
     <div class="brand"><span class="dot"></span> squill &nbsp;·&nbsp; catalog &amp; progress</div>
     <h1>What's <span>in</span>, what's <span>next</span>.</h1>
     <p class="tag">Progress dashboard generated from <code>catalog/constructs.json</code> + harvested function inventories in <code>catalog/functions/</code>. Implementation status lives here; dialect behavior (native / emulated / unsupported) lives in <code>features.go</code>.</p>
-    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="examples.html">examples</a> &nbsp;·&nbsp; <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">surface reference</a></p>
+    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="functions.html">functions &amp; matrix</a> &nbsp;·&nbsp; <a href="examples.html">examples</a> &nbsp;·&nbsp; <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">surface reference</a></p>
   </div>
 </header>
 
@@ -101,32 +101,7 @@
 <section>
   <div class="wrap">
     <h2>Function inventories (harvested)</h2>
-    <p>Raw function/operator lists dumped from each engine (see <code>catalog/SOURCES.md</code> for the harvest queries and commands). Generic <code>Func[T]</code> makes every valid function reachable; curated typed wrappers are tracked separately as constructs.</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Dialect</th><th>Status</th><th>Functions</th><th>Source</th><th>Server version</th><th>Harvested</th></tr></thead>
-        <tbody>
-        {{range .Functions}}
-          <tr>
-            <td class="id">{{.Dialect}}</td>
-            {{if .Harvested}}
-            <td class="ok">harvested</td>
-            <td class="num">{{.Count}}</td>
-            <td>{{.Source}}</td>
-            <td>{{.ServerVersion}}</td>
-            <td>{{.HarvestedAt}}</td>
-            {{else}}
-            <td class="todo">not harvested</td>
-            <td class="num">&mdash;</td>
-            <td>&mdash;</td>
-            <td>&mdash;</td>
-            <td>&mdash;</td>
-            {{end}}
-          </tr>
-        {{end}}
-        </tbody>
-      </table>
-    </div>
+    <p>Function support cells, snippets and the per-dialect harvested inventories now live on <a href="functions.html">functions &amp; matrix</a> ({{len .Functions}} dialect snapshot{{if ne (len .Functions) 1}}s{{end}}).</p>
   </div>
 </section>
 

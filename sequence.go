@@ -67,6 +67,11 @@ func (b *CreateSequenceBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the CREATE SEQUENCE with values inlined as dialect literals.
+func (b *CreateSequenceBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *CreateSequenceBuilder) writeSQL(c *ctx) {
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE SEQUENCE requires a sequence name"))
@@ -131,6 +136,11 @@ func (b *DropSequenceBuilder) IfExists() *DropSequenceBuilder {
 // ToSQL renders the statement for the factory's dialect.
 func (b *DropSequenceBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
+}
+
+// ToRawSQL renders the DROP SEQUENCE with values inlined as dialect literals.
+func (b *DropSequenceBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
 }
 
 func (b *DropSequenceBuilder) writeSQL(c *ctx) {

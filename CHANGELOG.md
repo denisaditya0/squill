@@ -1544,8 +1544,9 @@ missing benchmarks.
   budgets/chunking/conformance, `v0.4.1` `DB.Supports`/zero-value `ToSQL`,
   `v0.4.2` port-feedback additions/scoped fields/`Cast`/`Op`, `v0.4.3` typed
   output aliases, function matrix, typed DML assignments, checked columns and
-  dialect-helper ownership). Candidates: `0.4.4` row mapping, security-gated
-  `0.4.5` literal SQL, later `0.4.6` `squill-lint`; then `0.5.x` migrations,
+  dialect-helper ownership). Candidates: security-gated `0.4.4` literal SQL,
+  later `0.4.5` `squill-lint`, `0.4.6` derived dialects/user-supplied function
+  cells; then `0.5.x` migrations,
   `0.6.0` SQL-first import/advisor, `0.7.0` dialect expansion. `exec` cannot be
   tagged independently: it is a package in the same module, so the module tag
   versions both.

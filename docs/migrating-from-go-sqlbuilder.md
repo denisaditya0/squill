@@ -28,7 +28,7 @@ flavor switching. squill deliberately does neither.
 | `.GroupBy` / `.Having` / `.OrderBy` / `.Limit` / `.Offset` | same names; `Limit`/`Offset` take `uint64` and are inlined as literals, not bound |
 | `.Build()` | `.ToSQL()` returns `(sql string, args []any, err error)` |
 | `.BuildWithFlavor(f)` | build from the `*DB` already bound to `f`; one `*DB` per dialect. Retargeting a built statement is `0.5.x` |
-| interpolating build | not provided (`0.4.0` leaves `DB.Interpolate` deferred); see §4 |
+| interpolating build | `stmt.ToRawSQL()` / `squill.ToRawSQL(stmt)` (`0.4.4`, security-gated); see §4 |
 | `sqlbuilder.Eq{...}` / `Ne` / `Like` maps | `Field.Eq(v)`, `.Ne(v)`, `.Like(pat)`, `.Gte(v)`, combined with `squill.And(...)` / `squill.Or(...)` |
 | `sqlbuilder.In("x", ...)` | `Field.In(vals...)`; an empty list renders `1 = 0` rather than invalid SQL |
 | `sqlbuilder.NewStruct(new(User))` | `cmd/squill-gen -rows` emits `rows.go` (`db` tags) + `exec.StructScan[T]` / `StructAll[T]` |
@@ -117,23 +117,29 @@ change, not scheduled) would then be a no-op for your code.
 
 ## 4. Interpolation caveat (read before deleting the dependency)
 
-squill does not ship an interpolator. If you logged, replayed, `EXPLAIN`ed or
-dumped literal SQL through `go-sqlbuilder`, keep one of:
+squill does not ship a general string interpolator, but `0.4.4` adds
+`stmt.ToRawSQL()` / `squill.ToRawSQL(stmt)` for the literal-SQL path (candidate
+implemented on main, security-gated; see
+[`handoff-literal-sql.md`](handoff-literal-sql.md)). Prefer it to a local
+helper or `go-sqlbuilder`'s interpolator once approved:
 
-- a local helper over `ToSQL()` + your own literal writer; or
-- `go-sqlbuilder` itself for that one path.
+```go
+sql, err := q.ToRawSQL() // dialect-checked literal SQL, no args
+```
 
-A dialect-bound `ToRawSQL` render mode is captured as a security-gated
-candidate in [`handoff-literal-sql.md`](handoff-literal-sql.md); until approved,
-keep the local helper / go-sqlbuilder for this path.
-
-Why it is not trivial to inline: squill's literal writer **fails closed** by
-design — NUL rejected everywhere, backslashes rejected on PostgreSQL
-(`standard_conforming_strings` is server state), non-ASCII rejected on MySQL
-(multibyte client charsets make backslash escaping unsafe). Any general
-interpolator therefore either refuses real-world text or needs a hex-literal
-path (`X'..'` / `0x..`), which is new security surface. `time.Time`, `[]byte`
-and `nil` also need per-dialect forms.
+It renders bound values through the rendering dialect's literal writer and
+**fails closed** by design: NUL rejected everywhere, backslashes rejected on
+PostgreSQL (`standard_conforming_strings` is server state), non-ASCII rejected
+on MySQL (multibyte client charsets make backslash escaping unsafe), Oracle
+booleans rejected, and `time.Time`, slices (other than `[]byte`), structs and
+`driver.Valuer`/custom types rejected. Supported kinds are `nil`, bool
+(PG/MySQL/SQLite), integers, finite floats, strings and `[]byte` (dialect
+hex) — shared binds are inlined at each occurrence; Oracle's 64 KB text cap
+applies. For a query carrying an unsupported value kind, keep the bound
+`ToSQL()` + params path; a text-only transport that cannot take binds needs a
+transport-side codec or one of the workarounds below, not a silent fallback.
+Until the `0.4.4` candidate is tagged, a local helper over `ToSQL()` or
+`go-sqlbuilder` remains valid for this path.
 
 ## 5. Known gaps (by design, not bugs)
 

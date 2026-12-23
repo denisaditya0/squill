@@ -23,7 +23,7 @@ func (e optionalEqExpr) writeSQL(c *ctx) {
 		return
 	}
 	c.writeByte('(')
-	if c.canReusePlaceholders() {
+	if !c.literal && c.canReusePlaceholders() {
 		n := c.bindIndex(e.v)
 		c.writePlaceholder(n)
 		c.write(" = '' OR ")

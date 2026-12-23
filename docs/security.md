@@ -7,9 +7,10 @@ what to review when changing the builder.
 
 | Input kind | Examples | Allowed source | How squill handles it |
 |---|---|---|---|
-| **Values** | filter values, insert/update payloads, `IN` lists, LIKE patterns, `Values`/`Set`/`Assign`/`Func` args | Untrusted user input ✅ | Always bound via `c.bind` (placeholders); delivered as driver args |
+| **Values** | filter values, insert/update payloads, `IN` lists, LIKE patterns, `Values`/`Set`/`Assign`/`Func` args | Untrusted user input ✅ | Always bound via `c.bind` (placeholders); delivered as driver args. `ToRawSQL` is an explicit opt-in that inlines them through the dialect literal writer (see §10) |
 | **Identifiers** | table names, column names, aliases, CTE names (DDL + `Table`/`Field`) | Code-defined `Table`/`Field[T]` (generated schema) only | Always quoted through `c.ident` (quote char doubled) |
 | **Syntax / structure** | clauses, joins, operators, `ASC`/`DESC`, `LIMIT` values, `Default`/`StringAgg` separator | Builder methods / constants only | Not strings: `Asc`/`Desc` funcs, `uint64` pagination, dedicated nodes; literals are escaped per dialect (see §2) |
+| **Inlined literal SQL (opt-in)** | `stmt.ToRawSQL()` / `squill.ToRawSQL(stmt)` with bound values | Values may come from input **only through typed/bound value positions**, never via raw SQL; text transports/tooling | Dialect-bound literal writer escapes each value per dialect and fails closed for unsupported/invalid values; SQL text remains code (see §10) |
 | **Operators** | `Op(lhs, op, rhs)` token, `RegexMatch` pattern | Code constants / dialect helpers only | Token allowlisted to safe operator chars (no whitespace, quotes, semicolons or comment markers); operands are expressions or bound values; prefer `pg`/`mysql`/`sqlite`/`oracle` helpers |
 | **Inlined literals in helpers** | Oracle `JSONValue`/`JSONQuery` path | Code constant only — never user input | Oracle requires a literal JSON path (`ORA-40454` for binds), so the path is inlined as an Oracle string literal with `'` doubled |
 | **Raw SQL text** | `Raw(sql, args...)`, `RawSQL(sql, args...)` | Code constants only ❌ never user input | `?` placeholders rewritten; **args still bound**; `??` literal `?` |
@@ -279,14 +280,56 @@ explicit design decision.
   only capped dialect and rejects row values outright (`FeatureRowValues`),
   while PostgreSQL/MySQL/SQLite have no list cap.
 
-### 10. Test-only literal inlining (`internal/conformance`)
+### 10. Literal SQL rendering (`ToRawSQL`)
+
+`stmt.ToRawSQL()` / `squill.ToRawSQL(stmt)` is a new, **explicit** literal sink:
+it renders the statement with every bound value inlined as a dialect literal
+instead of emitting a placeholder and args. It exists for text-only transports,
+`EXPLAIN`, logging and replay; `ToSQL()` stays the default execution path and
+`Statement` is unchanged (optional `RawSQLer` interface; custom statements fail
+closed). Values still enter only through typed/bound value positions; the SQL
+string passed to `Raw`/`RawSQL` is code and must stay a constant — never
+concatenate request data into it.
+
+The literal writer is dialect data (built-in dialects only; `NewDialect` and
+external `Dialect` implementations fail closed) and **fails closed per value
+kind**:
+
+- `nil` -> `NULL`; bool -> `TRUE`/`FALSE` on native `FeatureBoolLiteral`
+  dialects (Oracle fails closed); integers -> decimal; floats -> shortest
+  round-trip decimal with `NaN`/`±Inf` rejected.
+- Strings go through the same rules as DDL defaults (`checkStringLiteral`):
+  NUL rejected everywhere; `'` doubled; MySQL doubles `\` and rejects non-ASCII
+  bytes; PostgreSQL rejects `\` (`standard_conforming_strings` is unknown to
+  the builder).
+- `[]byte` uses dialect hex/binary literals: PostgreSQL
+  `E'\\x..'::bytea` (explicit escape string, independent of
+  `standard_conforming_strings`), MySQL/SQLite `X'..'`, Oracle
+  `HEXTORAW('..')`; only hex digits are interpolated. A nil slice renders
+  `NULL`.
+- `time.Time`, other slices, structs, `driver.Valuer` and custom types fail
+  closed with an error naming argument position and Go type (never the value),
+  returning no partial SQL.
+- Shared binds (`Param`, `OptionalEq`, ...) inline the value at every
+  occurrence. Oracle's 64 KB statement-text cap is enforced; the IN-list
+  expression cap still applies; the bind-parameter budget does not (there are
+  no binds).
+- Fuzz targets (`rawsql_fuzz_test.go`) check string escaping and byte literals;
+  `rawsql_test.go` table-tests all dialects/values and the mixing of nested
+  queries/CTEs/UNION/upsert; conformance cases `optional_eq_raw`, `param_raw`
+  and `literal_values_raw` execute literal SQL on real engines.
+
+### 11. Test-only literal inlining (`internal/conformance`)
 
 The conformance harness has to turn `(sql, args)` into a script an engine CLI
-can run, so it inlines bound values itself. That code is **test-only and never
-shipped**: it lives in `internal/conformance`, refuses values it cannot quote
-(NUL bytes, booleans, times, byte slices), and the workflow pins MySQL's client
-to `utf8mb4` so non-ASCII fixtures are not charset-dependent. It is not a
-precedent for a public `Interpolate`: the library still binds every value.
+can run, so its baseline cases inline bound values with a **test-only**
+helper. That code is **test-only and never shipped**: it lives in
+`internal/conformance`, refuses values it cannot quote (NUL bytes, booleans,
+times, byte slices), and the workflow pins MySQL's client to `utf8mb4` so
+non-ASCII fixtures are not charset-dependent. The `*_raw` conformance cases
+use the shipped `ToRawSQL` path (`embedRaw`) instead, so both paths are
+exercised; neither is a precedent for post-processing arbitrary SQL strings.
+The library still binds every value by default.
 
 ## Test expectations for security-relevant changes
 
@@ -308,6 +351,13 @@ precedent for a public `Interpolate`: the library still binds every value.
 - `mysql_multibyte_test.go`: GBK/SJIS-style byte pairs ending in `0x5c`/`0x27`
   and any non-ASCII byte are rejected for MySQL inline literals, ASCII escaping
   still doubles `'` and `\`, and PostgreSQL keeps Unicode literals.
+- `rawsql_test.go` + `rawsql_fuzz_test.go`: ToRawSQL literal matrix per dialect
+  (nil/bool/int/uint/float/string/bytes), MySQL backslash/ASCII and PostgreSQL
+  backslash/NUL rejection, Oracle 64 KB cap, bind-budget bypass with IN-list
+  cap kept, shared binds inlined twice, lookalike strings (`$1`, `?`, `??`),
+  unsupported types (`time.Time`, slices, `driver.Valuer`) and custom/external
+  dialect fail-closed; fuzz string/byte renderers against independent escaping
+  expectations. Conformance `*_raw` cases execute literal SQL on real engines.
 - `concurrency_test.go` + `exec/concurrency_test.go`: parallel `ToSQL` on one
   built statement, parallel `Clone` extension (independence), shared expression
   rendering across dialects, and concurrent `StmtCache` use. The full suite is
@@ -335,6 +385,8 @@ precedent for a public `Interpolate`: the library still binds every value.
 - [ ] No user input reaches identifier/type/function/raw SQL positions.
 - [ ] New literal/identifier sinks are documented as code-constant-only, escaped
       via `writeSQLStringLiteral` / quoted via `c.ident`, and tested.
+- [ ] `ToRawSQL` literal writers fail closed per unsupported value kind
+      (never `fmt.Sprintf`/`String()`) and errors name type/position, not value.
 - [ ] DDL expressions reject bound parameters (`writeDDLExpr`).
 - [ ] Token positions use allowlists/typed values (`IntervalUnit`,
       `ExtractField`, `ConstraintKind`, referential actions, `Using` methods).

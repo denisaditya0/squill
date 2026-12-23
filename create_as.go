@@ -40,6 +40,11 @@ func (b *CreateTableAsBuilder) ToSQL() (string, []any, error) {
 	return renderWith(b.db, b)
 }
 
+// ToRawSQL renders the CREATE TABLE AS with values inlined as literals.
+func (b *CreateTableAsBuilder) ToRawSQL() (string, error) {
+	return renderLiteralWith(b.db, b)
+}
+
 func (b *CreateTableAsBuilder) writeSQL(c *ctx) {
 	if b.table == "" {
 		c.fail(errors.New("squill: CREATE TABLE AS requires a table name"))

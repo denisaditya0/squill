@@ -83,6 +83,22 @@ func Render(e Engine) (script, expected string, err error) {
 	return b.String(), want.String(), nil
 }
 
+// embedRaw renders a statement through the shipped ToRawSQL API (no test-only
+// inlining), so the *_raw cases exercise the real literal writer.
+func embedRaw(stmt squill.Statement) (string, error) {
+	if stmt == nil {
+		return "", errors.New("conformance: nil statement")
+	}
+	sql, err := squill.ToRawSQL(stmt)
+	if err != nil {
+		return "", err
+	}
+	if sql == "" {
+		return "", errors.New("conformance: ToRawSQL returned empty SQL")
+	}
+	return sql, nil
+}
+
 // embed renders a statement and inlines its bound values, because the engines'
 // CLI clients take a script, not a parameter list. This is test-only tooling:
 // it is never reachable from the shipped packages.
