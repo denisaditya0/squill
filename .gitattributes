@@ -13,3 +13,8 @@
 # output; force LF so Windows checkouts (core.autocrlf=true) do not fail
 # TestCommittedExpectedMarkersMatch with identical-looking got/want.
 *.expected text eol=lf
+# Pin LF for Go sources and docs too: gofmt -l and the codegen golden
+# byte-compares fail on Windows checkouts with core.autocrlf=true when these
+# come out CRLF (testdata/codegen/golden/*.go is covered by *.go).
+*.go text eol=lf
+*.md text eol=lf
