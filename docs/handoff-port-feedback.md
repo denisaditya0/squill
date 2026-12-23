@@ -1,15 +1,14 @@
-# Handoff - port-feedback API additions (shipped in `v0.4.2`; 2.6-2.9 deferred to `0.4.3`)
+# Handoff - port-feedback API additions (2.1-2.5, 2.10-2.11 in `v0.4.2`; 2.6-2.9 in `v0.4.3`)
 
-Status: **shipped in `v0.4.2`** - 2.1-2.5, the 2.10/2.11 hardening and the
-scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md)
-landed in the release. Additive except the fail-closed hardening in 2.10/2.11;
-no change to the `Statement` interface (`{ToSQL() (string, []any, error)}`).
-**2.6** (typed output aliases, `Output[T]`), **2.7** (function matrix), **2.8**
-(typed DML assignments) and **2.9** (checked column metadata / value ranges)
-were **deferred to `0.4.3`**: 2.6, 2.8 and 2.9 have **landed on `main` for
-`0.4.3`**, and 2.7 (function matrix) is the one item still open. New report
-items go to `0.4.3` or later too. See the per-item notes for the shipped
-decisions.
+Status: **shipped** - 2.1-2.5, the 2.10/2.11 hardening and the scoped-fields
+batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md) landed in
+`v0.4.2`. **2.6** (typed output aliases, `Output[T]`), **2.7** (function
+matrix), **2.8** (typed DML assignments) and **2.9** (checked column metadata /
+value ranges) were **deferred to `0.4.3`** and have now **shipped in `v0.4.3`**.
+Additive except the fail-closed hardening (2.10/2.11 and foreign dialect
+helpers); no change to the `Statement` interface
+(`{ToSQL() (string, []any, error)}`). New report items go to later candidates.
+See the per-item notes for the shipped decisions.
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -207,7 +206,7 @@ func StatementKindOf(stmt Statement) StatementKind
   the statement instead of `HasPrefix("SELECT")`, removing the `WITH` trap
   before CTE migrations.
 
-### 2.6 Typed output aliases - **in scope for `0.4.3`** - **landed on `main`**
+### 2.6 Typed output aliases - shipped in `v0.4.3`
 
 Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
 
@@ -243,7 +242,7 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   projection-aware fields, ambiguity checks) lives in
   [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
-### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled; **slices 1-3 landed on `main`**
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - shipped in `v0.4.3`
 
 **0.4.3 design (settled):** the matrix turns function portability into data, like
 `featureSupport`:
@@ -434,7 +433,7 @@ helpers with PG cells and `to_char`/`jsonb_array_elements_text` become `pg.*`
 dialect-only helpers; all 13 string `Func` calls disappear and a future dialect
 port fails or reports at `ToSQL`/tooling time instead of at runtime.
 
-### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments) - **in scope for `0.4.3`** - **landed on `main`**
+### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments) - shipped in `v0.4.3`
 
 Shipped decision: a typed field builds the assignment descriptor —
 `f.Assign(v)` (bound, T-checked, and checked-domain validated for
@@ -554,7 +553,7 @@ q := pg.Update(usersTbl).
   `NewField` with the same column name exists; prefer the typed assignment (or
   `.Name()` in the interim).
 
-### 2.9 Checked column metadata / value ranges - **in scope for `0.4.3`** - **landed on `main`**
+### 2.9 Checked column metadata / value ranges - shipped in `v0.4.3`
 
 Shipped decision: `NewFieldChecked[T](table, name, squill.SQLType)` (new
 constructor; `NewField` unchanged) with `SQLInt2`/`SQLInt4`/`SQLInt8`,

@@ -163,7 +163,7 @@ Full policy and gap-register rules:
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.4.2
+go get github.com/denisaditya0/squill@v0.4.3
 ```
 
 Core has zero third-party dependencies; `squill/exec` and `squill/gen` use only
@@ -363,12 +363,12 @@ are in [`docs/roadmap.md`](docs/roadmap.md).
 - **Released**: `0.3.x` codegen (`cmd/squill-gen` + `squill/gen`), `v0.4.0`
   (parameter budgets, `InChunked`/`InsertBuilder.Chunked`, real-engine
   conformance), `v0.4.1` (factory capability accessor, nil-safe `ToSQL`),
-  `v0.4.2` (port-feedback API additions, scoped fields, `Cast`/`Op` hardening).
-- **`0.4.3` (landed on `main`, release pending approval)**: dialect helper
-  ownership, checked column metadata, typed DML assignments, typed output
-  aliases and the function matrix (§2.7, including `Least`/`DateTrunc` and
-  dialect-only rows). See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md)
-  and [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
+  `v0.4.2` (port-feedback API additions, scoped fields, `Cast`/`Op` hardening),
+  `v0.4.3` (dialect helper ownership, checked column metadata, typed DML
+  assignments, typed output aliases and the function matrix including
+  `Least`/`DateTrunc` and dialect-only rows). See
+  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
+  [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 - **`0.4.4` candidate**: single-source schema/row mapping for JSON transports
   ([`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md)).
 - **`0.4.5` candidate (security-gated)**: literal/raw SQL rendering `ToRawSQL`

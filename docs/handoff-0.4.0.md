@@ -10,8 +10,8 @@ does not relax any rule there.
 
 | Item | State |
 |---|---|
-| Latest release | `v0.4.2` (tag + GitHub Release, body byte-identical); all `v0.3.0`-`v0.4.2` published |
-| In progress | `0.4.3` scope landed on `main` - dialect helper ownership, checked column metadata, typed DML assignments, typed output aliases (`AsOutput[T]`/`Output[T]`) and the function matrix (including `Least`/`DateTrunc` and dialect-only rows); release notes/tag pending explicit approval. `0.4.4` (single-source row mapping) and the security-gated `0.4.5` (literal SQL) follow. `0.4.0`-`0.4.2` released |
+| Latest release | `v0.4.3` (tag + GitHub Release, body byte-identical); all `v0.3.0`-`v0.4.3` published |
+| In progress | `0.4.4` next (single-source schema/row mapping for JSON transports - candidate scope in [`handoff-row-mapping.md`](handoff-row-mapping.md)); the security-gated `0.4.5` (literal SQL) and later `0.4.6` (`squill-lint`, separate module) follow. `0.4.0`-`0.4.3` released |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |

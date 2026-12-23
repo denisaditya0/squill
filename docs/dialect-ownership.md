@@ -5,7 +5,7 @@ How squill keeps dialect-only SQL (`pg.JSONGet`, `oracle.ToDate`, `mysql.Ago`,
 [`reference.md`](reference.md) §4/§6 (portable expressions and the capability
 matrix) and is policy for any dialect package added in `0.7.0`+.
 
-Status: **implemented for `0.4.3`** - `Owned`/`DialectMismatchError` in
+Status: **shipped in `v0.4.3`** - `Owned`/`DialectMismatchError` in
 `owned.go`, a per-package `owned.go` wrapper, and all 47 helpers wrapped with
 `ownership_test.go` tables per package. §1 describes the problem as it was
 before the retrofit.
@@ -142,7 +142,7 @@ path beyond a type assertion and a pointer compare per owned node).
 
 ## 5. Tests and retrofit
 
-- Retrofit status: **landed on `main` for `0.4.3`** — `owned.go`
+- Retrofit status: **shipped in `v0.4.3`** - `owned.go`
   (`Owned`, `DialectMismatchError`), per-package `owned.go` (`own`), every
   helper wrapped, and a `ownership_test.go` table per package covering all
   helpers × the five built-in dialects, plus `owned_test.go` for the family,

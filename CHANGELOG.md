@@ -7,11 +7,15 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [Unreleased]
+## [0.4.3] - 2026-12-23
 
-`0.4.3` is in progress: typed output aliases, function matrix, typed DML
+`0.4.3` is the additive pre-1.0 surface-and-guardrail slice: typed output
+aliases, a per-dialect function matrix with semantic helpers, typed DML
 assignments, checked column metadata and dialect-helper ownership enforcement.
-Additive except one fail-closed hardening (foreign dialect helpers).
+No `Statement` signature changes; fail-closed changes cover wrong-factory
+dialect helpers, `Index` operand binding and the hardening items below. See
+[`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
+[`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 
 ### Added
 
@@ -94,13 +98,40 @@ Additive except one fail-closed hardening (foreign dialect helpers).
   scoped handle validates against `a, b`. When no projection has a determinable
   name (e.g. an unaliased `count(*)`), the handle stays unchecked instead of
   failing with a misleading `available: none`.
+- **Empty optional filters** - `OptionalEq` and `OptionalILikePrefix` with an
+  empty value/prefix render `1 = 1` with no bind (all rows, including Oracle
+  where `''` is NULL); non-empty values stay bound and the ILIKE pattern is
+  escaped once at construction.
+- **`StatementKindOf` edge classifications** - `SELECT ... INTO` reports
+  `KindDDL`, row-locking selects and typed-nil builders report `KindUnknown`,
+  and DML builders promote a non-read CTE body.
+- **`GroupBy(Ordinal(n))` gating** - ordinal wrappers stay behind
+  `FeatureGroupByOrdinal`, so Oracle returns `*UnsupportedError` on every path.
+- **`Clone` / `InsertBuilder.Chunked` isolation** - `Clone` deep-clones CTE
+  definitions and chunks own their rows and cloned clauses.
+- **Pagination sub-contexts** - inherit `unqualified`/`upsertTarget`/shared-bind
+  state; placeholder-reuse probing is cached per render; DDL foreign-key
+  references reject bound parameters through `writeDDLExpr`.
+
+### Security
+
+- **`Index` binds non-`Expr` operands** - a plain string or other non-`Expr`
+  passed to `Index(x, n)` is now a bound parameter instead of raw SQL (matching
+  `Cast`); pass `Raw`/`Expr` for SQL.
+- **External dialect literal fallback** - an external `Dialect` without the
+  built-in literal writer doubles quotes and fails closed on NUL and backslash.
 
 ### Internal
 
-- `owned.go` (`Owned`, `DialectMismatchError`), a per-package `owned.go`, all 42
-  dialect helpers wrapped, `ownership_test.go` tables (each helper x five
-  built-ins) and `owned_test.go` (family, custom-dialect and invalid-argument
-  cases).
+- `owned.go` (`Owned`, `DialectMismatchError`), a per-package `owned.go`, all 47
+  dialect helpers wrapped (pg 26, mysql 8, sqlite 6, oracle 7),
+  `ownership_test.go` tables (each helper x five built-ins) and `owned_test.go`
+  (family, custom-dialect and invalid-argument cases).
+- Function matrix (`func_matrix.go`, `func_semantic.go`): complete-matrix,
+  behavior, custom `.Functions`, fallback and `docs/reference.md` table-sync
+  tests; conformance grew to 13 cases (`least_nulls`, `date_trunc`) with updated
+  expected markers for PostgreSQL 16, MySQL 8.4 and SQLite (run in the
+  Conformance workflow); coverage floors pass (module 87.7%).
 
 ## [0.4.2] - 2026-12-23
 
@@ -1509,7 +1540,12 @@ missing benchmarks.
   [`docs/codegen.md`](docs/codegen.md): `0.3.2` row structs, `0.3.3` `harvest`,
   `0.3.4` `-dsn` + public `squill/gen`, `0.3.5` remaining dialects, `0.3.6`
   hardening.
-- `0.4.0` (planned) - pre-1.0 API hardening + real-engine conformance; then
-  `0.5.x` migrations, `0.6.0` SQL-first import/advisor, `0.7.0` dialect
-  expansion. `exec` cannot be tagged independently: it is a package in the same
-  module, so the module tag versions both.
+- `0.4.x` - pre-1.0 hardening and additive API (released: `v0.4.0` parameter
+  budgets/chunking/conformance, `v0.4.1` `DB.Supports`/zero-value `ToSQL`,
+  `v0.4.2` port-feedback additions/scoped fields/`Cast`/`Op`, `v0.4.3` typed
+  output aliases, function matrix, typed DML assignments, checked columns and
+  dialect-helper ownership). Candidates: `0.4.4` row mapping, security-gated
+  `0.4.5` literal SQL, later `0.4.6` `squill-lint`; then `0.5.x` migrations,
+  `0.6.0` SQL-first import/advisor, `0.7.0` dialect expansion. `exec` cannot be
+  tagged independently: it is a package in the same module, so the module tag
+  versions both.
