@@ -22,6 +22,7 @@ type InsertBuilder struct {
 	defaultValues bool
 	ignore        bool
 	replace       bool
+	err           error // build-time error from typed row/conflict helpers
 }
 
 // InsertInto starts an INSERT INTO t.
@@ -216,6 +217,10 @@ func (b *InsertBuilder) ToSQL() (string, []any, error) {
 }
 
 func (b *InsertBuilder) writeSQL(c *ctx) {
+	if b.err != nil {
+		c.fail(b.err)
+		return
+	}
 	if len(b.updateWhere) > 0 && b.upsert == nil {
 		c.fail(errors.New("squill: Where on INSERT requires OnConflict(...).DoUpdate/DoUpdateSet"))
 		return
@@ -452,11 +457,6 @@ func (b *InsertBuilder) writeInsertHead(c *ctx) {
 
 // ---------- UPDATE ----------
 
-type assignment struct {
-	col string
-	val Expr
-}
-
 // UpdateBuilder builds UPDATE ... SET ... WHERE ..., with optional WITH prefix
 // and RETURNING clause.
 type UpdateBuilder struct {
@@ -464,7 +464,7 @@ type UpdateBuilder struct {
 	with      []*CTE
 	table     Expr
 	joins     []*joinClause
-	sets      []assignment
+	sets      []Assignment
 	from      []Expr
 	where     []Expr
 	returning []Expr
@@ -482,7 +482,7 @@ func (db *DB) Update(t any) *UpdateBuilder {
 // Set adds col = value. Non-Expr values are bound as parameters; pass Raw(...)
 // for expressions such as credits + 1.
 func (b *UpdateBuilder) Set(col string, val any) *UpdateBuilder {
-	b.sets = append(b.sets, assignment{col: col, val: toValueExpr(val)})
+	b.sets = append(b.sets, Assignment{col: col, val: toValueExpr(val)})
 	return b
 }
 
@@ -564,12 +564,32 @@ func (b *UpdateBuilder) writeSQL(c *ctx) {
 	}
 	c.write(" SET ")
 	for i, s := range b.sets {
+		if s.err != nil {
+			c.fail(s.err)
+			return
+		}
+		if s.col == "" {
+			c.fail(errors.New("squill: assignment requires a column name"))
+			return
+		}
 		if i > 0 {
 			c.write(", ")
 		}
-		writeColumnIdent(c, s.col)
+		// A typed assignment keeps the source table: with MySQL's multi-table
+		// UPDATE ... JOIN the column must be table-qualified; single-table
+		// updates render the same unqualified column as Set(f.Name(), v).
+		if len(b.joins) > 0 && s.tbl != nil && s.tbl.ref() != "" {
+			s.tbl.writeTableRef(c)
+			c.writeByte('.')
+			c.ident(s.col)
+		} else {
+			writeColumnIdent(c, s.col)
+		}
 		c.write(" = ")
 		s.val.writeSQL(c)
+		if c.err != nil {
+			return
+		}
 	}
 	if len(b.from) > 0 {
 		if !c.d.Supports(FeatureUpdateFrom) {

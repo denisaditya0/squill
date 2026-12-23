@@ -15,10 +15,14 @@ const (
 	UpsertStyleMerge
 )
 
-// Assignment is one SET item for an upsert update. Build it with Assign.
+// Assignment is one SET item for an UPDATE, INSERT row or upsert update. Build
+// it with Assign (column name string) or a typed field's Assign / AssignExpr /
+// ExcludedAssign methods. Unknown or malformed fields fail closed at ToSQL.
 type Assignment struct {
 	col string
 	val Expr
+	tbl *Table // optional source table for qualified UPDATE ... JOIN sets
+	err error
 }
 
 // Assign builds an upsert update assignment col = value. Expr values (Excluded,
@@ -200,12 +204,23 @@ func writeIdentList(c *ctx, cols []string) {
 
 func writeAssignments(c *ctx, assignments []Assignment) {
 	for i, a := range assignments {
+		if a.err != nil {
+			c.fail(a.err)
+			return
+		}
+		if a.col == "" {
+			c.fail(errors.New("squill: assignment requires a column name"))
+			return
+		}
 		if i > 0 {
 			c.write(", ")
 		}
 		c.ident(a.col)
 		c.write(" = ")
 		a.val.writeSQL(c)
+		if c.err != nil {
+			return
+		}
 	}
 }
 

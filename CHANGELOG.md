@@ -15,6 +15,16 @@ Additive except one fail-closed hardening (foreign dialect helpers).
 
 ### Added
 
+- **Typed DML assignments** - field-built `Assignment` descriptors:
+  `f.Assign(v)` (bound, T-checked, checked-domain validated),
+  `f.AssignExpr(expr)`, `f.ExcludedAssign()` and `ExcludedField(f)`. New
+  consumers: `Update.Assign(...)` beside `Set`, `Insert.Row(...)` (derives and
+  validates the column list, fails closed on order/length mismatch),
+  `OnConflictFields(...)` and `DoUpdateFields(...)`. Column names come from the
+  fields; single-table UPDATE/upserts render identically to the string API,
+  MySQL `UPDATE ... JOIN` qualifies from the field's table/alias (PostgreSQL
+  `UPDATE ... FROM` stays unqualified), and zero/derived fields fail closed at
+  `ToSQL`.
 - **Checked columns** - `NewFieldChecked[T](table, name, SQLType)` attaches the
   column's SQL value domain to a typed field: `SQLInt2`/`SQLInt4`/`SQLInt8`, the
   unsigned `SQLUint8`/`16`/`24`/`32`/`64`, and text domains `SQLVarchar(n)` /

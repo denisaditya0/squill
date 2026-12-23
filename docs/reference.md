@@ -88,6 +88,7 @@ panicking.
 | Columns | `Insert.Columns(...)` | ✅ | |
 | Values | `Insert.Values(...)` | ✅ | non-Expr = bound value; `Raw(...)` for expressions |
 | Assignments | `Update.Set(col, val)` | ✅ | non-Expr = bound; `Raw("credits + ?", 1)` for expressions |
+| Typed assignments | `f.Assign(v)`, `f.AssignExpr(expr)`, `f.ExcludedAssign()`; `Update.Assign(...)`, `Insert.Row(...)`, `OnConflictFields(fields...)`, `DoUpdateFields(fields...)`, `ExcludedField(f)` | ✅ | field-built `Assignment` (column from the field, value bound + checked-domain validated); single-table UPDATE matches `Set(f.Name(), v)`, MySQL `UPDATE ... JOIN` qualifies from the field's table/alias; `Row` derives and validates the column list; zero/derived fields fail closed at `ToSQL` |
 | Conditions | `Update.Where`, `Delete.Where` | ✅ | ANDed, `nil` skipped |
 | Insert from select | `Insert.FromSelect(q)` | ✅ | `INSERT INTO t (cols) SELECT ...`; cannot combine with `Values`/`OnConflict` |
 | Default values | `Insert.DefaultValues()` | ✅ | PG/SQLite `DEFAULT VALUES`; MySQL emulated `() VALUES ()`; Oracle → `*UnsupportedError` |

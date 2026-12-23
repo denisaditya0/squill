@@ -119,6 +119,31 @@ func checkedColumn(e Expr) (*SQLType, string) {
 	return nil, ""
 }
 
+// checkedBindVal binds v after validating it against a checked column's domain
+// (used by typed assignments, where the value is not inside a comparison node).
+type checkedBindVal struct {
+	meta   *SQLType
+	column string
+	v      any
+}
+
+func (b checkedBindVal) writeSQL(c *ctx) {
+	if err := b.meta.check(b.v); err != nil {
+		c.fail(fmt.Errorf("squill: column %q (%s): %w", b.column, b.meta.name, err))
+		return
+	}
+	c.bind(b.v)
+}
+
+// bindValue returns the bind node for a typed value on this field: a checked
+// column validates its SQL domain first; every other value binds as before.
+func (v Value[T]) bindValue(x T) Expr {
+	if col, ok := v.node.(columnNode); ok && col.sqlType != nil {
+		return checkedBindVal{meta: col.sqlType, column: col.name, v: any(x)}
+	}
+	return bindVal{v: any(x)}
+}
+
 // validateCheckedValue validates v against the checked column's domain when
 // columnExpr refers to one; it reports false and fails the render otherwise.
 func validateCheckedValue(c *ctx, columnExpr Expr, v any) bool {

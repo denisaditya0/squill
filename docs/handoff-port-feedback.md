@@ -364,7 +364,25 @@ helpers with PG cells and `to_char`/`jsonb_array_elements_text` become `pg.*`
 dialect-only helpers; all 13 string `Func` calls disappear and a future dialect
 port fails or reports at `ToSQL`/tooling time instead of at runtime.
 
-### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments) - **deferred to `0.4.3`**
+### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments) - **in scope for `0.4.3`** - **landed on `main`**
+
+Shipped decision: a typed field builds the assignment descriptor —
+`f.Assign(v)` (bound, T-checked, and checked-domain validated for
+`NewFieldChecked`), `f.AssignExpr(expr)` (SQL expression, nil fails closed),
+`f.ExcludedAssign()` and `ExcludedField(f)` (proposed-row reference). The
+column name comes from the field; a zero or derived Value fails closed at
+`ToSQL`. Consumers: `UpdateBuilder.Assign(assigns...)` (alongside `Set`),
+`InsertBuilder.Row(assigns...)` (derives the column list on the first row,
+fails closed on a mismatched order/length or an empty call),
+`InsertBuilder.OnConflictFields(fields...)` (heterogeneous typed fields via
+`Name() string`), `UpsertBuilder.DoUpdateFields(fields...)`. Single-table UPDATE
+and upserts render the same unqualified quoted column as `Set(f.Name(), v)`;
+MySQL `UPDATE ... JOIN` qualifies from the field's table/alias, PostgreSQL
+`UPDATE ... FROM` stays unqualified. `Set(col string, any)` and
+`Assign(col string, any)` are unchanged. Nullable timestamps use a pointer field
+(`Field[*time.Time].Assign(nil)` binds NULL) or
+`AssignExpr(squill.Null[time.Time]())`. Tests are parity tests against the
+string API across all five dialects plus the fail-closed cases.
 
 Evidence from the hub `user.go` port (`internal/integration/database/user.go`):
 typed fields exist (`userColRoles`, `userColAuthResetAt`, ...) but every update

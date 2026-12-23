@@ -61,7 +61,7 @@ func (b *UpdateBuilder) Clone() *UpdateBuilder {
 	c := *b
 	c.with = append([]*CTE(nil), b.with...)
 	c.joins = cloneJoins(b.joins)
-	c.sets = append([]assignment(nil), b.sets...)
+	c.sets = append([]Assignment(nil), b.sets...)
 	c.from = append([]Expr(nil), b.from...)
 	c.where = append([]Expr(nil), b.where...)
 	c.returning = append([]Expr(nil), b.returning...)
