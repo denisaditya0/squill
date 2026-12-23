@@ -50,7 +50,7 @@ sql, args, err := pg.Select("id", "name").From("users").
 	ToSQL()
 ```
 
-### Dialect helpers, types, upserts and nested queries (`0.2.x`)
+### Dialect helpers, types, upserts and nested queries
 
 ```go
 import (
@@ -97,57 +97,101 @@ constraints (`PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`CHECK`), partial/`IF NOT
 EXISTS` indexes, and per-dialect `pg`/`mysql`/`sqlite`/`oracle` expression
 helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
 
+## Functions and the function matrix (planned for `0.4.3`, §2.7)
+
+The function matrix makes portability data, like `featureSupport` does for
+clauses. The call site states *what* a function means (`squill.Least(a, b)`,
+`squill.DateTrunc(squill.DateDay, ts)`); the dialect's cell decides *how* it
+renders:
+
+- `native` - same documented semantics, emitted in the dialect's spelling;
+- `emulated` - a core-owned deterministic rewrite, proven by conformance;
+- `unsupported` - `*UnsupportedFunctionError` at `ToSQL` (fail closed), with a
+  gap entry carrying the reason and a valid alternate. A similar name with
+  different NULL/format/unit semantics is never mapped silently.
+
+Dialect-only helpers (`pg.ToChar`, `oracle.ToDate`, `pg.GenRandomUUID`, ...) stay
+in their dialect package, wrapped in `Owned(...)`: rendering through another
+factory fails with `*DialectMismatchError`. The gap entry names them as the
+alternate; the matrix never calls them.
+
+```text
+core semantic call                  squill.Least(a, b) -> funcCall{FunctionLeast, [a, b]}
+                                          |
+                                    ToSQL() -> ctx{dialect}
+                                          |
+                        resolveFunction(dialect, FunctionLeast)
+       +----------------------------------+----------------------------------+
+       |                                  |                                  |
+ built-in cell                  NewDialect .Functions                 hand-written Dialect
+ funcSupport[id][fn]            d.functionCells[fn]                   (no table -> fallback)
+  | Native   -> emit name via ctx    | Native{Name} -> emit via ctx     | portable helper -> standard name
+  | Emulated -> core rewrite via ctx | None         -> unsupported       | semantic helper -> unsupported
+  | None     -> unsupported          | Emulated     -> Build() error
+
+dialect-owned helper                pg.ToChar(ts, fmt) -> Owned(pg, "pg.ToChar", inner)
+(used only when semantics differ)         |
+                                    ToSQL() -> sameDialectFamily(owner, d)?
+                                       yes -> render inner via ctx
+                                       no  -> *DialectMismatchError{Helper, Owner, Dialect}
+```
+
+Custom dialects opt in with data only (validated at `Build`: known `Function`
+id, valid SQL-identifier `Name`, no custom emitters):
+
+```go
+d, err := squill.NewDialect("mssql").
+	Quote(...).Placeholder(...).Pagination(...).
+	Features(features).Types(types).
+	Functions(map[squill.Function]squill.FunctionCell{
+		squill.FunctionLeast: {Level: squill.SupportNative, Name: "LEAST"},
+		// omitted FunctionDateTrunc -> SupportNone (fail closed)
+	}).
+	Build()
+```
+
+A new dialect answers with a complete row of cells (`SupportNone` where no
+equivalent exists) plus dialect-owned helpers for genuinely different behavior.
+Full policy and gap-register rules:
+[`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.7 and
+[`docs/dialect-ownership.md`](docs/dialect-ownership.md).
+
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.2.11
+go get github.com/denisaditya0/squill@v0.4.2
 ```
 
-Core has zero third-party dependencies; `squill/exec` uses only the standard
-library. Both require **Go 1.27+** (since `v0.2.11`; `v0.2.10` and earlier
-accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
+Core has zero third-party dependencies; `squill/exec` and `squill/gen` use only
+the standard library. Requires **Go 1.27+**. Release history:
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## Docs
 
-- [`CHANGELOG.md`](CHANGELOG.md) - releases, `0.1.x` hardening plan, versioning
-- [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
-- [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
-- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.8.x` plan (`0.3.x` codegen → `0.4.x` pre-1.0 hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion → `0.8.x` agent-facing guardrails)
-- [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - `0.4.0` kickoff: parameter budget, typed conditions, conformance module, deferred audit fixes
-- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) - port-feedback API additions: `0.4.2` shipped the `Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind and `Cast`/`Op` hardening work (2.1-2.5, 2.10-2.11); 2.6 output aliases, 2.8 typed DML assignments and 2.9 checked column metadata landed in `0.4.3`, with 2.7 function matrix still open
-- [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md) - `0.4.3` candidate (priority): scoped fields for nested queries/subqueries (derived-table handles, projection-aware fields, ambiguity checks)
-- [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md) - `0.4.4` candidate: single-source schema/row mapping for JSON transports (struct-first or schema-first generation, `db`-tag map-row scanner + decoders)
-- [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md) - `0.4.5` candidate (security-gated, unscheduled): literal/raw SQL rendering `ToRawSQL` via an inline dialect render mode
-- [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) - security/performance audit of `0.3.7`, fixes in `0.3.8`, deferred `0.4.0` items
-- [`docs/codegen.md`](docs/codegen.md) - `cmd/squill-gen` specification and shipped `0.3.x` slices (JSON/DDL/live sources, type mapping, output contract, L0-L3 test layers)
-- [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
-- [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/)
-- Landing page: <https://denisaditya0.github.io/squill/> · catalog & progress: <https://denisaditya0.github.io/squill/catalog.html> · live coverage: <https://denisaditya0.github.io/squill/coverage.html> · coverage text: <https://denisaditya0.github.io/squill/coverage.txt>
-- [`catalog/SOURCES.md`](catalog/SOURCES.md) — construct inventory + harvest queries (PostgreSQL `pg_proc`, SQLite `PRAGMA function_list`, Oracle `V$SQLFN_METADATA`, MySQL help topics)
-- **Pages are auto-generated** by `cmd/site` in the Pages workflow (`index.html`, `catalog.html`, `coverage.html`/`coverage.txt` built into `_site/` from `features.go`, `catalog/` and `coverage.out`). No generated HTML is committed; edit `internal/site/templates/` only for layout changes.
+- [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and emulation notes
+- [`docs/roadmap.md`](docs/roadmap.md) - ordered `0.2.x` → `0.8.x` plan; [`CHANGELOG.md`](CHANGELOG.md) - releases and versioning
+- [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist; [`docs/dialect-ownership.md`](docs/dialect-ownership.md) - dialect-helper ownership policy
+- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md), [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md), [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md), [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md), [`docs/handoff-lint.md`](docs/handoff-lint.md), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - candidate specs and release kickoffs
+- [`docs/codegen.md`](docs/codegen.md), [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md), [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/) - extension guides
+- [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules; [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) - security/perf audit + dispositions
+- [`catalog/SOURCES.md`](catalog/SOURCES.md) - construct/function inventory sources; `catalog/constructs.json` + `catalog/functions/*.json` are the snapshots
+- Landing page <https://denisaditya0.github.io/squill/> · catalog <https://denisaditya0.github.io/squill/catalog.html> · coverage <https://denisaditya0.github.io/squill/coverage.html> (`coverage.txt` alongside)
+- **Pages are auto-generated** by `cmd/site` in CI (`index.html`, `catalog.html`, `coverage.html` built into `_site/` from `features.go`, `catalog/` and `coverage.out`). No generated HTML is committed; edit `internal/site/templates/` only for layout changes.
 
 ## Layout
 
-- `squill` — core AST, builders (`Select`, `Insert`, `Update`, `Delete`, `Union`, `CTE`) and dialects
-  (`Postgres`, `MySQL`, `SQLite`, `Oracle12`, `Oracle11`; `Oracle` = `Oracle12`)
-- `squill/pg`, `squill/mysql`, `squill/sqlite`, `squill/oracle` — dialect-bound entry
-  points (`oracle.Default`/`V12` = 12c+, `oracle.V11` = 11g ROWNUM pagination)
-- `features.go` — single source of truth for dialect capabilities
-- `squill/exec` - optional execution layer: `Exec`/`Query`/`QueryRow` over any
-  `Statement`, `WithTx`/`WithTxOptions` transactions, `Savepoint`/`RollbackTo`,
-  `All`/`Fetch`/`QueryRowScan`, `Prepare`/`Stmt`, `StmtCache`, `StructScan`,
-  `ExecBatch` (core has no dependency on it)
-- `squill/gen` - optional code generation: `Schema` model, `ParseSchemaJSON`
-  (`squill-schema/1`), `ParseDDL` (PostgreSQL subset), `ParseHarvest`
-  (`squill-harvest/1`), `HarvestSQL`, `Generate` (schema constants + row
-  structs), and `Run`/`Introspect` for live databases through `database/sql`
-  (the caller links the driver; core and `gen` stay dependency-free)
+- core `squill` - AST, builders (`Select`, `Insert`, `Update`, `Delete`, `Union`, `CTE`, DDL), dialects (`Postgres`, `MySQL`, `SQLite`, `Oracle12`, `Oracle11`), capability matrix (`features.go`)
+- `squill/pg`, `squill/mysql`, `squill/sqlite`, `squill/oracle` - dialect-bound entry points and owned helpers (`oracle.Default`/`V12` = 12c+, `oracle.V11` = 11g ROWNUM pagination)
+- `squill/exec` - optional `database/sql` execution, transactions, preparing, scanning and batching
+- `squill/gen` + `cmd/squill-gen` - schema/row code generation from JSON, DDL, harvest snapshots or a live DSN; see [`docs/codegen.md`](docs/codegen.md)
+- everything else (`catalog/`, `internal/*`, `cmd/*`, `scripts/`) - validation, Pages site, conformance and corpus tooling; see [`AGENTS.md`](AGENTS.md)
 
 ## Dialect support matrix
 
-Single source of truth: `featureSupport` in `features.go`. Read it with
+Single source of truth: `featureSupport` in `features.go`; read it with
 `squill.SupportMatrix()` or render it with `squill.SupportMatrixMarkdown()`.
-Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupported` = `*UnsupportedError`.
+Levels: `native` = emitted as-is, `emulated` = deterministic core rewrite,
+`unsupported` = `*UnsupportedError`.
 
 <!-- support-matrix:start -->
 | Feature | postgresql | mysql | sqlite | oracle (12c+) | oracle (11g) |
@@ -268,175 +312,67 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 
 Notes:
 
-- `ILIKE` emulation is `LOWER(col) LIKE LOWER(?)`.
-- `NULLS FIRST/LAST` emulation prepends an `IS NULL` / `IS NOT NULL` sort key (MySQL).
-- Oracle emulates `AS` for table aliases (omitted) and the `RECURSIVE` keyword (omitted).
-- Pagination numbers are inlined as numeric literals (`uint64`, so safe); this
-  also sidesteps Oracle 12.1 bind quirks in `row_limiting_clause`.
-- Offset-only pagination: MySQL uses `LIMIT 18446744073709551615 OFFSET n`,
-  SQLite uses `LIMIT -1 OFFSET n`, PostgreSQL/Oracle 12c use `OFFSET n` directly,
-  Oracle 11g wraps with `ROWNUM`.
-- `RETURNING` renders fields unqualified (`RETURNING "id"`).
+- Pagination numbers are inlined as `uint64` literals (also avoids Oracle 12.1
+  `row_limiting_clause` bind quirks); Oracle 11g wraps in `ROWNUM`.
+- `RETURNING` renders fields unqualified (`RETURNING "id"`); `ILIKE` emulation is
+  `LOWER(col) LIKE LOWER(?)`; Oracle omits `AS` for table aliases and `RECURSIVE`.
 - SQLite version notes: `RETURNING` needs 3.35+, `FULL`/`RIGHT JOIN` needs 3.39+.
+- Per-feature details and examples: [`docs/reference.md`](docs/reference.md).
 
 ## Executing statements and transactions (`squill/exec`)
 
-Core stays pure `(sql, args)`. The optional `exec` package runs statements and
-groups them in transactions; raw SQL commands are first-class via `RawSQL`:
+## Executing statements and transactions (`squill/exec`)
+
+Core stays pure `(sql, args)`. The optional `exec` package runs any
+`squill.Statement` (`Select`/`Insert`/`Update`/`Delete`/`Union`/`RawSQL`) and
+groups statements in transactions:
 
 ```go
-import (
-	"github.com/denisaditya0/squill/exec"
-	"github.com/denisaditya0/squill/pg"
-)
-
-// One statement (builder or raw SQL):
-_, err := exec.Exec(ctx, db, pg.InsertInto(users).Columns("name").Values("bob"))
-_, err = exec.Exec(ctx, db, pg.RawSQL("TRUNCATE TABLE audit_log"))
-
-// Atomic CRUD block; wraps *sql.Tx, commits on nil, rolls back on error/panic:
 err = exec.WithTx(ctx, db, func(tx *exec.Tx) error {
 	if _, err := tx.Exec(ctx, pg.InsertInto(users).Columns("name").Values("bob")); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, pg.RawSQL("SET LOCAL statement_timeout = ?", 5000)); err != nil {
 		return err
 	}
 	return tx.Savepoint(ctx, "s1") // plus tx.RollbackTo(ctx, "s1")
 })
 ```
 
-Prepared statement + struct scanning:
-
-```go
-stmt, err := exec.Prepare(ctx, db, pg.Select(ID, Name).From(Users).Where(ID.Eq(int64(7))))
-defer stmt.Close()
-userList, err := exec.StmtAll(ctx, stmt, exec.StructScan[User])
-```
-
-`exec.Exec`, `exec.Query`, `exec.QueryRow` accept any `squill.Statement`
-(Select/Insert/Update/Delete/Union/RawSQL) and work with `*sql.DB`, `*sql.Conn`
-or `*sql.Tx` through the `Runner`/`RowQuerier` interfaces. Also available:
-`exec.All[T]`/`Fetch`/`QueryRowScan`, `exec.Prepare` + `Stmt` (render/prepare
-once), `exec.NewStmtCache` (optional prepared-statement cache implementing
-`Runner`/`RowQuerier`), `exec.StructScan[T]`/`StructAll[T]`/`StructOne[T]` (`db` tags, flattened
-embedded structs, pointer/`sql.Scanner` NULL fields), and
-`exec.ExecBatch`/`Tx.ExecBatch`. Executor tests use a tiny in-test fake
-`database/sql/driver`, so there are no external dependencies.
-
-Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
-`docs/roadmap.md` records the cross-language SQL-builder survey and the
-`0.2.x` → `0.8.x` handoff plan (`0.3.x` codegen, `0.4.x` pre-1.0 API hardening
-+ conformance, `0.5.x` migrations, `0.6.0` SQL-first import/advisor, `0.7.0`
-dialect expansion, `0.8.x` agent-facing guardrails as an idea).
+Also available: `Exec`/`Query`/`QueryRow`, `Prepare`/`Stmt`, `StmtCache`,
+`All`/`Fetch`/`QueryRowScan`, `StructScan[T]`/`StructAll[T]`/`StructOne[T]` (`db`
+tags, embedded structs, NULL fields) and `ExecBatch`. Runners are `*sql.DB`,
+`*sql.Conn`, `*sql.Tx` or the `Runner`/`RowQuerier` interfaces. Builders expose
+`Clone()` for template reuse. See [`docs/reference.md`](docs/reference.md).
 
 ## Notes
 
-- Typed fields: `squill.NewField[T](table, "col")` gives
-  `Eq/Ne/Gt/Gte/Lt/Lte/In/NotIn/EqField/IsNull/IsNotNull/Like/ILike/InQuery`
-  with `T`-checked values.
-- `And/Or` drop `nil` args; an empty result makes `Where` disappear entirely.
-- Values are always bound; `Raw("...", args...)` is the explicit escape hatch
-  (`??` for a literal `?`; arg/placeholder mismatch is an error).
-- `RETURNING` renders fields unqualified (`RETURNING "id"`).
-- Plain strings in projections / `From` / `Where` are raw SQL; values passed to
-  `Insert.Values` / `Update.Set` are bound parameters.
+- Typed fields: `squill.NewField[T](table, "col")` gives `Eq/Ne/Gt/Gte/Lt/Lte/In/NotIn/EqField/IsNull/IsNotNull/Like/ILike/InQuery` with `T`-checked values; see [`docs/reference.md`](docs/reference.md).
+- `And`/`Or` drop `nil` args; an empty result makes `Where` disappear entirely.
+- Values are always bound; `Raw("...", args...)` is the explicit escape hatch (`??` for a literal `?`; arg/placeholder mismatch is an error).
+- Plain strings in projections / `From` / `Where` are raw SQL; values passed to `Insert.Values` / `Update.Set` are bound parameters.
 
 ## Roadmap
 
 Catalog constructs: **230/230 implemented (100%)** across PostgreSQL, MySQL,
-SQLite and Oracle 12c+/11g - see the live catalog page.
+SQLite and Oracle 12c+/11g - see the live catalog page. Full release history is
+in [`CHANGELOG.md`](CHANGELOG.md); the ordered plan, survey and candidate specs
+are in [`docs/roadmap.md`](docs/roadmap.md).
 
-`0.2.x` is closed: the core builder and `exec` are feature-complete for the
-five built-in dialects, with a validated custom-dialect builder and a
-capability matrix as the single source of truth.
-
-Next (ordered, each handed off before release):
-
-- `0.3.0`-`0.3.5` (**released**: `v0.3.0`-`v0.3.5`) - `cmd/squill-gen`:
-  `squill-schema/1` JSON -> generated `schema.go` (`Table`/`Field` constants)
-  with dialect type maps in `catalog/codegen/`, the PostgreSQL `-ddl` parser
-  (allowlist, fail-closed diagnostics), `-rows` row structs with `db` tags for
-  `exec.StructScan`, driver-free `harvest` for all five dialects, and the
-  public `squill/gen` package with `-dsn` introspection (pgx/lib/pq parity).
-- `0.3.6` (**released**: `v0.3.6`) - `-ddl` for MySQL, SQLite and
-  Oracle 12c/11g: backticks, `AUTO_INCREMENT`/`AUTOINCREMENT`, inline keys,
-  MySQL table options, `WITHOUT ROWID`/`STRICT`, Oracle `USING INDEX`/physical
-  options, `USE db;` and explicit namespace rules. Oracle 26ai and 11g XE
-  harvest were live-verified read-only.
-- `0.3.7` (**released**: `v0.3.7`) - hardening: fuzz targets for the
-  DDL/JSON/harvest parsers, DSN redaction in driver errors, `Codegen live`
-  workflow for PostgreSQL/MySQL/SQLite, generated codegen section on the Pages
-  site.
-- `0.3.8` (**released**: `v0.3.8`) - post-audit codegen hardening:
-  harvest header/literal injection fixes, Go type-expression validation, Oracle
-  read-only transaction, atomic ownership-checked writes, DSN/caps/tag fixes,
-  O(n²) removals and wide-catalog benchmarks. See
-  [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md); core/exec/site/CI findings are
-  scheduled for `0.4.0`.
-- `0.3.9` (**released**: `v0.3.9`) - post-audit `exec` hardening
-  (non-breaking): `StructAll` resolves the column→field plan once per result set
-  and reuses one destination slice (219 -> 22 allocations per 100 rows), and
-  `StmtCache` prepares outside its lock, gains `NewStmtCacheLimit`/`Len`, and
-  stops caching failed prepares.
-- `0.3.10` (**released**: `v0.3.10`) - the remaining audit slice plus two fixes
-  from real ports: `Or(...)` inside an `AND` chain now keeps its parentheses
-  (it rendered `a AND b OR c`, a wider filter), `squill.Index(expr, n)` adds
-  array subscripting, and the render path allocates less on paginated
-  statements. CI runs the suite once per push with `-race`, gates coverage
-  floors, and fuzzes nightly.
-- `0.3.11` (**released**: `v0.3.11`) - the port follow-through: unqualified
-  columns (`C`, `NewUnqualifiedField`), interval arithmetic with an explicit
-  anchor (`SubInterval`, `pg.Ago`), `pg.AnyOf` for `= ANY($1)`,
-  `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err` and the
-  `*Expr` comparators; catalog back to 230/230 with 0 planned.
-- `0.4.0` (**released**: `v0.4.0`) - additive pre-1.0 hardening: fail-closed
-  parameter budgets per dialect (optional `paramBudget`; no signature changes),
-  `Value.InChunked` + `InsertBuilder.Chunked`, and driver-free real-engine
-  conformance (generated scripts run by `psql`/`mysql`/`sqlite3` in CI, no Go
-  driver). The `Where(...Expr)` tightening was deferred, not scheduled. See
-  [`docs/roadmap.md`](docs/roadmap.md).
-- `0.4.1` (**released**: `v0.4.1`) - patch slice: `DB.Supports(f)` factory-level
-  capability accessor and a missing-dialect error instead of a nil-dialect
-  panic in `ToSQL`.
-- `0.4.2` (**released**: `v0.4.2`) - port-feedback API additions, scoped fields
-  and two hardening fixes: positional select refs (`Ordinal`), typed `Null[T]`
-  literal, optional-filter helpers and bind reuse, statement-kind metadata,
-  derived-table alias handles + projection-aware fields for nested queries,
-  `Cast` value binding fix (§2.10) and nested `Op`/predicate grouping (§2.11).
-  See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.1-2.5,
-  §2.10-2.11 and [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
-- `0.4.3` (**candidate**, in progress - dialect helper ownership, checked
-  column metadata, typed DML assignments and typed output aliases landed; 2.7
-  function matrix open) - typed output aliases + function matrix + typed DML
-  assignments + checked column metadata (deferred from the port batch; 2.6-2.9):
-  `Output[T]` aliases, per-dialect cells for core semantic helpers,
-  dialect-owned helper enforcement, typed
-  `Assign`/`AssignExpr`, field-based `OnConflict`/`DoUpdate`/`Excluded`, and
-  optional SQL-type metadata/value-range checks for bound literals. See
-  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.6-2.9 and
-  [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
-- `0.4.4` (**candidate**, after 0.4.3) - single-source schema/row mapping for
-  JSON transports: struct-first or schema-first generation, `db`-tag
-  map-row scanner for `map[string]any` rows with custom decoders
-  (base64 bytea/timestamps); manual `NewField` stays supported. See
-  [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md).
-- `0.4.5` (**candidate**, unscheduled, security-gated) - literal/raw SQL
-  rendering `ToRawSQL() (string, error)` through an inline dialect render mode
-  for text-only transports, logging/replay; fail-closed literal writer (no
-  general interpolator over strings). See
-  [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md).
-- `0.5.x` - migration tools: cross-dialect portability/retargeting checks and
-  schema/row copy driven by squill's own AST plus the capability matrix.
-- `0.6.0` - SQL-first import/advisor as an optional separate module: parse raw
-  SQL/DDL into squill nodes for a documented safe subset, plus advisor reports;
-  unsupported constructs fail closed, never a silent transpile.
-- `0.7.0` - dialect expansion (SQL Server / MariaDB / DuckDB) through the
-  custom-dialect builder.
-- `0.8.x` (**idea**, unscheduled) - agent-facing authoring and guardrails:
-  helper-first function catalog for editors/agents, static analyzer for
-  redundant `Func` strings / `Raw` misuse / unqualified nested fields /
-  dialect-tagged helpers, optional agentic/MCP query builder. See
+- **Released**: `0.3.x` codegen (`cmd/squill-gen` + `squill/gen`), `v0.4.0`
+  (parameter budgets, `InChunked`/`InsertBuilder.Chunked`, real-engine
+  conformance), `v0.4.1` (factory capability accessor, nil-safe `ToSQL`),
+  `v0.4.2` (port-feedback API additions, scoped fields, `Cast`/`Op` hardening).
+- **`0.4.3` (candidate, in progress)**: dialect helper ownership, checked column
+  metadata, typed DML assignments and typed output aliases landed; the function
+  matrix (§2.7) is open. See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md)
+  and [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
+- **`0.4.4` candidate**: single-source schema/row mapping for JSON transports
+  ([`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md)).
+- **`0.4.5` candidate (security-gated)**: literal/raw SQL rendering `ToRawSQL`
+  ([`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md)).
+- **`0.4.6` candidate (later, separate module)**: static analysis / `squill-lint`
+  ([`docs/handoff-lint.md`](docs/handoff-lint.md)).
+- **`0.5.x`-`0.8.x`**: migrations and portability reports; SQL-first
+  import/advisor (optional module); dialect expansion (SQL Server/MariaDB/DuckDB)
+  through the custom-dialect builder; agent-facing guardrails (idea). Details in
   [`docs/roadmap.md`](docs/roadmap.md).
 
 Run `go test ./...` from this directory.

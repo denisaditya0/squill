@@ -243,7 +243,53 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   projection-aware fields, ambiguity checks) lives in
   [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
-### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **deferred to `0.4.3`**
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled (slice 1 pending)
+
+**0.4.3 design (settled):** the matrix turns function portability into data, like
+`featureSupport`:
+
+- `Function` (exported string id: `FunctionCoalesce`, `FunctionLeast`,
+  `FunctionDateTrunc`, ...), `FunctionCell{Level SupportLevel; Name string;
+  Reason, Alternate string}` (introspection result and custom-config unit), and
+  `FunctionSupport(d, fn) FunctionCell`, `FunctionMatrix()`,
+  `FunctionMatrixMarkdown()`.
+- A core `funcCall{fn, args}` node resolves the render cell from the dialect:
+  built-ins use the internal `funcSupport[d.id][fn]` table; `NewDialect`
+  dialects use data cells from a new optional builder setter
+  `.Functions(map[Function]FunctionCell)`; hand-written external `Dialect`
+  implementations use the safe fallback. The `Dialect` interface is unchanged;
+  there is no exported resolver hook - the custom path is the builder, so every
+  cell is validated at `Build()`.
+- Levels: `Native` (same documented semantics, dialect spelling), `Emulated`
+  (core-owned deterministic rewrite, conformance-proven), `None`
+  (`*UnsupportedFunctionError` naming dialect/function/reason/alternate, fail
+  closed; no SQL emitted). Custom cells are data only: `Native{Name}` (valid SQL
+  identifier) or `None`; `Emulated` is rejected at `Build()` until a core
+  emulated cell exists (then it may select that emitter, additively).
+- Fallback when a dialect has no cell/resolver: existing portable standard-name
+  helpers (`Coalesce`, `NullIf`, `Lower`, `Upper`, `Length`, `Substr`, `Round`,
+  `Abs`) keep rendering their standard spelling (no behavior change); semantic
+  helpers (`Least`, `DateTrunc`) are `SupportNone`.
+- Owned alternatives: dialect-only helpers stay in the dialect packages wrapped
+  in `Owned(...)` (`*DialectMismatchError` on another factory). When a dialect
+  has a similar function with different output/semantics/grammar, its core cell
+  is `SupportNone` and the gap entry's `Alternate` names the owned helper -
+  metadata only; the matrix never calls it.
+- `0.4.3` cells: existing scalar helpers Native on all built-ins (same SQL);
+  aggregate rows listed for introspection only (`Agg` rendering unchanged);
+  `Least[T](vals ...Value[T])` ignore-NULL with >=2 args (PG + Oracle native
+  after conformance proves NULL behavior; MySQL/SQLite `SupportNone` + gap);
+  `DateTrunc(unit DateUnit, v Value[time.Time])` core with a code-constant
+  `DateUnit` enum (`Year/Quarter/Month/Week/Day/Hour/Minute/Second`; PG native
+  all units; Oracle `TRUNC(ts, fmt)` native only for conformance-proven units,
+  else `SupportNone`; MySQL/SQLite `SupportNone`; custom dialects `SupportNone`
+  because name-only cells cannot express the unit grammar). Dialect-only
+  additions: `pg.ToChar`, `oracle.ToChar`, `pg.JSONBArrayElementsText`,
+  `pg.Concat`, `pg.GenRandomUUID` (owned; inventory 42 -> 47). `Func[T]` stays
+  the escape hatch outside the matrix.
+- Slices: (1) matrix core + existing helpers + `.Functions` + fallback +
+  introspection/doc-sync tests; (2) `Least`/`DateTrunc` + conformance cases;
+  (3) dialect-only helpers + gap register + reference/docs updates.
 
 The two ported files still pass string names to `squill.Func[...]`, or work
 around an existing helper, because the helpers cover only a subset of
@@ -342,15 +388,12 @@ translation. The 0.5.x retarget report prints the gap entry (function, source
   support level and the dialect-specific emitter (spelling, arg order, or
   `name` for the simple case). This mirrors `featureSupport` in
   `features.go`.
-- A semantic call node (`funcCall{id, args}`) asks the dialect through an
-  optional interface (same pattern as `paramBudget` / `jsonAggNamer`), so custom
-  `Dialect` implementations keep compiling and default to unsupported. Note the
-  `paramBudget` catch: an interface with unexported methods can only be
-  satisfied inside package `squill`, so an external dialect **cannot** opt in by
-  "implementing it". If custom cells are wanted, the method must be exported
-  (new public API) or the cells registered through an exported `NewDialect`
-  setter - decide in review, and do not ship a doc claim that external
-  dialects can implement an unexported hook.
+- A semantic call node (`funcCall{fn, args}`) resolves the cell through the
+  built-in table or a custom dialect's `.Functions` cells (see the settled
+  design above); hand-written external `Dialect` implementations keep compiling
+  with no hook and use the documented fallback. The `paramBudget` catch is real:
+  an interface with unexported methods can only be satisfied inside package
+  `squill`, so no unexported hook is documented as external opt-in.
 - Tests enforce a complete matrix: every core function has a cell for every
   built-in dialect, behavior tests match the cell, emulated cells get
   real-engine conformance (including the NULL/edge semantics that caused the

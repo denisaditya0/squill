@@ -135,10 +135,11 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.4.3` | **Function matrix + typed DML assignments + checked column metadata + typed output aliases** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals, typed output aliases (`Output[T]`, 2.6). See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.6-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | in progress (dialect helper ownership, checked column metadata, typed DML assignments and typed output aliases `AsOutput[T]`/`Output[T]` landed; 2.7 function matrix open) |
 | `0.4.4` | **Single-source schema/row mapping for JSON transports** (additive, candidate): struct-first or schema-first generation, `db`-tag map-row scanner for `map[string]any` rows with custom decoders (base64 bytea/timestamps), manual `NewField` stays supported. See [`handoff-row-mapping.md`](handoff-row-mapping.md) | candidate (scope only; after 0.4.3) |
 | `0.4.5` | **Literal/raw SQL rendering (`ToRawSQL`)** (additive, candidate, security-gated): dialect-bound inline render mode for text-only transports, logging/replay; fail-closed literal writer, no general interpolator over strings. See [`handoff-literal-sql.md`](handoff-literal-sql.md) | candidate (unscheduled; needs security approval) |
+| `0.4.6` | **Static analysis / `squill-lint`** (candidate, later release; optional separate module): analyzer rules for unqualified-field scope, duplicate output names, redundant `Func`/string columns, `Cast`/`Op` footguns, statement classification, schema/tag drift; enforceable via a `go test ./...` lint package and `go vet -vettool`, core stays zero-dep. See [`handoff-lint.md`](handoff-lint.md) | candidate (later; separate module) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
-| `0.8.x` | **Agent-facing authoring / guardrails** (idea, unscheduled): helper-first function catalog for editors/agents, static analyzer for redundant `Func` strings / `Raw` misuse / unqualified nested fields / dialect-tagged helpers, optional agentic/MCP query builder. See the note below | idea (not scheduled) |
+| `0.8.x` | **Agent-facing authoring / guardrails** (idea, unscheduled): helper-first function catalog for editors/agents, builder-mutation playbook, optional agentic/MCP query builder (static-analyzer rules scoped as the `0.4.6` candidate, [`handoff-lint.md`](handoff-lint.md)). See the note below | idea (not scheduled) |
 
 Release numbers are **ship-order labels**: the rows above map each number to its
 scope, and candidate handoff files are content-named (`handoff-<scope>.md`) so a
@@ -404,6 +405,23 @@ backslash, MySQL non-ASCII by default; nil/bool/int/float/string first, then
 bytes/time/slices only with real-engine conformance). `ToRawSQL` does not
 replace `ToSQL` for execution.
 
+### Candidate for `0.4.6` (static analysis / `squill-lint`, optional separate module)
+
+Status: **candidate** - later release, optional separate module/CLI; core stays
+zero-dependency and render behavior is unchanged. The operative spec is
+[`handoff-lint.md`](handoff-lint.md).
+
+A `go/analysis`/vet-style linter plus a zero-dep `go/parser` baseline for
+service `tools/lint` tests. Scope: unqualified-field scope (joins/nested
+subqueries), duplicate output names, redundant `Func`/string-column/
+`Set(f.Name())` escape-hatch usage, `Cast`/`Op` footguns, `HasPrefix("SELECT")`
+classification where `StatementKindOf` exists, dialect-helper ownership and
+schema/`db`-tag drift. It is enforced either by a `tools/lint` test package
+already covered by `go test ./...` or by `go vet -vettool=...` in CI; `go build`
+cannot run analyzers. Non-goals: compile-time struct introspection/reflection in
+core (codegen is the single-source answer), DB introspection, and auto-rewriting
+non-mechanical code.
+
 ### Later idea - agent-facing authoring / guardrails (unscheduled)
 
 Motivation from the same hub port: an agent translated
@@ -416,17 +434,9 @@ rule. The 0.4.2 function matrix is the first step (one helper per semantic
 function + per-dialect cells); this idea captures the authoring/guardrail layer
 after 0.5-0.7:
 
-- Static analyzer (`go/analysis` / vet-style, optional separate module): flag
-  `Func("coalesce", ...)` and other names that have a semantic helper, `Raw`
-  SQL not provably constant, dialect-only helpers used with another factory,
-  unqualified fields in multi-source/nested statements (0.4.3), string column
-  literals in `Set` / `Columns` / `OnConflict` / `DoUpdate` / `Assign` /
-  `Excluded` where a typed `NewField` exists (0.4.2 typed DML assignments; the
-  interim bridge is `.Name()`, as in the hub's `user.go`), functions whose
-  target dialect cell is `SupportNone`, and `HasPrefix("SELECT")`-style
-  read/write guessing in transport code. Gap-register entries supply a
-  suggested valid alternate for manual application (never an automatic
-  rewrite).
+- Static-analyzer rules are scoped separately as the `0.4.6` candidate
+  ([`handoff-lint.md`](handoff-lint.md)); this idea keeps the helper catalog,
+  builder-mutation guidance and optional agentic/MCP builder.
 - Machine-readable helper/function catalog generated from the 0.4.2 matrix +
   `catalog/functions/*.json`; a short helper-first playbook/skill for service
   repos so agents pick `Coalesce` / `Least` / ... instead of `Func[...]("name")`.
