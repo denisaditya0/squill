@@ -29,6 +29,12 @@ queries. Additive; no signature changes. See
   `ELSE NULL END` and does not grow `ToSQL`'s argument count, unlike
   `Else(nil)`/`Val[T](nil)`, which bind a NULL parameter. Use it where a bind is
   rejected or an extra parameter is unwanted.
+- `squill.StatementKindOf(stmt)` - classifies a built statement for read/write
+  routing without parsing SQL text: `KindSelect`, `KindInsert`, `KindUpdate`,
+  `KindDelete`, `KindDDL`, `KindUnknown` (`ReadOnly` is true only for select). A
+  `WITH` prefix cannot hide a write: a data-modifying or unclassifiable CTE
+  promotes the whole statement, and `RawSQL`/external statements are
+  `KindUnknown` so a transport treats them conservatively.
 
 ## [0.4.1] - 2026-12-23
 

@@ -58,6 +58,7 @@ panicking.
 | Schemas | `db.CreateSchema(name).IfNotExists()`, `db.DropSchema(name).IfExists().Cascade()` | ✅ PG/MySQL | `CREATE/DROP SCHEMA`; `IF [NOT] EXISTS` PG/MySQL; `CASCADE` PG only; SQLite/Oracle `*UnsupportedError` |
 | Upsert | `Insert.OnConflict(target...)` → `.DoUpdate(cols...)`, `.DoUpdateSet(Assign(...))`, `.DoNothing()`; `.OnConflict().OnConstraint(name)`; `.Where(conds...)` after DoUpdate | ✅ | PG/SQLite `ON CONFLICT`; MySQL `ON DUPLICATE KEY UPDATE`; Oracle rewritten to `MERGE`; conditional `WHERE` and `ON CONSTRAINT` per matrix (`FeatureUpsertUpdateWhere`, `FeatureUpsertOnConstraint`) |
 | Transaction control (`BEGIN`, `COMMIT`, ...) | not AST — `squill/exec` | ✅ | `exec.WithTx`; savepoints via `Tx.Savepoint/RollbackTo` |
+| Statement kind | `StatementKindOf(stmt)` → `StatementKind` (`KindSelect`, `KindInsert`, `KindUpdate`, `KindDelete`, `KindDDL`, `KindUnknown`); `kind.ReadOnly()` | ✅ | classifies a built statement for read/write routing without parsing SQL; CTEs promote a write or unknown body, `RawSQL`/custom statements are `KindUnknown`, and only `KindSelect` is read-only |
 
 ## 3. Clauses
 

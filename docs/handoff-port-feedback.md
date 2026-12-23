@@ -9,8 +9,9 @@ implemented and nothing is tagged until explicitly approved. Additive: no
 existing signature changes and no change to the `Statement` interface
 (`{ToSQL() (string, []any, error)}`).
 
-Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`) and 2.2
-(`Null[T]` + `Case.ElseNull()`) landed**; 2.3-2.6 open. See the per-item notes.
+Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`), 2.2
+(`Null[T]` + `Case.ElseNull()`) and 2.5 (`StatementKindOf`) landed**; 2.3-2.4
+and 2.6 open. See the per-item notes.
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -173,7 +174,7 @@ Expected hub effect: `BauFlakyScenarios` 25 -> about 10 and
 `BauAnalyticsTotals` 20 -> about 9 once 2.3 and 2.4 are both in (confirm with
 the hub SQL matrix).
 
-### 2.5 `StatementKindOf(stmt)` / read-only metadata
+### 2.5 `StatementKindOf(stmt)` / read-only metadata - **landed on `main`**
 
 ```go
 type StatementKind int // Select, Insert, Update, Delete, DDL, Unknown
