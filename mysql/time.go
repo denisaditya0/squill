@@ -6,7 +6,8 @@ import (
 	"github.com/denisaditya0/squill"
 )
 
-// Now returns the current session date/time: NOW().
+// Now returns the current session date/time: NOW(). MySQL's clock is the
+// statement, not the transaction.
 func Now() squill.Value[time.Time] {
 	return squill.Func[time.Time]("NOW")
 }

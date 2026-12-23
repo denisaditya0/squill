@@ -2,9 +2,9 @@ package mysql
 
 import "github.com/denisaditya0/squill"
 
-// MySQL-specific expression helpers. Function-style helpers use squill.Func,
-// so SQL-expression arguments render as expressions and plain values (paths,
-// JSON text, patterns) are bound as parameters.
+// MySQL JSON function helpers. Function-style helpers use squill.Func, so
+// SQL-expression arguments render as expressions and plain values (paths, JSON
+// text, patterns) are bound as parameters.
 
 // JSONExtract renders JSON_EXTRACT(doc, path).
 func JSONExtract(doc any, path string) squill.Value[any] {
@@ -29,9 +29,4 @@ func JSONOverlaps(a, b any) squill.Value[bool] {
 // JSONSet renders JSON_SET(doc, path, value).
 func JSONSet(doc any, path string, value any) squill.Value[any] {
 	return squill.Func[any]("JSON_SET", doc, path, value)
-}
-
-// RegexpMatch renders REGEXP_LIKE(v, pattern) with the pattern bound.
-func RegexpMatch(v any, pattern string) squill.Value[bool] {
-	return squill.Func[bool]("REGEXP_LIKE", v, pattern)
 }

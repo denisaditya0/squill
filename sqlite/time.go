@@ -20,6 +20,13 @@ var modifierWords = map[squill.IntervalUnit]string{
 	squill.IntervalSecond: "seconds",
 }
 
+// Now returns the current UTC date/time keyword: CURRENT_TIMESTAMP.
+// The value is SQLite's text timestamp; use a driver/scan target that parses
+// it when scanning into time.Time.
+func Now() squill.Value[time.Time] {
+	return squill.Keyword[time.Time]("CURRENT_TIMESTAMP")
+}
+
 // Ago returns a timestamp n <unit> in the past as SQLite expressions have to
 // express it: datetime('now', '-35 minutes'). SQLite has no interval type and
 // no bound interval, so the modifier is a literal string built from the count

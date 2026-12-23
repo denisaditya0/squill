@@ -6,6 +6,10 @@ import (
 	"github.com/denisaditya0/squill"
 )
 
+// PostgreSQL clocks and interval shorthand. The clock choice is a semantic
+// decision: now() is the transaction start, so use SubInterval with an explicit
+// anchor where a long transaction must see time move.
+
 // Now returns PostgreSQL's transaction start timestamp: now().
 func Now() squill.Value[time.Time] {
 	return squill.Func[time.Time]("now")
@@ -37,18 +41,4 @@ func LocalTimestamp() squill.Value[time.Time] {
 //	updatedAt.LtExpr(squill.SubInterval(pg.ClockTimestamp(), 35, squill.IntervalMinute))
 func Ago(n uint64, unit squill.IntervalUnit) squill.Value[time.Time] {
 	return squill.SubInterval(Now(), n, unit)
-}
-
-// WasInserted reports whether the current row was INSERTed rather than UPDATEed
-// by an upsert: (xmax = 0). Use it in RETURNING to split the two cases in one
-// round trip:
-//
-//	db.InsertInto(t).Columns("host").Values(h).
-//	    OnConflict("host").DoUpdate("host").
-//	    Returning("host", squill.As(pg.WasInserted(), "is_insert"))
-//
-// xmax is PostgreSQL's deleting-transaction id; an inserted row has none, an
-// updated row has the transaction that replaced the old version.
-func WasInserted() squill.Value[bool] {
-	return squill.NewValue[bool](squill.Op(squill.Raw("xmax"), "=", squill.Raw("0")))
 }

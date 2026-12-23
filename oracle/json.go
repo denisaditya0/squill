@@ -6,19 +6,13 @@ import (
 	"github.com/denisaditya0/squill"
 )
 
-// jsonPathLiteral renders a JSON path as an Oracle string literal. Oracle
-// requires JSON_VALUE/JSON_QUERY paths to be literals (a bind variable fails
-// with ORA-40454), so the path is inlined with single quotes doubled. The path
-// must be a code-level constant, never user input.
+// Oracle JSON helpers. Oracle requires JSON_VALUE/JSON_QUERY paths to be
+// literals (a bind variable fails with ORA-40454), so the path is inlined.
+
+// jsonPathLiteral renders a JSON path as an Oracle string literal with single
+// quotes doubled. The path must be a code-level constant, never user input.
 func jsonPathLiteral(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", "''") + "'"
-}
-
-// RegexpLike renders REGEXP_LIKE(v, pattern) with the pattern bound. On 11g
-// REGEXP_LIKE is a condition, so use it in WHERE/HAVING rather than a SELECT
-// projection.
-func RegexpLike(v any, pattern string) squill.Value[bool] {
-	return squill.Func[bool]("REGEXP_LIKE", v, pattern)
 }
 
 // JSONValue renders JSON_VALUE(doc, 'path') returning a SQL scalar (Oracle
