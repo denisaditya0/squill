@@ -10,7 +10,8 @@ tag versions both (see *Versioning* at the bottom).
 ## [Unreleased]
 
 `0.4.2` is in progress: port-feedback additions plus scoped fields for nested
-queries. Additive; no signature changes. See
+queries. Additive except two fail-closed hardening fixes (`Cast`, `Op`); no
+`Statement` signature changes. See
 [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
 [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
 
@@ -60,6 +61,21 @@ queries. Additive; no signature changes. See
   Unqualified rendering keeps its lenient default (no strict mode); the
   conformance suite gained `derived_join` (two derived tables with the same
   column names joined through handles).
+
+### Changed
+
+- **`Cast` / `CastType` bind non-`Expr` input** - a plain Go value, including a
+  string, is now a bound parameter (`CAST($1 AS timestamp)`) instead of raw SQL,
+  so `Cast[T](requestString, ...)` can no longer reach the SQL text. Pass
+  `Raw(...)` (or another `Expr`) when SQL is intended. Unlike the `...any`
+  expression positions, where a string still means raw SQL.
+
+### Fixed
+
+- **`Op` parenthesises compound operands** - a comparison, `IN`, `LIKE`, `AND`/
+  `OR`, `NOT`, `IS NULL` or `IS DISTINCT FROM` operand renders as
+  `(("a" = $1) = $2)` instead of the chained `("a" = $1 = $2)`; atomic operands,
+  arithmetic and nested `Op` render byte-identically.
 
 ## [0.4.1] - 2026-12-23
 

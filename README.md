@@ -114,7 +114,7 @@ accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
 - [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.8.x` plan (`0.3.x` codegen → `0.4.x` pre-1.0 hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion → `0.8.x` agent-facing guardrails)
 - [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - `0.4.0` kickoff: parameter budget, typed conditions, conformance module, deferred audit fixes
-- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) - `0.4.2` candidate: port-feedback API additions (`Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind, output aliases) plus deferred 2.7-2.12 function matrix / typed DML assignments / checked column metadata / `Cast`+`Op` hardening / raw identifier operands
+- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) - `0.4.2` candidate: port-feedback API additions (`Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind, output aliases) plus in-scope `Cast`/`Op` hardening (2.10-2.11) and deferred 2.7-2.9 function matrix / typed DML assignments / checked column metadata
 - [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md) - `0.4.3` candidate (priority): scoped fields for nested queries/subqueries (derived-table handles, projection-aware fields, ambiguity checks)
 - [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md) - `0.4.4` candidate: single-source schema/row mapping for JSON transports (struct-first or schema-first generation, `db`-tag map-row scanner + decoders)
 - [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md) - `0.4.5` candidate (security-gated, unscheduled): literal/raw SQL rendering `ToRawSQL` via an inline dialect render mode
@@ -400,22 +400,20 @@ Next (ordered, each handed off before release):
   capability accessor and a missing-dialect error instead of a nil-dialect
   panic in `ToSQL`.
 - `0.4.2` (**candidate**, next release) - port-feedback API additions plus the
-  priority scoped-fields scope: positional select refs (`Ordinal`), typed
-  `Null[T]` literal, optional-filter helpers and bind reuse, statement-kind
-  metadata, typed output aliases (stretch), and derived-table alias handles +
-  projection-aware fields for nested queries. See
-  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.1-2.6 and
-  [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
+  priority scoped-fields scope and two hardening items: positional select refs
+  (`Ordinal`), typed `Null[T]` literal, optional-filter helpers and bind reuse,
+  statement-kind metadata, typed output aliases (stretch), derived-table alias
+  handles + projection-aware fields for nested queries, `Cast` value/SQL
+  ambiguity fix (§2.10) and nested `Op`/predicate safety (§2.11). Landed on
+  main: 2.1-2.5, 2.10-2.11 and the scoped-fields batch; 2.6 stretch open. See
+  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.1-2.6,
+  §2.10-2.11 and [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
 - `0.4.3` (**candidate**) - function matrix + typed DML assignments + checked
-  column metadata + `Cast`/`Op` hardening + raw identifier operands (deferred
-  from the port batch; 2.10 `Cast` and 2.11 nested `Op` are priority
-  hardening): per-dialect cells for core semantic helpers, dialect-owned helper
-  enforcement, typed `Assign`/`AssignExpr`, field-based
-  `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range
-  checks for bound literals, `Cast` value/SQL ambiguity fix, nested `Op`
-  precedence/predicate safety and typed identifier operands in
-  `Raw`/`RawSQL`. See
-  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.7-2.12 and
+  column metadata (deferred from the port batch; 2.7-2.9): per-dialect cells
+  for core semantic helpers, dialect-owned helper enforcement, typed
+  `Assign`/`AssignExpr`, field-based `OnConflict`/`DoUpdate`/`Excluded`, and
+  optional SQL-type metadata/value-range checks for bound literals. See
+  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.7-2.9 and
   [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 - `0.4.4` (**candidate**, after 0.4.3) - single-source schema/row mapping for
   JSON transports: struct-first or schema-first generation, `db`-tag

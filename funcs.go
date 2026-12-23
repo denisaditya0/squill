@@ -94,17 +94,18 @@ func (e castExpr) writeSQL(c *ctx) {
 	c.writeByte(')')
 }
 
-// Cast wraps an expression in CAST(expr AS type) and gives it a typed Go value.
+// Cast wraps a value or expression in CAST(x AS type) and gives it a typed Go
+// value. An Expr operand renders as SQL (a field, Val, Raw, Func, ...); any
+// other Go value, including a plain string, is **bound** as a parameter:
+//
+//	Cast[float64](ordersTotal, "numeric(10,2)")        // CAST("orders"."total" AS numeric(10,2))
+//	Cast[time.Time](bucket, "timestamp")               // CAST($1 AS timestamp), bucket bound
+//	Cast[time.Time](squill.Raw("now()"), "timestamp")  // SQL only when explicit
+//
 // The SQL type text must be a code-level constant matching a type name (letters,
 // spaces, optional numeric precision/scale) — never user input.
-//
-//	Cast[float64](ordersTotal, "numeric(10,2)")
 func Cast[T any](x any, sqlType string) Value[T] {
-	e := toExpr(x)
-	if e == nil {
-		e = invalidExpr{x}
-	}
-	return NewValue[T](castExpr{x: e, typ: sqlType, valid: castTypeRe.MatchString(sqlType)})
+	return NewValue[T](castExpr{x: toValueExpr(x), typ: sqlType, valid: castTypeRe.MatchString(sqlType)})
 }
 
 // ---------- curated scalar wrappers (portable names) ----------

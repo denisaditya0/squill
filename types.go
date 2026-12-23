@@ -287,14 +287,12 @@ func (e castTypeExpr) writeSQL(c *ctx) {
 }
 
 // CastType wraps x in CAST(x AS type) where the target type is a logical Type
-// rendered for the factory's dialect:
+// rendered for the factory's dialect. As with Cast, an Expr operand renders as
+// SQL and any other Go value (including a plain string) is bound:
 //
 //	CastType[float64](OrdersTotal, squill.Decimal(10, 2))
 //	// PostgreSQL: CAST("orders"."total" AS NUMERIC(10,2))
+//	CastType[string]("abc", squill.Text) // CAST($1 AS <the dialect's text type>), "abc" bound
 func CastType[T any](x any, t Type) Value[T] {
-	e := toExpr(x)
-	if e == nil {
-		e = invalidExpr{x}
-	}
-	return NewValue[T](castTypeExpr{x: e, typ: t})
+	return NewValue[T](castTypeExpr{x: toValueExpr(x), typ: t})
 }

@@ -78,11 +78,14 @@ Future helpers that fit here: a generic whitelist lookup (map key → typed
   `Select`, `From`, `InsertInto`, `Update`, `DeleteFrom`, `Where`, `Having`,
   `GroupBy`, `OrderBy`, `Returning`, join conditions, `With`, `Union*`, `As`,
   `Subquery`, `Lateral`, `Asc`/`Desc`, `Row`, the `Case` operand,
-  `Cast`/`CastType` input, `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup`.
+  `Count`/`Filter`/`Agg.OrderBy`/`WithinGroup`.
   Unlike DDL (which quotes table/column names) and value positions (which bind
   strings), these strings are emitted verbatim and unquoted: passing a
   request-derived string there is direct SQL injection. Pass `Field[T]`,
   `Table`, `Col`, or `Raw`/`RawSQL` constants instead.
+- `Cast`/`CastType` are the exception: a non-`Expr` argument (including a plain
+  string) is **bound** as a parameter; embed an expression only by passing
+  `Raw(...)` or another `Expr` explicitly.
 - Where the builder must inline a **string literal** — `Column.Default(string)`
   on DDL and the `StringAgg` separator on MySQL/Oracle (those dialects require
   a literal) — it encodes it per dialect: `'` is doubled everywhere; MySQL

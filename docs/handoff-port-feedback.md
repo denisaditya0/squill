@@ -1,21 +1,21 @@
 # Handoff - port-feedback API additions (candidate, planned for `0.4.2`)
 
-Status: **candidate** - planned release scope is items 2.1-2.6, shipping together
-with the scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md) (the
-priority scope). Items 2.7 (function matrix), 2.8 (typed DML assignments),
-2.9 (checked column metadata / value ranges), 2.10 (`Cast` value/SQL
-ambiguity), 2.11 (nested `Op`/predicate operands) and 2.12 (typed identifier
-operands for `Raw`/`RawSQL`) are **deferred to `0.4.3`**. Within that deferred
-batch, **2.10 and 2.11 are priority hardening** - small correctness/security
-fixes worth pulling into the next release even if 2.7-2.9 and 2.12 wait.
-Nothing is implemented and nothing is tagged until explicitly approved.
-Additive except where noted in 2.10/2.11 (fail-closed hardening); no change to
-the `Statement` interface (`{ToSQL() (string, []any, error)}`).
+Status: **candidate** - planned release scope is items 2.1-2.6 together with
+the scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md) (the
+priority scope), **plus the two accepted hardening items from the second port
+report: 2.10 (`Cast` value/SQL ambiguity) and 2.11 (nested `Op`/predicate
+operands)**. Items 2.7 (function matrix), 2.8 (typed DML assignments) and
+2.9 (checked column metadata / value ranges) are **deferred to `0.4.3`** - they
+are not patch-sized and should get their own handoff when picked up. Nothing is
+implemented and nothing is tagged until explicitly approved. Additive except
+where noted in 2.10/2.11 (fail-closed hardening); no change to the `Statement`
+interface (`{ToSQL() (string, []any, error)}`).
 
 Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`), 2.2
 (`Null[T]` + `Case.ElseNull()`), 2.3 (`OptionalEq` / `OptionalILikePrefix`),
-2.4 (`Param`, no statement-level dedup) and 2.5 (`StatementKindOf`) landed**;
-2.6 (typed output aliases) is the open stretch item. See the per-item notes.
+2.4 (`Param`, no statement-level dedup), 2.5 (`StatementKindOf`), the 2.10/2.11
+hardening and the scoped-fields batch landed**; 2.6 (typed output aliases) is
+the open stretch item. See the per-item notes.
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -520,7 +520,16 @@ wider := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
 - Not in scope: CHECK/FK/NOT NULL constraint enforcement, evaluating
   expressions at build time, validating values that come from other columns.
 
-### 2.10 `Cast` value/SQL ambiguity - **deferred to `0.4.3`, priority hardening**
+### 2.10 `Cast` value/SQL ambiguity - **in scope for `0.4.2` (hardening)** - **landed on `main`**
+
+Shipped decision: `Cast` and `CastType` now convert with the value rule —
+an `Expr` operand renders as SQL as written, and **every other Go value,
+including a plain string, is bound** (`CAST($1 AS timestamp)`). No second
+constructor (`CastVal`/`CastExpr`) was added; `Raw(s)` is the explicit SQL form.
+Callers that relied on the accidental raw-string behaviour must wrap the string
+in `Raw(s)` (behaviour change, noted in the release). Tests pin bound args for
+string/int/bool, an injection-shaped string staying an argument, and `Raw`
+rendering raw.
 
 Found in the recap port: `squill.Cast[time.Time](bucket, "timestamp")` with a Go
 `string` `bucket` renders `CAST(2026-01-02 AS timestamp)` as **raw SQL**
@@ -546,7 +555,17 @@ Scope:
   string. Reproduce the reported bug first (`squill_friction_test.go` style),
   then fix.
 
-### 2.11 Nested `Op`/predicate operands - **deferred to `0.4.3`, priority hardening**
+### 2.11 Nested `Op`/predicate operands - **in scope for `0.4.2` (hardening)** - **landed on `main`**
+
+Shipped decision: `Op` parenthesises an operand that renders without its own
+outer parentheses (`binaryExpr`, `condList`, `IN`/`IN` subquery, `LIKE`/`ILIKE`,
+`NOT`, `IS NULL`/postfix tests, `IS DISTINCT FROM`, `EXISTS`, quantified
+comparisons, row-IN, chunked IN). Atomic operands, arithmetic, casts, CASE,
+subqueries, functions and nested `Op` are byte-identical. No `EqBool` helper was
+added: `Op(predicate, "=", flag)` is now grouped correctly; boolean-in-arithmetic
+still cannot be rejected without type inference and stays server-checked. Tests
+cover comparison/LIKE/IN/IS NULL/NOT/OR operands plus the unchanged atomic and
+arithmetic cases.
 
 Found in the recap port: `squill.Op(iteration.Eq(1), "=", f.ScenarioFTR == "true")`
 renders `("iteration" = $6 = $7)` - a chained comparison, invalid SQL (and only
@@ -571,23 +590,6 @@ Scope:
 - Not a blanket typed-expression system: `Expr` is intentionally untyped at the
   boundary; this is a precedence/render-safety fix plus optional boolean
   helpers.
-
-### 2.12 Typed identifier operands for `Raw`/`RawSQL` - **deferred to `0.4.3`**
-
-The recap anomaly checks still use `pg.RawSQL(fmt.Sprintf("... %s ...", table))`
-for UNION-of-counts + correlated `NOT EXISTS` + scalar-subquery sums. The
-typed builders are unreadable for that shape, and interpolating a `*Table` name
-with `fmt.Sprintf` is the pattern squill exists to remove.
-
-Scope: a code-defined identifier operand accepted by `Raw`/`RawSQL` args, e.g.
-a dedicated marker/token (`squill.Ident(tbl)` or an explicit `?table`
-placeholder) rendered by the owning dialect's identifier writer and rejected
-for any non-identifier value; never accept request-derived strings. Keep `?`
-for values and `??` for a literal `?` unambiguous, keep over-budget and
-placeholder-count validation, and document it as the sanctioned way to embed a
-`*Table`/`Field` name in a raw fragment. Lower priority than 2.10/2.11; decide
-syntax in review (alternative: leave raw fragments with `fmt.Sprintf` and add a
-typed builder for correlated EXISTS/sums later).
 
 ## 3. Non-goals
 

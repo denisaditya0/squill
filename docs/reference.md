@@ -176,7 +176,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | `INTERVAL` arithmetic | `SubInterval(anchor, n, unit)`, `pg.Ago` / `oracle.Ago` / `mysql.Ago` | ✅ PG/MySQL/Oracle | renders `(anchor - INTERVAL '1' MINUTE)`; the anchor is an expression, so `pg.Now()` (transaction start), `pg.ClockTimestamp()`, `pg.StatementTimestamp()` and `pg.LocalTimestamp()` pick different clocks; MySQL inlines the count as `INTERVAL 1 MINUTE`; SQLite `*UnsupportedError` |
 | `CASE` | `NewCase[T](operand any)` → `.When(cond, result)`, `.Else(v)` | ✅ | nil operand = searched CASE; embeds `Value[T]` (pass `.Value` to helpers like `Sum`) |
 | Array subscript | `Index(expr, n)` | ✅ PG | renders `(expr)[n]`, 1-based; the operand is always parenthesised so an aggregate target parses; `n < 1` fails closed |
-| `CAST` | `Cast[T](expr, "numeric(10,2)")`, `CastType[T](expr, squill.Decimal(10, 2))` | ✅ | raw type text validated against a strict type-name pattern; `CastType` renders a logical `Type` per dialect |
+| `CAST` | `Cast[T](x, "numeric(10,2)")`, `CastType[T](x, squill.Decimal(10, 2))` | ✅ | an `Expr` `x` renders as SQL; any other Go value **including a plain string** is bound (`RAW(s)`/`Raw(s)` for SQL); raw type text validated against a strict type-name pattern; `CastType` renders a logical `Type` per dialect |
 | NULL-safe compare | `IsDistinctFrom(v)`, `IsNotDistinctFrom(v)`, `IsDistinctFromField(o)`, `IsNotDistinctFromField(o)` | ✅ | native PG/SQLite (SQLite 3.39+); emulated with NULL checks MySQL/Oracle (bound args repeat in SQL) |
 | Boolean tests | `IsTrue(Value[bool])`, `IsFalse(Value[bool])`, `IsUnknown(Value[bool])`, `IsNotUnknown(Value[bool])` | ✅ | `IS TRUE/FALSE`: native PG/MySQL/SQLite, Oracle emulated `= 1` / `= 0`. `IS UNKNOWN`: native PG/MySQL (FeatureIsUnknown), emulated as `IS NULL` / `IS NOT NULL` on SQLite/Oracle |
 | Quantified compare | `Any(v, op, sub)`, `All(v, op, sub)`, `Some(v, op, sub)` | ✅ | ops `= <> != < <= > >=`; PG/MySQL/Oracle native; SQLite `*UnsupportedError` |
@@ -227,8 +227,12 @@ Clone `CTE` definitions too if you mutate `.Materialized()`/columns per query.
 - **`Op(lhs, op, rhs)`** renders `(lhs <op> rhs)` with a validated, code-constant
   operator token (`->>`, `@>`, `~`, `&&`, ...). The token allowlists safe
   operator characters and rejects whitespace, quotes, semicolons and comment
-  markers; a non-Expr `rhs` is bound as a parameter. Prefer the helpers below
-  or `RawValue` over calling `Op` directly.
+  markers; a non-Expr `rhs` is bound as a parameter. Operands that render
+  without their own parentheses (comparisons, `IN`, `LIKE`, `AND`/`OR`, `NOT`,
+  `IS NULL`, `IS DISTINCT FROM`) are parenthesised inside `Op`, so
+  `Op(iteration.Eq(1), "=", flag)` renders `(("iteration" = $1) = $2)` instead of
+  a chained comparison; atomic operands, arithmetic and nested `Op` keep their
+  exact SQL. Prefer the helpers below or `RawValue` over calling `Op` directly.
 - **Portable regex** (`FeatureRegexMatch`): `RegexMatch(v, pattern)` and
   `RegexNotMatch(v, pattern)` render `(v ~ ?)` / `(v !~ ?)` on PostgreSQL and
   `REGEXP_LIKE(v, ?)` / `NOT REGEXP_LIKE(v, ?)` on MySQL and Oracle; SQLite

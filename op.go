@@ -39,12 +39,55 @@ func (e opExpr) writeSQL(c *ctx) {
 		return
 	}
 	c.writeByte('(')
-	e.lhs.writeSQL(c)
+	writeOpOperand(c, e.lhs)
 	c.writeByte(' ')
 	c.write(e.op)
 	c.writeByte(' ')
-	e.rhs.writeSQL(c)
+	writeOpOperand(c, e.rhs)
 	c.writeByte(')')
+}
+
+// writeOpOperand renders one side of Op, wrapping a compound expression that
+// does not parenthesise itself (a comparison, IN, LIKE, AND/OR, NOT, a postfix
+// test). Without this, Op(iteration.Eq(1), "=", flag) rendered
+// ("iteration" = $1 = $2), a chained comparison whose meaning is not the tree
+// the caller built.
+func writeOpOperand(c *ctx, e Expr) {
+	if operandNeedsParens(e) {
+		c.writeByte('(')
+		e.writeSQL(c)
+		c.writeByte(')')
+		return
+	}
+	e.writeSQL(c)
+}
+
+// operandNeedsParens reports whether e is a precedence-sensitive expression
+// that renders without its own outer parentheses. It unwraps one typed Value
+// layer (Value[T] is the usual operand shape); a node that writes its own
+// parentheses (opExpr, arithExpr, collate, subquery, CASE, function calls,
+// literals, columns, Raw) is left as written.
+func operandNeedsParens(e Expr) bool {
+	if isUnparenthesisedCompound(e) {
+		return true
+	}
+	if v, ok := e.(exprNodeProvider); ok {
+		if n := v.exprNode(); n != nil {
+			return isUnparenthesisedCompound(n)
+		}
+	}
+	return false
+}
+
+func isUnparenthesisedCompound(e Expr) bool {
+	switch e.(type) {
+	case binaryExpr, condList, inExpr, inChunkedExpr, inQueryExpr,
+		likeExpr, ilikeExpr, distinctExpr, boolTestExpr, postfixExpr,
+		existsExpr, quantifiedExpr, rowInExpr, notExpr:
+		return true
+	default:
+		return false
+	}
 }
 
 // Op combines two operands with a fixed SQL operator token: (lhs op rhs).
