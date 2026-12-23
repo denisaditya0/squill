@@ -100,7 +100,8 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
    `c.unsupported(FeatureX)`.
 4. Add a case in `TestSupportLevelsMatchBehavior` with native + emulated
    expectations; behavior is checked for every dialect.
-5. Regenerate README matrix: `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
+5. Regenerate the support matrix in `docs/dialect-support.md`:
+   `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
    (PowerShell: `$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS`)
 6. Update `docs/reference.md`; the Pages dialect matrix is generated from
    `features.go` automatically (no HTML edits).
@@ -163,7 +164,7 @@ tests across dialects, update `docs/reference.md`.
 - `go vet ./...`
 - `go test ./... -count=1`
 - `go run ./cmd/catalog` (catalog validates; Pages output is built automatically in CI)
-- README matrix sync test passes (regenerated if needed)
+- Support-matrix sync test passes (`docs/dialect-support.md`, regenerated if needed)
 - `docs/reference.md` updated for public API changes
 - No new dependency in core (or `exec`)
 
@@ -186,5 +187,5 @@ go run ./cmd/conformance -out _conformance   # render the W3 conformance scripts
 # local Pages preview (needs a coverage profile):
 go test ./... -count=1 -coverprofile=coverage.out
 go run ./cmd/site -out _site -coverage coverage.out
-$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS
+$env:SQUILL_UPDATE_DOCS='1'; go test -run TestREADMESupportMatrixInSync .; Remove-Item Env:SQUILL_UPDATE_DOCS   # regenerates docs/dialect-support.md
 ```

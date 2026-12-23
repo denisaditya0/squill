@@ -132,7 +132,7 @@ CASE result be compared (`Case(...).When(...).Else(...).Eq(x)`) via
 ## Docs to update
 
 - `docs/reference.md` — add under Statements / Clauses / Expressions with status.
-- `README.md` — "What's inside" or Roadmap if notable.
+- `docs/reference.md` - the node's row/section; `README.md` only if notable.
 - Pages pills/backlog/matrix are generated automatically on push from
   `catalog/constructs.json` + `features.go` (no HTML edits).
 - If a feature flag changed: regenerate README matrix
@@ -145,5 +145,5 @@ CASE result be compared (`Case(...).When(...).Else(...).Eq(x)`) via
 - [ ] dialect differences expressed through `features.go` (and tested)
 - [ ] `Statement` assertion added for top-level builders
 - [ ] per-dialect tests + error tests pass
-- [ ] `docs/reference.md` (and README/site if user-facing) updated
+- [ ] `docs/reference.md` (and the support/function pages or site if user-facing) updated
 - [ ] `gofmt -l .`, `go vet ./...`, `go test ./... -count=1`

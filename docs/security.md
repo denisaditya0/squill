@@ -417,6 +417,6 @@ The library still binds every value by default.
 - [ ] Values use `bindVal` / `c.bind` (never `fmt.Sprintf` into SQL).
 - [ ] Dynamic choices are whitelisted to typed code values.
 - [ ] New dialect behavior is `native` / `emulated` / `unsupported` in
-      `features.go`, with behavior test + README regen.
+      `features.go`, with behavior test + support-matrix page regen.
 - [ ] Errors do not leak secrets or bound args.
 - [ ] Any new `Raw`-like API documents the constant-only rule.

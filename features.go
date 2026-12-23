@@ -283,8 +283,8 @@ const (
 // relevant node; "unsupported" ones return *UnsupportedError.
 //
 // Every built-in dialect must declare every Feature in AllFeatures. A test
-// enforces completeness and that node behavior matches this matrix; README's
-// generated matrix is checked against it too.
+// enforces completeness and that node behavior matches this matrix; the
+// generated copy in docs/dialect-support.md is checked against it too.
 var featureSupport = map[dialectID]map[Feature]SupportLevel{
 	idPostgres: {
 		FeatureAlterAddColumnIfNotExists: SupportNative,

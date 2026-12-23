@@ -684,7 +684,7 @@ errors). A 5s `-fuzz` pass on DDL executed ~79k inputs without a failure.
 
 Each slice is independently useful and green under the existing
 definition of done (`gofmt`, `go vet`, `go test`, `go run ./cmd/catalog`,
-README matrix sync).
+support-matrix sync in `docs/dialect-support.md`).
 
 | Version | Scope | Proof it works |
 |---|---|---|

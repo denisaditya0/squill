@@ -14,7 +14,7 @@ A dialect is data + a few pure functions. It never changes the AST:
 - `placeholder(n)` — bind marker for the n-th argument (1-based).
 - `paginate(stmt, limit, offset)` — applies pagination to an already rendered
   statement (this is the only hook that may wrap/prepend/append SQL).
-- `name` — shown in `SupportMatrix()`, README, `UnsupportedError`.
+- `name` - shown in `SupportMatrix()`, `docs/dialect-support.md`, `UnsupportedError`.
 
 Nodes stay dialect-neutral and consult the matrix via `c.d.Supports(f)` /
 `c.d.Support(f)`. If a node needs special syntax for one dialect, prefer
@@ -146,7 +146,8 @@ Document new optional hooks here and in the reference when you add one; extend
 
 ### 5. Regenerate docs
 
-- `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`
+- `SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .` (rewrites the
+  generated matrix in `docs/dialect-support.md`)
 - `docs/index.html` / `docs/catalog.html` are no longer committed — the Pages
   workflow runs `cmd/site` on every push to `main` and deploys `_site/`
   (`index.html`, `catalog.html`, `coverage.html`, `coverage.txt`), built from
@@ -190,5 +191,5 @@ change a running dialect.
 - [ ] `BuiltinDialects()` includes it in a sensible order
 - [ ] subpackage wrapper with `Default` + `RawSQL`
 - [ ] added to every test matrix; pagination cases added
-- [ ] README matrix regenerated; site table + reference updated
+- [ ] Support matrix regenerated (`docs/dialect-support.md`); site table + reference updated
 - [ ] `gofmt -l .`, `go vet ./...`, `go test ./... -count=1`

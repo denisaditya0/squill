@@ -997,21 +997,23 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 	}
 }
 
-// TestREADMESupportMatrixInSync keeps README's generated matrix in sync with
-// featureSupport. Update with: SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync
+// TestREADMESupportMatrixInSync keeps the generated matrix in
+// docs/dialect-support.md in sync with featureSupport. Update with:
+// SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync
 func TestREADMESupportMatrixInSync(t *testing.T) {
 	const start = "<!-- support-matrix:start -->"
 	const end = "<!-- support-matrix:end -->"
+	const path = "docs/dialect-support.md"
 
-	raw, err := os.ReadFile("README.md")
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read README.md: %v", err)
+		t.Fatalf("read %s: %v", path, err)
 	}
 	content := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	i := strings.Index(content, start)
 	j := strings.Index(content, end)
 	if i < 0 || j < 0 || j < i {
-		t.Fatalf("README.md is missing the %s / %s markers", start, end)
+		t.Fatalf("%s is missing the %s / %s markers", path, start, end)
 	}
 	got := strings.TrimSpace(content[i+len(start) : j])
 	want := strings.TrimSpace(squill.SupportMatrixMarkdown())
@@ -1020,12 +1022,12 @@ func TestREADMESupportMatrixInSync(t *testing.T) {
 	}
 	if os.Getenv("SQUILL_UPDATE_DOCS") == "1" {
 		updated := content[:i+len(start)] + "\n" + want + "\n" + content[j:]
-		if err := os.WriteFile("README.md", []byte(updated), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	t.Errorf("README.md support matrix is out of date.\n"+
+	t.Errorf("%s support matrix is out of date.\n"+
 		"Update with: SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync\n"+
-		"--- got ---\n%s\n--- want ---\n%s", got, want)
+		"--- got ---\n%s\n--- want ---\n%s", path, got, want)
 }
