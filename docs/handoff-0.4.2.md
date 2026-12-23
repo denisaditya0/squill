@@ -1,0 +1,480 @@
+# Handoff to `0.4.2` (candidate) - port-feedback API additions
+
+Status: **candidate** - scope captured, nothing implemented, no tag until
+explicitly approved. Additive: no existing signature changes and no change to
+the `Statement` interface (`{ToSQL() (string, []any, error)}`).
+
+Source: the `apimicro-testing-hub` BAU analytics port
+(`internal/integration/database/bau_analytics.go`, 12 queries on squill
+`v0.3.11`, verified against PostgreSQL 15.13). Read [`AGENTS.md`](../AGENTS.md)
+first; this document does not relax any rule there.
+
+## 1. Evidence from the port
+
+The 12 BAU analytics queries are raw-SQL-free except for `Raw` constants:
+
+| Hub site | Current `Raw` | Why today | Candidate |
+|---|---|---|---|
+| `bauDurSec` | `Else(Raw("NULL"))` | no `NULL` value expression; `IsNull()` is only a predicate | `Null[T]()` / `ElseNull()` (2.2) |
+| `BauOutcomeTrend` | `GroupBy(Raw("1"))`, `OrderBy(Raw("1 DESC"))` | no positional select reference; `GroupBy(1)` is an `invalidExpr` | `Ordinal(n)` / `Desc(Ordinal(n))` (2.1) |
+| `BauServiceReliability` | `GroupBy(Raw("1"))` | same; first projection is `COALESCE(NULLIF(service,$1),$2) AS service` | `Ordinal(1)` (2.1) |
+| `BauTypeBreakdown` | `GroupBy(Raw("1"))` | same; first projection is `COALESCE(NULLIF(LOWER(test_type),$1),$2) AS test_type` | `Ordinal(1)` (2.1) |
+| `BauSlowestServices` | `GroupBy(Raw("1"))` | same as `BauServiceReliability` | `Ordinal(1)` (2.1) |
+| `BauDurationTrend` | `GroupBy(Raw("1"))`, `OrderBy(Raw("1 DESC"))` | same as `BauOutcomeTrend` | `Ordinal(n)` (2.1) |
+
+Parameter counts grew because every literal is bound, the optional filter binds
+its value twice (`($n = '' OR col = $n)`), and a reused expression re-binds its
+constants (the duration CASE binds `0`/`7200` once per occurrence):
+
+| Query | raw SQL params | squill params |
+|---|---|---|
+| `BauAnalyticsTotals` | 3 | 20 |
+| `BauOutcomeTrend` | 3 | 13 |
+| `BauServiceReliability` | 4 | 18 |
+| `BauFlakyScenarios` | 4 | 25 |
+| `BauScenarioReliability` | 4 | 20 |
+| `BauSlowestServices` | 4 | 24 |
+| `BauScenarioRuns` | 5 | 15 |
+| `BauBucketRuns` | 5 | 12 |
+
+Two transport-side workarounds also point at core gaps:
+
+- `QueryCtx` classifies reads with
+  `strings.HasPrefix(strings.TrimSpace(strings.ToUpper(sql)), "SELECT")`. All
+  12 queries start with `SELECT` today, but a squill `WITH ... SELECT` read
+  would be routed to the admin-token write path (2.5).
+- Outer drill-down queries re-declare aliases by hand as
+  `NewUnqualifiedField[any]("last_seen")`, `NewUnqualifiedField[int64]("runs")`
+  because `As(expr, alias)` returns only `Expr` (2.6).
+- 17 calls across the files reviewed so far (`bau_analytics.go`, `user.go`,
+  `activity_log.go`) still pass function names as strings to
+  `squill.Func[T]("name", ...)`: `bau_analytics.go` has `coalesce` (1),
+  `to_char` (6), `date_trunc` (3), `jsonb_array_elements_text` (2), `least` (1);
+  `user.go` adds `concat` (2) and `ANY` (1); `activity_log.go` adds
+  `gen_random_uuid` (1). `coalesce` and `ANY` already have v0.3.11 replacements
+  (`Coalesce` with `.Value`, `squill.Any`); the rest wait on 2.7.
+
+## 2. Scope (ordered)
+
+### 2.1 `squill.Ordinal(n)` - positional select references
+
+```go
+GroupBy(squill.Ordinal(1))              // GROUP BY 1
+OrderBy(squill.Desc(squill.Ordinal(1))) // ORDER BY 1 DESC
+```
+
+- `Ordinal(n int) Expr` (plus `Asc`/`Desc` work through the existing `toExpr`
+  path); `n < 1` fails closed at `ToSQL` and never emits SQL text.
+- Not a raw sink: it renders the validated decimal integer, not a caller
+  string.
+- Dialect policy: `ORDER BY` ordinals are accepted by all five built-ins;
+  `GROUP BY` ordinals need their own `features.go` cell - PostgreSQL, MySQL and
+  SQLite native; **Oracle has no ordinal `GROUP BY`** (a numeric literal there is
+  a constant expression, not a position), so the expected cell is `SupportNone`
+  and `GroupBy(Ordinal(n))` returns `*UnsupportedError` on Oracle. Confirm on
+  Oracle `slim` and on MySQL 8.4 (positions are accepted; a deprecation warning
+  does not fail) before the cell lands, and never guess the cell.
+- Design question for review: a builder-aware
+  `SelectBuilder.GroupBySelect(n)` / `OrderBySelect(n, desc)` that re-emits the
+  nth projection would also work where `GROUP BY` ordinals are unsupported and
+  would not drift when the SELECT list is reordered. Caveat: re-emitting the
+  expression re-binds its arguments (the `COALESCE(NULLIF(...))` group keys)
+  until 2.4 lands, and a select item can be a bare alias `As(...)` whose
+  inner expression must be recovered from the projection node. Minimum slice is
+  `Ordinal`; treat `GroupBySelect` as optional scope.
+- Tests: render for all five dialects, `n < 1`, `Desc`, `GROUP BY`/`ORDER BY`
+  combination, feature matrix cell, real-engine conformance cases.
+- Hub impact: removes 7 of the 8 `Raw` sites.
+
+### 2.2 `squill.Null[T]()` - typed literal `NULL`
+
+```go
+squill.NewCase[float64](nil).When(cond, secs).Else(squill.Null[float64]())
+squill.NewCase[float64](nil).When(cond, secs).ElseNull() // convenience
+```
+
+- Renders the keyword `NULL` with no bound argument, typed as `Value[T]` so it
+  composes with `Coalesce`, projections and predicates. The keyword is generic
+  across the five dialects; no feature cell.
+- Distinct from `Else(nil)` / `Val[any](nil)`, which bind a nil parameter
+  (`$n`). Keep both and document the difference: the bound form is for values,
+  the literal is for contexts where binds are rejected or a parameter is
+  unwanted (hub: `bauDurSec` duration CASE).
+- Tests: CASE with no matching row, `COALESCE`, projection, comparison; assert
+  `ToSQL` args do not grow when `Null[T]()` is used.
+- Hub impact: removes `Else(Raw("NULL"))` (the 8th `Raw`).
+
+### 2.3 Optional-filter helpers
+
+The optional-filter idiom appears in `bau_analytics.go` (`env`, `type`) and in
+other hub history queries:
+
+```go
+squill.OptionalEq(bauColTestEnv, env)
+// numbered-bind dialects: ($n = '' OR "test_env" = $n)   - one bind
+// ? dialects:             ($a = ? OR "test_env" = ?)     - two binds, byte-stable today
+
+squill.OptionalILikePrefix(bauColTestType, typ)
+// numbered: ($n = '' OR "test_type" ILIKE $n || '%')
+// ?:        ($a = ? OR "test_type" ILIKE ? || '%')
+```
+
+- String-typed helpers first; a generic form needs an explicit sentinel, so do
+  not guess zero values for arbitrary `T`.
+- Requires the render ctx to know whether its dialect can reuse a numbered
+  placeholder (PostgreSQL, Oracle). Add that as an internal dialect property
+  (or a `features.go` cell if user-visible), not a `d.Name()` switch.
+- Values stay bound in every branch; the empty sentinel is bound too. NULL
+  column semantics are unchanged (`col = ''` is unknown, so the empty branch is
+  what makes it "all").
+- Tests: both bind styles per dialect, reused `$n` numbering across nested
+  subqueries/UNION, injection-shaped values stay bound, `NULL` column stays
+  excluded as before.
+- Hub impact: removes the hand-rolled
+  `Or(Val(env).Eq(""), col.Eq(env))` and saves 1 bind per optional filter (2
+  per query for env + type).
+
+### 2.4 Bind reuse / dedup (opt-in) and shared `Param`
+
+Two separate causes, two possible tools:
+
+- **`squill.Param[T](v T) Value[T]`** - a handle for a value used in several
+  expressions (`0`/`7200`/date-trunc unit, repeated status strings): first use
+  emits the placeholder, later uses inside the same statement reuse it where
+  the dialect allows; on `?` dialects each use binds again so SQL stays
+  correct.
+- **Opt-in statement-level dedup** - identical `(Go type, value)` bound args
+  share one placeholder on numbered-bind dialects (PostgreSQL, Oracle). Off by
+  default: it changes rendered SQL/arg indexes, and `?` dialects cannot reuse.
+  Name/shape to settle in review (e.g. builder method or DB option).
+
+Constraints:
+
+- Only reuse a bind when the value is comparable and the Go type is identical;
+  never merge nil with non-nil; never touch `Raw` args.
+- First-occurrence placeholder numbering must stay continuous across
+  subqueries, UNION/CTE branches and nested builders.
+- Budget checks (`MaxParams`) count the final params, so reuse must happen
+  before the fail-closed budget check.
+- `ToSQL()` signature unchanged; no new dependencies.
+- Tests: numbering across nested/UNION/CTE, budget interaction, `?` dialects
+  render byte-identical to today, shared `Param` handle under `-race`,
+  repeated-CASE hub shape.
+
+Expected hub effect: `BauFlakyScenarios` 25 -> about 10 and
+`BauAnalyticsTotals` 20 -> about 9 once 2.3 and 2.4 are both in (confirm with
+the hub SQL matrix).
+
+### 2.5 `StatementKindOf(stmt)` / read-only metadata
+
+```go
+type StatementKind int // Select, Insert, Update, Delete, DDL, Unknown
+func StatementKindOf(stmt Statement) StatementKind
+```
+
+- Additive without touching `Statement`: concrete builders (and `rawStatement`)
+  implement an optional `statementKind() StatementKind` (same pattern as
+  `paramBudget`), and a `KindOf` helper returns `Unknown` for custom/external
+  statements so a caller treats them conservatively.
+- `SelectBuilder`, `UnionBuilder`, `ValuesBuilder` -> `Select`; INSERT/UPDATE/
+  DELETE builders -> write kinds; DDL builders -> `DDL`; `RawSQL` -> `Unknown`.
+  A CTE carrying a data-modifying statement must report a write, not `Select`.
+  A CTE body that cannot be classified (a `Raw`/unknown expression, or a nested
+  CTE that is itself `Unknown`) makes the whole statement `Unknown`, never
+  `Select`: conservative is the point.
+- No SQL text parsing.
+- Tests: every builder including zero-value instances, CTE select vs DML CTE,
+  union/values, raw/custom.
+- Hub impact: `utility.QueryStmt`/`QueryCtx` can classify read vs write from
+  the statement instead of `HasPrefix("SELECT")`, removing the `WITH` trap
+  before CTE migrations.
+
+### 2.6 Typed output aliases (stretch, design spike)
+
+- Hub outer queries hand-declare `NewUnqualifiedField[any]("last_seen")`
+  because `As(expr, alias)` returns only `Expr`.
+- Possible shape: `Output[T]` returned from a typed alias helper, carrying the
+  type and the alias for outer `Where`/`OrderBy` references on the wrapping
+  select.
+- Constraint: an output reference must remain an identifier reference and must
+  not become a `GROUP BY` resolution rule. PostgreSQL resolves a bare name in
+  `GROUP BY` to an input column first, so
+  `COALESCE(NULLIF(service, ''), '(unknown)') AS "service"` grouped by
+  `"service"` would group raw `''`/`NULL` values instead of the coalesced
+  expression. Document this sharply if the node is added.
+- Stretch: may be dropped or deferred without affecting 2.1-2.5. The
+  nested/subquery side of this design (derived-table alias handles,
+  projection-aware fields, ambiguity checks) is the separate `0.4.3` candidate:
+  [`handoff-0.4.3.md`](handoff-0.4.3.md).
+
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells)
+
+The two ported files still pass string names to `squill.Func[...]`, or work
+around an existing helper, because the helpers cover only a subset of
+functions:
+
+| String name | Calls | Candidate tier | Notes |
+|---|---|---|---|
+| `coalesce` | 1 | Already in core: `squill.Coalesce` | `Agg[T]` embeds `Value[T]`, but Go embedding does not make `*Agg[T]` assignable to a `Value[T]` parameter: pass `.Value`. Line 130 became `squill.As(squill.Coalesce(squill.Sum(squill.Coalesce(bauOutRetry, 0)).Value, int64(0)), "total_retry")` (applied, matrix regenerated); no new API |
+| `ANY` | 1 (`user.go` `anyEmail`) | Existing `squill.Any` works today | `squill.Any(userColEmail, "=", squill.Cast[string](squill.Val(pgArray(emails)), "text[]"))` renders `"email" = ANY (CAST($1 AS text[]))` (applied; verified on PostgreSQL 15.13). `pg.AnyOf` cannot express this path because it binds a Go slice while db-rest needs the PG array literal text. Candidate: pre-encoded-array support (`pg.AnyOfArray` or `Value`-taking form) and clarify `Any`/`All`/`Some` docs - the error says "requires a subquery" but a parenthesized array expression renders and runs |
+| `least` | 1 | Core semantic helper `squill.Least[T](vals ...Value[T])` + matrix cells | Not a name alias: PostgreSQL `LEAST` ignores NULLs, while MySQL `LEAST` and SQLite scalar `min(a,b)` return NULL if any argument is NULL. A cell is only `SupportNative` where semantics match squill's defined semantics; otherwise deterministic emulation or `SupportNone` (fail closed) |
+| `date_trunc` | 3 | Core semantic helper `squill.DateTrunc(unit, v)` **if** unit semantics can be pinned; otherwise PG-only helper | PG native; Oracle spells it `TRUNC(ts, fmt)` and week/ISO unit semantics differ; MySQL/SQLite have no equivalent. Map a unit only after real-engine conformance proves equality; otherwise `pg.DateTrunc` and the matrix marks it PG-only |
+| `to_char` | 6 | Dialect-only helper (`pg.ToChar`, `oracle.ToChar`) | Format patterns are dialect grammar (`to_char` vs `DATE_FORMAT` / `strftime`); never translate a format string silently. A semantic time-format value is later (0.5.x retarget) work |
+| `jsonb_array_elements_text` | 2 | Dialect-only helper (`pg.JSONBArrayElementsText`) | PG set-returning function; SQLite `json_each`, MySQL/Oracle `JSON_TABLE` have different shapes. Matrix marks it PG-only; a port report asks for a manual rewrite |
+| `concat` | 2 (`user.go` `CountAdmins`, `CountActiveAdminsIn`) | Dialect-only helper `pg.Concat(...)` + gap entry with alternates | No v0.3.11 helper. Semantics differ: PG `concat` ignores NULLs, MySQL `CONCAT` returns NULL if any arg is NULL, Oracle `CONCAT` takes two args, SQLite `concat()` is 3.44+. Keep PG-only in the gap register unless squill defines an explicit NULL rule (`ConcatStrict` / `ConcatIgnoreNulls`) |
+| `gen_random_uuid` | 1 (`activity_log.go` `InsertActivityLog`) | Dialect-only helper `pg.GenRandomUUID()` (or a core semantic `UUID` if cross-dialect format is pinned) | No v0.3.11 helper; PG 13+ built-in (`squill.Cast[string](..., "text")` in the hub). MySQL `UUID()`, SQLite `uuid()`, Oracle `SYS_GUID()` returns 32 uppercase hex without hyphens, so a portable helper needs normalization and conformance; otherwise PG-only + gap entry |
+
+**Three tiers, one rule (dialect is data, no `d.Name()` branches):**
+
+1. **Core semantic helper + function matrix** - lives in the root `squill`
+   package next to `features.go` (e.g. `func_matrix.go` + existing `funcs.go`).
+   The call site says *what* the function means (`squill.Least(a, b, c)`,
+   `squill.DateTrunc(squill.UnitDay, ts)`), and the dialect's matrix cell says
+   *how* to render it:
+   - `SupportNative` with the cell's dialect spelling / arg order (the `LEAST`
+     -> SQLite `min` case only if NULL semantics actually match - here they do
+     not, so that cell cannot be a plain native alias);
+   - `SupportEmulated` only for a deterministic rewrite with identical results
+     (existing rule: `ILIKE` -> `LOWER() LIKE LOWER()`, `Filter` -> `CASE WHEN`);
+   - `SupportNone` -> `*UnsupportedError` from `ToSQL`, never a silent
+     rewrite.
+   Existing core helpers (`Coalesce`, `NullIf`, `Round`, `Lower`/`Upper`, `Sum`,
+   `Avg`, `Max`, `Min`, ...) move onto the same matrix (same rendered SQL) so
+   there is one table, not two.
+2. **Dialect-only helpers** - stay in `pg`, `mysql`, `sqlite`, `oracle` for
+   functions with no cross-dialect meaning (`pg.ToChar`,
+   `pg.JSONBArrayElementsText`, `oracle.ToDate`, ...). Tag the node with the
+   owning dialect so rendering the helper through another factory fails closed
+   at `ToSQL` instead of emitting PostgreSQL syntax to MySQL. The tag has to be
+   a root-package node - wrapper packages cannot implement `Expr` (`writeSQL` is
+   unexported) - so `pg.ToChar` composes something like
+   `squill.DialectFunc(owner, "to_char", args)`. Owner identity needs an optional
+   `Dialect` interface (`dialectID` is unexported); a custom dialect that cannot
+   report one is treated conservatively (fail closed). Existing helpers
+   (`pg.Now`, `pg.Ago`, `pg.AnyOf`, `oracle.ToDate`, `sqlite.Ago`) are untagged
+   today: retrofitting them turns wrong-factory use from silent bad SQL into an
+   error - a fail-closed fix, but a behaviour change to document, test and note
+   in the release. Mark them in the function matrix as native to that dialect
+   only, so a port report flags them.
+3. **Escape hatch** - `squill.Func[T](name, args...)` stays the validated
+   long-tail call (identifier check + bound args). It is deliberately outside
+   the matrix: portability is caller-owned, and a 0.5 retarget report should
+   mark any `Func` call as "unknown portability".
+
+**Policy: a gap register, not a name translator.** A cell is `SupportNative`
+only when the dialect function has the same documented semantics as squill's
+helper (NULL handling, argument count/order, types, time zone/locale
+behavior). When semantics differ, the function is not silently mapped to a
+similarly named one. It goes into the gap register with one of:
+
+- **defined squill semantics + tested emulation** - when one rule can be pinned
+  and rewritten exactly on the target dialect; or
+- **`SupportNone` / dialect-only helper + a valid alternate** recorded for the
+  port report - an expression or another helper that preserves the caller's
+  intent, chosen explicitly by the developer.
+
+Examples:
+
+- `concat`: PostgreSQL `concat` ignores NULL arguments; MySQL `CONCAT` returns
+  NULL if any argument is NULL; Oracle `CONCAT` takes only two arguments;
+  SQLite `concat()` is 3.44+ and `||` has its own NULL behavior. Not a portable
+  core helper by default -> `pg.Concat` for PostgreSQL and a gap entry with
+  alternates; only add explicit semantic names (`ConcatStrict` /
+  `ConcatIgnoreNulls`) if a real port needs them, with tested cells.
+- `least`: PostgreSQL ignores NULLs; MySQL/SQLite propagate NULL -> no
+  name-alias to SQLite `min(a,b)`; explicit semantic variant or dialect-only
+  `pg.Least` + gap entry.
+- `to_char`: format grammar differs per dialect -> dialect-only helper,
+  manual rewrite recorded.
+
+Recommended default for `least`: define it with **ignore-NULL** semantics
+(PostgreSQL/Oracle native, MySQL/SQLite `SupportNone` + gap entry). Do not map
+it to MySQL `LEAST`/SQLite `min(a,b)` (they propagate NULL) and do not build an
+emulation until a conformance case proves one; the aggregate `Min` is not an
+alternative for scalar arguments.
+
+This matches the port practice so far: collect the functions that cannot be
+carried over unchanged, keep a still-valid alternate, and never guess a
+translation. The 0.5.x retarget report prints the gap entry (function, source
+-> target, reason, alternate) and requires an explicit choice.
+
+**How the matrix is wired:**
+
+- Core defines a semantic function id per helper (e.g. `FuncCoalesce`,
+  `FuncLeast`, `FuncDateTrunc`) and a table
+  `funcSupport map[dialectID]map[funcID]funcCell`, where the cell carries the
+  support level and the dialect-specific emitter (spelling, arg order, or
+  `name` for the simple case). This mirrors `featureSupport` in
+  `features.go`.
+- A semantic call node (`funcCall{id, args}`) asks the dialect through an
+  optional interface (same pattern as `paramBudget` / `jsonAggNamer`), so custom
+  `Dialect` implementations keep compiling and default to unsupported. Note the
+  `paramBudget` catch: an interface with unexported methods can only be
+  satisfied inside package `squill`, so an external dialect **cannot** opt in by
+  "implementing it". If custom cells are wanted, the method must be exported
+  (new public API) or the cells registered through an exported `NewDialect`
+  setter - decide in review, and do not ship a doc claim that external
+  dialects can implement an unexported hook.
+- Tests enforce a complete matrix: every core function has a cell for every
+  built-in dialect, behavior tests match the cell, emulated cells get
+  real-engine conformance (including the NULL/edge semantics that caused the
+  difference), and README/reference tables are generated or checked from the
+  matrix just like `features.go`.
+- Introspection: expose the matrix (e.g. `squill.FunctionSupport(fn, dialect)`
+  / the generated support table) so the 0.5.x retarget/portability analyzer can
+  answer "does this statement port to SQLite?" per function: native/emulated
+  OK, unsupported or dialect-only -> report the exact function; `Func` calls ->
+  unknown portability. Non-native cells can carry a short reason and a valid
+  alternate (the gap register) for that report; the analyzer never rewrites
+  automatically.
+- Formats/units/paths remain code constants validated by each helper (typed
+  unit enum or allowlist, bound or inlined per helper), never free text from
+  requests.
+- Interop papercut found while applying the `coalesce` line: helpers that take
+  `Value[T]` (e.g. `Coalesce`, `Round`, `Add`) do not accept the `*Agg[T]`
+  returned by `Sum`/`Avg`/`Count` without `.Value`, because Go embedding is not
+  assignability and type inference cannot flow through it. Passing `.Value` is
+  the documented pattern (see `Case` docs); an aggregate-friendly API is an
+  optional design question, not required for 2.7.
+
+Start with the functions the port actually needed (the table above), then grow
+by usage (date/time, JSON/JSONB and SRFs, string, math, regex, aggregate/window
+extras). Wrappers call the same rendering path as `Func`, so PostgreSQL SQL for
+the hub queries stays equivalent; the `coalesce` line now uses
+`Coalesce(Sum(...).Value, int64(0))` and renders the same `COALESCE(SUM(...),
+$n)`. Hub impact: after the matrix, `least`/`date_trunc` become core semantic
+helpers with PG cells and `to_char`/`jsonb_array_elements_text` become `pg.*`
+dialect-only helpers; all 13 string `Func` calls disappear and a future dialect
+port fails or reports at `ToSQL`/tooling time instead of at runtime.
+
+### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments)
+
+Evidence from the hub `user.go` port (`internal/integration/database/user.go`):
+typed fields exist (`userColRoles`, `userColAuthResetAt`, ...) but every update
+dereferences them back to strings:
+
+```go
+q := pg.Update(usersTbl).
+	Set(userColRoles.Name(), roles).
+	Set(userColAuthResetAt.Name(), pg.Now()).
+	Set(userColUpdatedAt.Name(), pg.Now()).
+	Where(userColEmail.Eq(email))
+```
+
+`Where`/`Select`/`Returning`/`OrderBy` take typed fields, but the assignment
+surfaces take strings: `UpdateBuilder.Set(col string, val any)` and upsert
+`Assign(col string, val any)`, `InsertBuilder.Columns(cols ...string)`,
+`OnConflict(target ...string)`, `DoUpdate(cols ...string)`,
+`Excluded[T](col string)`. `.Name()` is the correct interim bridge (the field
+owns the column text and `Set` quotes it), but nothing checks the assigned
+value's type or that the column belongs to the target table:
+`Set(userColRoles.Name(), 123)` compiles, and `.Name()` drops table/alias
+qualification needed by MySQL `UPDATE ... JOIN`.
+
+`user_credential.go` is the strongest case: `UpsertUserCredential` makes 22
+`.Name()` calls across `Columns` (9), `OnConflict` (2) and five
+`DoUpdateSet(Assign(..., Excluded[any](...)))` items, and `Columns`/`Values`
+are positionally coupled (only a render-time count mismatch is caught):
+
+```go
+pg.InsertInto(credTbl).
+	Columns(credColUserEmail.Name(), credColProvider.Name(), /* ...9 columns */).
+	Values(userEmail, provider, /* ...9 positional values */).
+	OnConflict(credColUserEmail.Name(), credColProvider.Name()).
+	DoUpdateSet(
+		squill.Assign(credColCiphertext.Name(), squill.Excluded[any](credColCiphertext.Name())),
+		// ...4 more field pairs, then updated_at = pg.Now()
+	)
+```
+
+`activity_log.go` repeats the pattern on INSERT: `InsertActivityLog` makes 10
+`.Name()` calls in `Columns` paired with 10 positional `Values` (order/length
+mismatch only fails at render), and builds the id with
+`squill.Cast[string](squill.Func[string]("gen_random_uuid"), "text")`. A typed
+row (`InsertInto(activityTbl).Row(actColID.AssignExpr(...), ...)`) covers both;
+the UUID function is a 2.7 helper (`pg.GenRandomUUID`).
+
+Candidate API (additive; one assignment descriptor shared by UPDATE/INSERT/upsert):
+
+```go
+// Field/Value[T] gains typed assignment constructors (or free functions):
+userColRoles.Assign(roles)               // bound value, T-checked
+userColAuthResetAt.AssignExpr(pg.Now())  // expression: Now, Excluded, Raw, ...
+
+q := pg.Update(usersTbl).
+	Assign( // new method; Set(col string, val any) stays
+		userColRoles.Assign(roles),
+		userColAuthResetAt.AssignExpr(pg.Now()),
+		userColUpdatedAt.AssignExpr(pg.Now()),
+	).
+	Where(userColEmail.Eq(email))
+```
+
+- Reuse the existing `Assignment` type (today upsert-only, `Assign(col string,
+  val any)`): a field-based constructor feeds `DoUpdateSet` unchanged, and new
+  `Update.Assign(assigns...)` / insert-row form (`InsertInto(t).Row(assigns...)`
+  or `Assign(assigns...)`) share the same node.
+- Column text (and optional alias qualifier) comes from the `Field`'s table
+  metadata. Single-table UPDATE renders the same unqualified quoted column as
+  `Set(f.Name(), v)`, so generated SQL is unchanged; MySQL multi-table update
+  can qualify from the field alias.
+- Go methods cannot introduce type parameters on a non-generic builder, so
+  `OnConflict(target ...string)`, `DoUpdate(cols ...string)`,
+  `Excluded[T](col string)` need field-based companions (`OnConflictFields`,
+  `DoUpdateFields`, `ExcludedField(f)`) or go through the assignment descriptor
+  where possible.
+- Typed row form covers the upsert: `InsertInto(credTbl).Row(
+  credColUserEmail.Assign(userEmail), credColProvider.Assign(provider), ...)`
+  with `OnConflictFields(credColUserEmail, credColProvider)` and a field-based
+  `Excluded` (e.g. `credColCiphertext.ExcludedAssign()` or
+  `AssignExpr(field, ExcludedField(field))`) removes the 22 `.Name()` calls and
+  the column/value positional coupling in `user_credential.go`.
+- Keep bound nil distinct from zero values: `RestoreUser` does
+  `Set(userColDeletedAt.Name(), nil)` which binds NULL as a parameter and is
+  correct; a typed `Assign` cannot take an untyped nil for a non-pointer `T`, so
+  keep an explicit path rather than forcing a zero `time.Time`: a
+  `Field[*time.Time]` accepts nil, a `Field[time.Time]` uses
+  `AssignExpr(squill.Null[time.Time]())`.
+- Optional convenience: a typed `Event`/`Now` helper for `updated_at =
+  pg.Now()` is already covered by `AssignExpr(pg.Now())`; no extra special case.
+- Tests: render parity with `Set(f.Name(), v)` across all five dialects, nil
+  assignment, malformed/unknown field (zero `Field` fails closed), MySQL
+  qualified update, upsert `ExcludedField`, and the five hub `user.go` UPDATEs
+  (`UpdateUserRoles`, `SoftDeleteUser`, `RestoreUser`, `BulkSoftDeleteUsers`,
+  `BulkRestoreUsers`) ported with identical SQL.
+- Agent rule (see the 0.8.x idea): flag string literals passed to `Set`,
+  `Columns`, `OnConflict`, `DoUpdate`, `Assign`, `Excluded` when a typed
+  `NewField` with the same column name exists; prefer the typed assignment (or
+  `.Name()` in the interim).
+
+## 3. Non-goals
+
+- Changing `Raw` semantics or removing the escape hatch.
+- Accepting bare `int` in `GroupBy`/`OrderBy` (`invalidExpr` stays - use
+  `Ordinal`).
+- An alias-based `GroupBy` helper that hides PostgreSQL's input-column
+  precedence.
+- Adding methods to the exported `Statement` interface (breaking for external
+  implementations).
+- Any `apimicro-testing-hub` / db-rest-specific code in core.
+- Automatic bind dedup on positional `?` dialects.
+
+## 4. Acceptance (candidate DoD)
+
+- Additive only: no existing public signature changes; `Statement` unchanged.
+- Dialect-dependent behavior goes through `features.go` cells with behavior and
+  coverage tests; README matrix regenerated
+  (`SQUILL_UPDATE_DOCS=1 go test -run TestREADMESupportMatrixInSync .`).
+- `docs/reference.md` and `docs/security.md` updated for every new public
+  surface (Ordinal validated integer, literal NULL, bind-reuse boundary, output
+  refs); catalog remains 230/230 (no new SQL construct forms unless a new one is
+  actually added, then flip the row).
+- `go test -race ./...` green, coverage floors hold, real-engine conformance
+  scripts cover ordinal/NULL rendering where the engine supports it.
+- Re-run the hub BAU analytics matrix against the candidate: 8 `Raw` sites
+  become 0 with 2.1 + 2.2; placeholder/param invariant passes; parameter counts
+  drop per 2.3/2.4; db-rest request shape unchanged.
+- Release mechanics only after explicit approval: `docs/release-notes/v0.4.2.md`
+  (template: no version heading, one line per change, Diff link),
+  `CHANGELOG.md` `[Unreleased]` -> `[0.4.2] - <date>`, roadmap status
+  `released (v0.4.2)`.

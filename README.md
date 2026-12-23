@@ -112,8 +112,11 @@ accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - [`CHANGELOG.md`](CHANGELOG.md) - releases, `0.1.x` hardening plan, versioning
 - [`AGENTS.md`](AGENTS.md) - contributor/agent ground rules and playbooks
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
-- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.7.0` plan (`0.3.x` codegen → `0.4.0` pre-1.0 API hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion)
+- [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.8.x` plan (`0.3.x` codegen → `0.4.x` pre-1.0 hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion → `0.8.x` agent-facing guardrails)
 - [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - `0.4.0` kickoff: parameter budget, typed conditions, conformance module, deferred audit fixes
+- [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md) - `0.4.2` candidate: port-feedback API additions (`Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind, output aliases, function matrix + typed function helpers, typed DML assignments)
+- [`docs/handoff-0.4.3.md`](docs/handoff-0.4.3.md) - `0.4.3` candidate (priority): scoped fields for nested queries/subqueries (derived-table handles, projection-aware fields, ambiguity checks)
+- [`docs/handoff-0.4.4.md`](docs/handoff-0.4.4.md) - `0.4.4` candidate: single-source schema/row mapping for JSON transports (struct-first or schema-first generation, `db`-tag map-row scanner + decoders)
 - [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) - security/performance audit of `0.3.7`, fixes in `0.3.8`, deferred `0.4.0` items
 - [`docs/codegen.md`](docs/codegen.md) - `cmd/squill-gen` specification and shipped `0.3.x` slices (JSON/DDL/live sources, type mapping, output contract, L0-L3 test layers)
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
@@ -321,9 +324,9 @@ embedded structs, pointer/`sql.Scanner` NULL fields), and
 
 Builders expose `Clone()` for template reuse (`base.Clone().Where(...)`), and
 `docs/roadmap.md` records the cross-language SQL-builder survey and the
-`0.2.x` → `0.7.0` handoff plan (`0.3.x` codegen, `0.4.0` pre-1.0 API hardening
+`0.2.x` → `0.8.x` handoff plan (`0.3.x` codegen, `0.4.x` pre-1.0 API hardening
 + conformance, `0.5.x` migrations, `0.6.0` SQL-first import/advisor, `0.7.0`
-dialect expansion).
+dialect expansion, `0.8.x` agent-facing guardrails as an idea).
 
 ## Notes
 
@@ -385,11 +388,30 @@ Next (ordered, each handed off before release):
   anchor (`SubInterval`, `pg.Ago`), `pg.AnyOf` for `= ANY($1)`,
   `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err` and the
   `*Expr` comparators; catalog back to 230/230 with 0 planned.
-- `0.4.0` - **pre-1.0 API hardening + conformance** (last window for breaking
-  changes): `Dialect.MaxParams()`/`MaxInList()` + `InsertBuilder.Chunked`,
-  typed `Where(...Expr)`, and real-engine conformance tests
-  (PostgreSQL/MySQL/SQLite per PR, Oracle nightly) plus `-race` and fuzzing in
-  CI. See [`docs/roadmap.md`](docs/roadmap.md).
+- `0.4.0` (**released**: `v0.4.0`) - additive pre-1.0 hardening: fail-closed
+  parameter budgets per dialect (optional `paramBudget`; no signature changes),
+  `Value.InChunked` + `InsertBuilder.Chunked`, and driver-free real-engine
+  conformance (generated scripts run by `psql`/`mysql`/`sqlite3` in CI, no Go
+  driver). The `Where(...Expr)` tightening was deferred, not scheduled. See
+  [`docs/roadmap.md`](docs/roadmap.md).
+- `0.4.1` (**released**: `v0.4.1`) - patch slice: `DB.Supports(f)` factory-level
+  capability accessor and a missing-dialect error instead of a nil-dialect
+  panic in `ToSQL`.
+- `0.4.2` (**candidate**, not tagged) - port-feedback API additions: positional
+  select refs (`Ordinal`), typed `Null[T]` literal, optional-filter helpers and
+  bind reuse, statement-kind metadata, typed output aliases, function matrix +
+  typed function helpers, typed DML assignments. See
+  [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md).
+- `0.4.3` (**candidate**, priority - next to implement; the release number is
+  assigned at handoff) - scoped fields for
+  nested queries/subqueries: derived-table alias handles, projection-aware
+  typed fields, optional build-time ambiguity checks. See
+  [`docs/handoff-0.4.3.md`](docs/handoff-0.4.3.md).
+- `0.4.4` (**candidate**, after 0.4.3) - single-source schema/row mapping for
+  JSON transports: struct-first or schema-first generation, `db`-tag
+  map-row scanner for `map[string]any` rows with custom decoders
+  (base64 bytea/timestamps); manual `NewField` stays supported. See
+  [`docs/handoff-0.4.4.md`](docs/handoff-0.4.4.md).
 - `0.5.x` - migration tools: cross-dialect portability/retargeting checks and
   schema/row copy driven by squill's own AST plus the capability matrix.
 - `0.6.0` - SQL-first import/advisor as an optional separate module: parse raw
@@ -397,5 +419,10 @@ Next (ordered, each handed off before release):
   unsupported constructs fail closed, never a silent transpile.
 - `0.7.0` - dialect expansion (SQL Server / MariaDB / DuckDB) through the
   custom-dialect builder.
+- `0.8.x` (**idea**, unscheduled) - agent-facing authoring and guardrails:
+  helper-first function catalog for editors/agents, static analyzer for
+  redundant `Func` strings / `Raw` misuse / unqualified nested fields /
+  dialect-tagged helpers, optional agentic/MCP query builder. See
+  [`docs/roadmap.md`](docs/roadmap.md).
 
 Run `go test ./...` from this directory.

@@ -2,9 +2,10 @@
 
 This document records the survey of SQL query builders across languages that
 informed the `0.2.x` core-completion slices, and the ordered handoff plan:
-`0.3.x` codegen, `0.4.0` pre-1.0 API hardening, `0.5.x` migration
-tools. Each release candidate is prepared on `main` and handed off for explicit
-approval before a tag is pushed.
+`0.3.x` codegen, `0.4.x` pre-1.0 hardening + conformance (candidates for
+`0.4.2`–`0.4.4` are specced), `0.5.x` migration tools. Each release candidate
+is prepared on `main` and handed off for explicit approval before a tag is
+pushed.
 
 ## Cross-language survey (snapshot 2026-12-21)
 
@@ -128,9 +129,18 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.11` | **Port follow-through**: unqualified columns (`C`/`NewUnqualifiedField`), interval arithmetic with an explicit anchor (`SubInterval`, `pg.Ago`, pg clock anchors), `pg.AnyOf` for `= ANY($1)`, `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err`, `*Expr` comparators; statement corpus moved out of the repo, catalog 230/230 | released (`v0.3.11`) |
 | `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked`, driver-free real-engine conformance (generated scripts, engine CLIs in CI). See the handoff below | released (`v0.4.0`) |
 | `0.4.1` | **Patch slice**: `DB.Supports(f)`, panic-free `ToSQL` on a zero-value builder (the README code fence had already been fixed in `0.2.x`) | released (`v0.4.1`) |
+| `0.4.2` | **Port-feedback API additions** (additive, candidate): positional select refs (`Ordinal`), typed `NULL` literal (`Null[T]`), optional-filter helpers + bind reuse, statement-kind metadata, typed output aliases, function matrix + typed function helpers, typed DML assignments. See [`handoff-0.4.2.md`](handoff-0.4.2.md) | candidate (scope only, not implemented) |
+| `0.4.3` | **Scoped fields for nested queries/subqueries** (additive, candidate): derived-table alias handles, projection-aware typed fields, optional build-time ambiguity check for unqualified columns across joins/nesting. See [`handoff-0.4.3.md`](handoff-0.4.3.md) | candidate (priority - next to implement; scope only) |
+| `0.4.4` | **Single-source schema/row mapping for JSON transports** (additive, candidate): struct-first or schema-first generation, `db`-tag map-row scanner for `map[string]any` rows with custom decoders (base64 bytea/timestamps), manual `NewField` stays supported. See [`handoff-0.4.4.md`](handoff-0.4.4.md) | candidate (scope only; after 0.4.3) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
+| `0.8.x` | **Agent-facing authoring / guardrails** (idea, unscheduled): helper-first function catalog for editors/agents, static analyzer for redundant `Func` strings / `Raw` misuse / unqualified nested fields / dialect-tagged helpers, optional agentic/MCP query builder. See the note below | idea (not scheduled) |
+
+Release numbers are **ship-order labels**, not a promise about file names: the
+priority candidate (`0.4.3`, scoped fields) takes the next free number when it
+is handed off, and the port-feedback batch is renumbered at that point. The
+handoff files keep content-based identities until a release is tagged.
 
 ### Handoff to `0.3.0` (codegen)
 
@@ -210,6 +220,172 @@ belongs in `0.3.x`), and `DB.Interpolate` (deferred — see takeaway 6 above).
 Patch-sized items that did not need a minor, shipped in `0.4.1`: `DB.Supports`
 and the zero-value `ToSQL` guard. The README code fence that was listed with
 them had already been fixed in `0.2.x`, so it is not part of the slice.
+
+### Candidate for `0.4.2` (port-feedback API additions, additive)
+
+Status: **candidate** - scope captured from the `apimicro-testing-hub` BAU
+analytics port (`internal/integration/database/bau_analytics.go`, 12 queries on
+squill `v0.3.11`); nothing implemented and nothing approved to tag. The
+operative spec is [`handoff-0.4.2.md`](handoff-0.4.2.md).
+
+The port finished with 8 `Raw` sites - 7 positional (`GROUP BY 1` / `ORDER BY 1
+DESC`) and 1 `NULL` literal - and parameter counts up from 3-5 to 11-25 because
+each literal is bound and each reused expression re-binds its constants. The
+transport also has to classify reads by `HasPrefix("SELECT")`.
+
+Candidate scope, in priority order (all additive; `Statement` itself is not
+changed). The handoff numbers these 2.1-2.8 and keeps optional-filter helpers
+(2.3) and bind reuse (2.4) as separate slices; they are one bullet here.
+
+1. `squill.Ordinal(n)` positional select reference - `GroupBy(Ordinal(1))`,
+   `OrderBy(Desc(Ordinal(1)))` - with a dialect cell for `GROUP BY` ordinals.
+   A builder-aware `GroupBySelect`/`OrderBySelect` that re-emits the nth
+   projection is the portable follow-up, but duplicates binds until item 3.
+2. `squill.Null[T]()` typed literal `NULL` (plus `Case[T].ElseNull()`), so
+   `CASE ... ELSE NULL` and nullable projections do not need `Raw("NULL")`.
+   Distinct from `Else(nil)`/`Val(nil)`, which bind a nil parameter.
+3. Optional-filter helpers (`OptionalEq`, `OptionalILikePrefix`) and an opt-in
+   bind-reuse mode / shared `Param(v)` for numbered-bind dialects, so the
+   `($n = '' OR col = $n)` idiom and repeated constants stop multiplying
+   parameters. `?` dialects stay byte-identical (two binds).
+4. `StatementKindOf(stmt)` / read-only metadata through an optional interface
+   (not a `Statement` change), so a transport does not have to guess read vs
+   write from the SQL prefix: a squill `WITH ... SELECT` is a read but
+   `HasPrefix("SELECT")` calls it a write.
+5. Typed output aliases (`Output[T]`) for outer `Where`/`OrderBy` references -
+   design spike only. An alias reference must not become a `GROUP BY`
+   resolution rule: PostgreSQL resolves a bare name to an input column first,
+   so `GROUP BY "service"` would group raw values instead of the
+   `COALESCE(NULLIF(service, ''), '(unknown)')` expression. The nested/subquery
+   scoping problem it touches continues as the `0.4.3` candidate below.
+6. Function matrix + typed helpers: core semantic helpers (`squill.Least`,
+   `squill.DateTrunc`, plus existing `Coalesce` and friends) rendered through a
+   per-dialect cell matrix next to `features.go` (`Native` / deterministic
+   `Emulated` / `None` fails closed), and dialect-only helpers (`pg.ToChar`,
+   `pg.JSONBArrayElementsText`, `pg.Concat`, ...) for functions with no
+   portable semantics, tagged so another factory rejects them. The matrix is a
+   gap register, not a name translator: PG `LEAST` ignores NULLs while SQLite
+   scalar `min(a,b)` and MySQL `LEAST` return NULL, and `concat`/`to_char`
+   differ per dialect too - so differing semantics go in the gap register with
+   a valid alternate, never a silent alias. `Func` stays the validated
+   long-tail escape hatch (outside the matrix); the same matrix feeds `0.5.x`
+   portability/retarget reports. `squill.Coalesce` already replaces the hub's
+   `Func("coalesce", ...)` line today.
+7. Typed DML assignments: field-based `Assignment` constructors
+   (`f.Assign(v)` / `f.AssignExpr(expr)`) feeding a new `Update.Assign(...)`,
+   insert rows and the existing upsert `DoUpdateSet`, plus field-based
+   `OnConflict`/`DoUpdate`/`Excluded` helpers. Today `Update.Set` and
+   `Assign` take `col string, val any`, so the hub's `user.go` updates call
+   `.Name()` and lose value type-checking and table ownership (five UPDATEs),
+   and `user_credential.go`'s upsert makes 22 `.Name()` calls across `Columns`,
+   `OnConflict` and `DoUpdateSet` (`Excluded[any]`), with `Columns`/`Values`
+   positionally coupled; `activity_log.go`'s insert adds 10 more `.Name()`
+   calls in a positional 10-column `Columns`/`Values` pair. Typed row/upsert
+   assignments and field-based `OnConflict`/`Excluded` cover them.
+
+Non-goals: changing `Raw` semantics; accepting bare `int` in
+`GroupBy`/`OrderBy`; an alias-based `GROUP BY` helper that ignores PostgreSQL
+precedence; breaking the `Statement` interface; any hub/db-rest-specific code
+in core.
+
+### Candidate for `0.4.3` (scoped fields for nested queries/subqueries, additive)
+
+Status: **candidate** - scope only, not implemented, not approved to tag. The
+operative spec is [`handoff-0.4.3.md`](handoff-0.4.3.md).
+
+The same hub port left ~14 `NewUnqualifiedField` references to the deduped
+subquery (`FROM (...) AS "d"`). That works only while the outer query has a
+single FROM source: any join, second derived table, correlated outer reference
+or extra nesting makes the names ambiguous, and the server rejects it at
+execution rather than the builder at render (`TestUnqualifiedFieldIsAmbiguousInJoins`
+pins today's lenient rendering). `Subquery(q, "d")` returns only `Expr`, so
+there is no alias-qualified field handle like `Table.As(alias)` or
+`CTE.Ref()`.
+
+Candidate scope (additive; `NewUnqualifiedField` rendering and `Subquery` stay
+as they are):
+
+1. Derived-table alias handle, e.g. `d := squill.SubqueryAs(q, "d")` (name TBD),
+   usable in `From(d)` and `d.Field[T]("col")` -> `"d"."col"` (quoted per
+   dialect; Oracle alias without `AS` as today). Removes the ambiguity without
+   string-built SQL.
+2. Projection-aware typed fields: look up a column against the subquery's own
+   select list (`As` aliases and bare `Field`s) and fail closed on unknown
+   names; `T` stays the caller's declaration, because a `Field[T]` erases `T` at
+   the `Expr` boundary and there is no expression type inference to cross-check
+   it. CTE `Ref()` gains the same field helper, honouring `.Columns(...)` when
+   declared.
+3. Build-time ambiguity check (design decision): the builder knows how many
+   relations are in scope. Decide between a strict mode that rejects an
+   unqualified `NewUnqualifiedField` when a statement has joins / multiple
+   sources / nested scopes, and keeping the lenient default while documenting
+   scoped handles as the nested-query rule. Existing single-table
+   UPDATE/`RETURNING` usages must keep rendering unqualified.
+4. Document the nested-scope rule: one relation in scope may use unqualified
+   names; subquery outputs and correlated references use the alias/table handle;
+   `RETURNING` stays unqualified by design.
+
+Non-goals: auto-qualifying existing `NewUnqualifiedField` (changes SQL text and
+cannot pick the right scope for correlated references); changing `Subquery`'s
+signature; parsing SQL or introspecting schemas.
+
+### Candidate for `0.4.4` (single-source schema/row mapping for JSON transports, additive)
+
+Status: **candidate** - scope only, sequenced after `0.4.3`. The operative spec
+is [`handoff-0.4.4.md`](handoff-0.4.4.md).
+
+The hub `user_credential.go` keeps the same table shape three times: hand
+`credCol*` `NewField`s, the hand `CredentialRow` struct, and
+`mapCredentialRow` string keys. `cmd/squill-gen -rows` already emits
+`schema.go` + `rows.go`, but rendered rows target `exec.StructScan` over
+`database/sql`, not db-rest JSON `map[string]any` rows (base64 bytea envelopes,
+string timestamps). Scope: keep both authoring styles valid (generate schema
+from a `db`-tagged struct or schema-first from DDL/DSN; manual `NewField`
+stays supported), and add a stdlib-only `db`-tag map-row scanner with custom
+field decoders so `CredentialRow`/`mapCredentialRow` collapse without an ORM or
+runtime reflection for query building.
+
+### Later idea - agent-facing authoring / guardrails (unscheduled)
+
+Motivation from the same hub port: an agent translated
+`COALESCE(SUM(COALESCE(retry,0)), 0)` into
+`squill.Func[int64]("coalesce", squill.Sum(squill.Coalesce(bauOutRetry, 0)), int64(0))`
+on the line right after it had already used `squill.Coalesce(...)`. The typed
+helper exists (`squill.Coalesce(squill.Sum(...).Value, int64(0))`) but the
+escape hatch was easier to reach than discovering the helper and the `.Value`
+rule. The 0.4.2 function matrix is the first step (one helper per semantic
+function + per-dialect cells); this idea captures the authoring/guardrail layer
+after 0.5-0.7:
+
+- Static analyzer (`go/analysis` / vet-style, optional separate module): flag
+  `Func("coalesce", ...)` and other names that have a semantic helper, `Raw`
+  SQL not provably constant, dialect-only helpers used with another factory,
+  unqualified fields in multi-source/nested statements (0.4.3), string column
+  literals in `Set` / `Columns` / `OnConflict` / `DoUpdate` / `Assign` /
+  `Excluded` where a typed `NewField` exists (0.4.2 typed DML assignments; the
+  interim bridge is `.Name()`, as in the hub's `user.go`), functions whose
+  target dialect cell is `SupportNone`, and `HasPrefix("SELECT")`-style
+  read/write guessing in transport code. Gap-register entries supply a
+  suggested valid alternate for manual application (never an automatic
+  rewrite).
+- Machine-readable helper/function catalog generated from the 0.4.2 matrix +
+  `catalog/functions/*.json`; a short helper-first playbook/skill for service
+  repos so agents pick `Coalesce` / `Least` / ... instead of `Func[...]("name")`.
+- Builder-mutation guardrail: builders are mutable fluent receivers, so a
+  shared/template base reused as `base.Where(x)` / `base.Where(y)` accumulates
+  both predicates (and races across requests). Playbook/analyzer rule: build
+  fresh inside the request, or `base.Clone()` per derivation when a template is
+  genuinely shared; flag package-level/constructor builders mutated in more
+  than one place. The hub's `ListUsersWithRoles` is correct as written (fresh
+  local builder, no Clone needed). Copy-on-write `With...` methods can be
+  evaluated later if the mutation trap keeps biting.
+- Single-source schema/row assets moved to the `0.4.4` candidate above.
+- Optional agentic/MCP builder or CLI that composes squill statements through
+  the semantic helpers and reports unsupported cells, instead of emitting raw
+  strings.
+
+Non-goals: natural-language SQL generation in core, any runtime agent
+dependency, and removing `Func`/`Raw` as documented escape hatches.
 
 Rules: catalog has no silently-missing construct (230/230 implemented); every dialect-specific
 behavior is a `features.go` cell with

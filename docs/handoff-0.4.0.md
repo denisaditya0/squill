@@ -11,7 +11,7 @@ does not relax any rule there.
 | Item | State |
 |---|---|
 | Latest release | `v0.4.1` (tag + GitHub Release, body byte-identical); all `v0.3.0`–`v0.4.1` published |
-| In progress | none — `0.4.0` and the `0.4.1` patch slice are released; `0.5.x` migrations are next |
+| In progress | none — `0.4.0` and the `0.4.1` patch slice are released; `0.4.2` (port-feedback API additions) and `0.4.4` (single-source schema/row mapping for JSON transports) are scoped candidates, and `0.4.3` (scoped fields for nested queries) is the priority candidate; `0.5.x` migrations are after them |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
