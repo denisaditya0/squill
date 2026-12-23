@@ -86,7 +86,9 @@ Shipped as name validation only: `DerivedTable.Field` and `CTE.Field` check the
 name against a builder projection (`As` aliases, bare fields, aliased
 subqueries) or a CTE's declared `Columns(...)`, and fail closed at `ToSQL` with
 the available names. `T` stays the caller's declaration, as documented below;
-`As[T]`/`Output[T]` (the typed alias item 2.6) is still open.
+`As[T]`/`Output[T]` (the typed alias item 2.6) is still open there. The
+single-alias typed form landed in `0.4.3` as `AsOutput[T](expr, alias)`
+(`Output[T]` embeds `Value[T]` as an identifier reference to the alias).
 
 - Let a select builder expose typed output fields, e.g. via `Output[T]` from
   `As[T](expr, alias)` (shared with `0.4.2` item 2.6) or

@@ -65,7 +65,7 @@ panicking.
 ### SELECT
 | Clause | Method(s) | Status | Notes |
 |---|---|---|---|
-| Projections | `Select`, `Columns`, `As(expr, alias)` | ✅ | typed fields, `Raw`, strings, subqueries |
+| Projections | `Select`, `Columns`, `As(expr, alias)`, `AsOutput[T](expr, alias)` | ✅ | typed fields, `Raw`, strings, subqueries |
 | `DISTINCT` | `Distinct()` | ✅ | |
 | `FROM` | `From(tables...)` | ✅ | `*Table`, `Subquery(q, alias)`, raw string |
 | Joins | `InnerJoin`, `LeftJoin`, `RightJoin`, `FullJoin`, `CrossJoin` (+ `*JoinUsing(target, cols...)`, `NaturalJoin`, `NaturalLeftJoin`, `NaturalRightJoin`, `NaturalFullJoin`) | ✅ | `(target, on...)`; `on` = Expr / string / nil, ANDed; `USING (cols)` quotes identifiers; `NATURAL` joins supported by all built-in dialects; right/full follow their feature cells; unsupported → `*UnsupportedError` |
@@ -150,6 +150,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 |---|---|---|---|
 | Table | `T(name)` / `NewTable(name)` / `TIn(schema, name)`, `t.InSchema(schema)`, `t.As(alias)`, `t.Col(name)`, `C(name)` / `NewUnqualifiedField[T](name)` (unqualified, for set-returning-function output and single-table statements), `t.Name()`, `t.Schema()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle; schema-qualified tables render `"schema"."table"` and qualify columns as `"schema"."table"."col"` (or the alias when set) |
 | Typed value | `Value[T]`, `NewField[T](table, "col")`, `NewValue[T](expr)` | ✅ | `Field[T]` = `Value[T]`; predicates check `T` |
+| Typed output alias | `AsOutput[T](expr, alias)` -> `Output[T]` (`.Projection()`, `.Alias()`, `.Name()`) | ✅ | embeds `Value[T]` as a **quoted identifier reference** to the select alias (never expands to the expression: `Select(o)` renders `"alias"`); `Projection()` renders `expr AS "alias"` for the inner SELECT; outer `Where`/`OrderBy` over a single-source derived table replaces `NewUnqualifiedField[any]`; `WHERE`/`HAVING` cannot rely on a select alias on servers that reject it, `GROUP BY` does not resolve to it (PostgreSQL prefers an input column), and multiple sources make it ambiguous (use `SubqueryAs(...).Field[T]`/`CTE.Field[T]`); empty alias and zero value fail closed at `ToSQL` |
 | Checked column | `NewFieldChecked[T](table, "col", SQLType)`: `SQLInt2`/`SQLInt4`/`SQLInt8`, `SQLUint8`/`SQLUint16`/`SQLUint24`/`SQLUint32`/`SQLUint64`, `SQLVarchar(n)`, `SQLChar(n)` | ✅ | optional SQL-domain metadata: typed predicates (`Eq`/`Ne`/`Gt`/`Gte`/`Lt`/`Lte`, `In`/`NotIn`/`InChunked`, `Between`/`NotBetween`, `IsDistinctFrom`/`IsNotDistinctFrom`) validate the bound value at `ToSQL` and fail closed naming the column and SQL type (never the bound value); non-integer/non-text values fail closed and unchecked fields are unchanged; `numeric(p,s)` is not modelled |
 | Comparison predicates | `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte` | ✅ | bind `T` value |
 | Comparisons | `EqField`, `NeField`, `EqExpr` | ✅ | joins / correlated subqueries / any typed value |

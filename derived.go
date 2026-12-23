@@ -162,6 +162,8 @@ func concreteName(e Expr) (string, bool) {
 		return x.name, true
 	case subqueryExpr:
 		return x.alias, true
+	case outputRefExpr:
+		return x.alias, true
 	case rawExpr:
 		if n := rawProjectionName(x.s); n != "" {
 			return n, true

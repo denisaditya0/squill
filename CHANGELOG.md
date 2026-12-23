@@ -15,6 +15,17 @@ Additive except one fail-closed hardening (foreign dialect helpers).
 
 ### Added
 
+- **Typed output aliases** - `AsOutput[T](expr, alias)` returns
+  `Output[T]`, a typed handle embedding `Value[T]` as an identifier reference
+  to the select-list alias (for outer `Where`/`OrderBy` references on a
+  single-source derived read, replacing `NewUnqualifiedField`, and same-SELECT
+  `ORDER BY`). `Projection()` renders `expr AS "alias"`; `Alias()`/`Name()`
+  return the alias. The handle never expands to the expression (it is always the
+  quoted alias), never changes `GROUP BY` resolution, and fails closed for an
+  empty alias or zero value. Documented caveats: `GROUP BY` prefers an input
+  column on PostgreSQL, `WHERE`/`HAVING` cannot rely on a select alias on
+  servers that reject it, and multiple sources make the unqualified reference
+  ambiguous.
 - **Typed DML assignments** - field-built `Assignment` descriptors:
   `f.Assign(v)` (bound, T-checked, checked-domain validated),
   `f.AssignExpr(expr)`, `f.ExcludedAssign()` and `ExcludedField(f)`. New

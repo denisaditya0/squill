@@ -114,7 +114,7 @@ accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
 - [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.8.x` plan (`0.3.x` codegen → `0.4.x` pre-1.0 hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion → `0.8.x` agent-facing guardrails)
 - [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - `0.4.0` kickoff: parameter budget, typed conditions, conformance module, deferred audit fixes
-- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) - `0.4.2` candidate: port-feedback API additions (`Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind, output aliases) plus in-scope `Cast`/`Op` hardening (2.10-2.11) and deferred 2.7-2.9 function matrix / typed DML assignments / checked column metadata
+- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) - port-feedback API additions: `0.4.2` shipped the `Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind and `Cast`/`Op` hardening work (2.1-2.5, 2.10-2.11); 2.6 output aliases, 2.8 typed DML assignments and 2.9 checked column metadata landed in `0.4.3`, with 2.7 function matrix still open
 - [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md) - `0.4.3` candidate (priority): scoped fields for nested queries/subqueries (derived-table handles, projection-aware fields, ambiguity checks)
 - [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md) - `0.4.4` candidate: single-source schema/row mapping for JSON transports (struct-first or schema-first generation, `db`-tag map-row scanner + decoders)
 - [`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md) - `0.4.5` candidate (security-gated, unscheduled): literal/raw SQL rendering `ToRawSQL` via an inline dialect render mode
@@ -407,7 +407,8 @@ Next (ordered, each handed off before release):
   See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.1-2.5,
   §2.10-2.11 and [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
 - `0.4.3` (**candidate**, in progress - dialect helper ownership, checked
-  column metadata and typed DML assignments landed; 2.6-2.7 open) - typed output aliases + function matrix + typed DML
+  column metadata, typed DML assignments and typed output aliases landed; 2.7
+  function matrix open) - typed output aliases + function matrix + typed DML
   assignments + checked column metadata (deferred from the port batch; 2.6-2.9):
   `Output[T]` aliases, per-dialect cells for core semantic helpers,
   dialect-owned helper enforcement, typed

@@ -11,7 +11,7 @@ does not relax any rule there.
 | Item | State |
 |---|---|
 | Latest release | `v0.4.2` (tag + GitHub Release, body byte-identical); all `v0.3.0`-`v0.4.2` published |
-| In progress | `0.4.3` in progress — **dialect helper ownership, checked column metadata and typed DML assignments landed**; typed output aliases (`Output[T]`) and the function matrix open. `0.4.4` (single-source row mapping) and the security-gated `0.4.5` (literal SQL) follow. `0.4.0`-`0.4.2` released |
+| In progress | `0.4.3` in progress - **dialect helper ownership, checked column metadata, typed DML assignments and typed output aliases (`AsOutput[T]`/`Output[T]`) landed**; the function matrix is open. `0.4.4` (single-source row mapping) and the security-gated `0.4.5` (literal SQL) follow. `0.4.0`-`0.4.2` released |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |

@@ -6,8 +6,10 @@ landed in the release. Additive except the fail-closed hardening in 2.10/2.11;
 no change to the `Statement` interface (`{ToSQL() (string, []any, error)}`).
 **2.6** (typed output aliases, `Output[T]`), **2.7** (function matrix), **2.8**
 (typed DML assignments) and **2.9** (checked column metadata / value ranges)
-are **deferred to `0.4.3`**; new report items go to `0.4.3` or later too. See the
-per-item notes for the shipped decisions.
+were **deferred to `0.4.3`**: 2.6, 2.8 and 2.9 have **landed on `main` for
+`0.4.3`**, and 2.7 (function matrix) is the one item still open. New report
+items go to `0.4.3` or later too. See the per-item notes for the shipped
+decisions.
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -205,23 +207,40 @@ func StatementKindOf(stmt Statement) StatementKind
   the statement instead of `HasPrefix("SELECT")`, removing the `WITH` trap
   before CTE migrations.
 
-### 2.6 Typed output aliases (stretch, design spike) - **deferred to `0.4.3`**
+### 2.6 Typed output aliases - **in scope for `0.4.3`** - **landed on `main`**
 
-- Hub outer queries hand-declare `NewUnqualifiedField[any]("last_seen")`
-  because `As(expr, alias)` returns only `Expr`.
-- Possible shape: `Output[T]` returned from a typed alias helper, carrying the
-  type and the alias for outer `Where`/`OrderBy` references on the wrapping
-  select.
-- Constraint: an output reference must remain an identifier reference and must
-  not become a `GROUP BY` resolution rule. PostgreSQL resolves a bare name in
-  `GROUP BY` to an input column first, so
+Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
+
+- `Output[T]` embeds `Value[T]` as an **identifier reference** to the output
+  column (the dialect-quoted alias), so predicates and ordering compose with it
+  (`total.Gt(int64(10))`, `Desc(total)`, `EqExpr`, ...). It never expands to the
+  aliased expression: `Select(total)` renders `"total"`.
+- `Projection()` returns `x AS "alias"` (the same SQL as `As(x, alias)`) for the
+  inner SELECT; `Alias()`/`Name()` return the alias. The alias is a code-level
+  identifier (quoted, never user input); an empty alias fails closed at `ToSQL`
+  and the zero value fails closed.
+- Outer-query use on a single-source derived table replaces
+  `NewUnqualifiedField[any]("last_seen")`, e.g.
+  `d := SubqueryAs(inner, "d"); db.Select(d.Field[int64]("user_id")).From(d).Where(total.Gt(int64(10))).OrderBy(Desc(total))`.
+  Like any unqualified reference, it becomes ambiguous with multiple sources;
+  use `SubqueryAs(...).Field[T]` / `CTE.Field[T]` there. `SELECT` over the handle
+  is also named for scoped-field validation.
+- Documented caveats: `WHERE`/`HAVING` cannot rely on a select alias on servers
+  that reject it (use `Projection()`'s underlying expression in the same
+  SELECT); a plain identifier reference does not make `GROUP BY` resolve to the
+  output alias.
+- Constraint (unchanged and enforced by design): an output reference must remain
+  an identifier reference and must not become a `GROUP BY` resolution rule.
+  PostgreSQL resolves a bare name in `GROUP BY` to an input column first, so
   `COALESCE(NULLIF(service, ''), '(unknown)') AS "service"` grouped by
   `"service"` would group raw `''`/`NULL` values instead of the coalesced
   expression. Document this sharply if the node is added.
-- Stretch: may be dropped or deferred without affecting 2.1-2.5. The
-  nested/subquery side of this design (derived-table alias handles,
-  projection-aware fields, ambiguity checks) is the scoped-fields scope shipping
-  in the same `0.4.2` release:
+- Tests in `output_alias_test.go`: `Projection()` parity with `As` on all five
+  dialects, same-SELECT `ORDER BY` through the reference, outer derived-table
+  `WHERE`/`ORDER BY` (replacing `NewUnqualifiedField`), per-dialect quoting,
+  identifier-only rendering and derived naming, empty alias / zero value
+  fail-closed. The nested/subquery side (derived-table alias handles,
+  projection-aware fields, ambiguity checks) lives in
   [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
 ### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **deferred to `0.4.3`**
