@@ -17,5 +17,5 @@ import (
 //     express it at all - use Field.In(...) there, which binds one parameter
 //     per value and means the same thing.
 func AnyOf[T any](v squill.Value[T], vals []T) squill.Expr {
-	return squill.Op(v, "=", squill.Func[any]("ANY", vals))
+	return own("pg.AnyOf", squill.Op(v, "=", squill.Func[any]("ANY", vals)))
 }

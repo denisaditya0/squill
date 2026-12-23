@@ -20,7 +20,7 @@ func ToDate(v any, format string) squill.Value[time.Time] {
 		return squill.NewValue[time.Time](squill.Err(
 			errors.New("oracle.ToDate: format model must be non-empty and use only A-Z a-z 0-9 space - / : . , (got " + format + ")")))
 	}
-	return squill.Func[time.Time]("TO_DATE", v, squill.Raw("'"+format+"'"))
+	return squill.NewValue[time.Time](own("oracle.ToDate", squill.Func[time.Time]("TO_DATE", v, squill.Raw("'"+format+"'"))))
 }
 
 // ValidDateFormat reports whether format is safe to inline as a TO_DATE model

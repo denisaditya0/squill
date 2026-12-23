@@ -5,7 +5,12 @@ How squill keeps dialect-only SQL (`pg.JSONGet`, `oracle.ToDate`, `mysql.Ago`,
 [`reference.md`](reference.md) §4/§6 (portable expressions and the capability
 matrix) and is policy for any dialect package added in `0.7.0`+.
 
-## 1. Why: helpers have no dialect identity today
+Status: **implemented for `0.4.3`** — `Owned`/`DialectMismatchError` in
+`owned.go`, a per-package `owned.go` wrapper, and all 42 helpers wrapped with
+`ownership_test.go` tables per package. §1 describes the problem as it was
+before the retrofit.
+
+## 1. Why: helpers had no dialect identity
 
 A dialect helper is an ordinary core node built from `Op`/`Func`/`Keyword`/
 `Raw`/`Value`. Nothing records which dialect's syntax it emits, so a statement
@@ -69,9 +74,10 @@ type ownedExpr struct {
 }
 ```
 
-`ownedExpr.writeSQL` compares the render dialect with the owner **by identity**
-(the built-ins are package variables, so `pg.Default.Dialect()` and
-`squill.New(squill.Postgres)` are the same value) and fails closed otherwise:
+`ownedExpr.writeSQL` matches the render dialect to the owner by **built-in
+family** (PostgreSQL, MySQL, SQLite, and Oracle 12c/11g as one `oracle` family,
+because the `oracle` package serves both factories) and by **instance identity**
+for a dialect built with `NewDialect`; anything else fails closed:
 
 ```go
 type DialectMismatchError struct {
@@ -86,9 +92,12 @@ type DialectMismatchError struct {
   cell would let one dialect claim another's syntax, which is exactly the bug.
 - Not an `UnsupportedError`: there is no `Feature` to point at, and callers
   should be able to `errors.As` the ownership failure specifically.
-- A rebuilt-but-equivalent dialect (a second `NewDialect("postgresql")` instance)
-  does not match and fails closed. Use the package `Default`/built-in value, as
-  every example does; document it in the error text.
+- A rebuilt-but-equivalent custom dialect (a `NewDialect("postgresql")`
+  instance) does not match a built-in owner and fails closed; a `NewDialect`
+  owner matches only its own instance. Use the built-in value, as every
+  example does.
+- `oracle` helpers work through both `oracle.Default`/`V12` and `oracle.V11`;
+  the error still reports the owner as the package `Default` (`oracle (12c+)`).
 - Owner rendering stays byte-identical: the node delegates after the check, so
   SQL/args are unchanged for correct use.
 
@@ -129,6 +138,11 @@ path beyond a type assertion and a pointer compare per owned node).
 
 ## 5. Tests and retrofit
 
+- Retrofit status: **landed on `main` for `0.4.3`** — `owned.go`
+  (`Owned`, `DialectMismatchError`), per-package `owned.go` (`own`), every
+  helper wrapped, and a `ownership_test.go` table per package covering all
+  helpers × the five built-in dialects, plus `owned_test.go` for the family,
+  custom-dialect and invalid-argument cases.
 - Per package, a table of every helper × all five factories: the owner renders
   today's SQL byte-for-byte, every other factory returns
   `*DialectMismatchError` naming helper, owner and render dialect; one

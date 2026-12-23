@@ -20,11 +20,11 @@ func jsonPathLiteral(path string) string {
 // requires a literal path (ORA-40454 for bind variables), so it must be a
 // code-level constant, never user input; single quotes are doubled.
 func JSONValue(doc any, path string) squill.Value[string] {
-	return squill.Func[string]("JSON_VALUE", doc, squill.Raw(jsonPathLiteral(path)))
+	return squill.NewValue[string](own("oracle.JSONValue", squill.Func[string]("JSON_VALUE", doc, squill.Raw(jsonPathLiteral(path)))))
 }
 
 // JSONQuery renders JSON_QUERY(doc, 'path') (Oracle 12c+). The path follows the
 // same literal rule as JSONValue.
 func JSONQuery(doc any, path string) squill.Value[any] {
-	return squill.Func[any]("JSON_QUERY", doc, squill.Raw(jsonPathLiteral(path)))
+	return squill.NewValue[any](own("oracle.JSONQuery", squill.Func[any]("JSON_QUERY", doc, squill.Raw(jsonPathLiteral(path)))))
 }

@@ -24,7 +24,7 @@ var modifierWords = map[squill.IntervalUnit]string{
 // The value is SQLite's text timestamp; use a driver/scan target that parses
 // it when scanning into time.Time.
 func Now() squill.Value[time.Time] {
-	return squill.Keyword[time.Time]("CURRENT_TIMESTAMP")
+	return squill.NewValue[time.Time](own("sqlite.Now", squill.Keyword[time.Time]("CURRENT_TIMESTAMP")))
 }
 
 // Ago returns a timestamp n <unit> in the past as SQLite expressions have to
@@ -39,7 +39,7 @@ func Ago(n uint64, unit squill.IntervalUnit) squill.Value[time.Time] {
 		return squill.NewValue[time.Time](squill.Err(fmt.Errorf(
 			"sqlite.Ago: interval unit %q is not one of YEAR/MONTH/DAY/HOUR/MINUTE/SECOND", unit)))
 	}
-	return squill.NewValue[time.Time](squill.Func[time.Time]("datetime",
+	return squill.NewValue[time.Time](own("sqlite.Ago", squill.Func[time.Time]("datetime",
 		squill.Raw("'now'"),
-		squill.Raw(fmt.Sprintf("'-%d %s'", n, word))))
+		squill.Raw(fmt.Sprintf("'-%d %s'", n, word)))))
 }

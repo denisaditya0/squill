@@ -7,6 +7,31 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [Unreleased]
+
+`0.4.3` is in progress: typed output aliases, function matrix, typed DML
+assignments, checked column metadata and dialect-helper ownership enforcement.
+Additive except one fail-closed hardening (foreign dialect helpers).
+
+### Changed
+
+- **Dialect helpers fail closed on the wrong factory** - every helper in `pg`,
+  `mysql`, `sqlite` and `oracle` now carries its owning dialect family. Rendering
+  it through another dialect's factory returns `*squill.DialectMismatchError`
+  (naming the helper, owner and render dialect) with empty SQL/args instead of
+  emitting foreign SQL - e.g. `pg.Now` in a MySQL statement, or `oracle.ToDate`
+  rendered for PostgreSQL, where a same-named `to_date` would otherwise resolve
+  with different semantics. `oracle` helpers work through both Oracle 12c and
+  11g; a `NewDialect` dialect never matches a built-in helper; owner-factory
+  SQL/args are byte-identical. See `docs/dialect-ownership.md`.
+
+### Internal
+
+- `owned.go` (`Owned`, `DialectMismatchError`), a per-package `owned.go`, all 42
+  dialect helpers wrapped, `ownership_test.go` tables (each helper x five
+  built-ins) and `owned_test.go` (family, custom-dialect and invalid-argument
+  cases).
+
 ## [0.4.2] - 2026-12-23
 
 `0.4.2` is the additive feature-and-hardening slice: port-feedback additions plus

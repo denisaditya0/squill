@@ -13,5 +13,5 @@ import "github.com/denisaditya0/squill"
 // xmax is PostgreSQL's deleting-transaction id; an inserted row has none, an
 // updated row has the transaction that replaced the old version.
 func WasInserted() squill.Value[bool] {
-	return squill.NewValue[bool](squill.Op(squill.Raw("xmax"), "=", squill.Raw("0")))
+	return squill.NewValue[bool](own("pg.WasInserted", squill.Op(squill.Raw("xmax"), "=", squill.Raw("0"))))
 }

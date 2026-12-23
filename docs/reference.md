@@ -224,6 +224,12 @@ Clone `CTE` definitions too if you mutate `.Materialized()`/columns per query.
 
 ### Dialect expressions and operators
 
+- **Ownership**: every helper in the `pg`, `mysql`, `sqlite` and `oracle`
+  packages is dialect-owned. Rendering one through another dialect's factory
+  fails closed with `*squill.DialectMismatchError` naming the helper, owner and
+  render dialect (never foreign SQL); the `oracle` package serves both Oracle
+  12c and 11g, and a `NewDialect` dialect never matches a built-in helper. See
+  [`dialect-ownership.md`](dialect-ownership.md).
 - **`Op(lhs, op, rhs)`** renders `(lhs <op> rhs)` with a validated, code-constant
   operator token (`->>`, `@>`, `~`, `&&`, ...). The token allowlists safe
   operator characters and rejects whitespace, quotes, semicolons and comment
