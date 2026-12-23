@@ -2,7 +2,7 @@
 
 Status: **candidate** - **priority scope for the next release**, shipping
 together with the port-feedback batch in
-[`handoff-0.4.2.md`](handoff-0.4.2.md) items 2.1-2.6. The release number is
+[`handoff-port-feedback.md`](handoff-port-feedback.md) items 2.1-2.6. The release number is
 assigned at handoff; this document's file name is a content label, not a
 release promise. Nothing implemented, nothing tagged until approved. Additive:
 `NewUnqualifiedField` keeps rendering as it does today and `Subquery(q, alias)`

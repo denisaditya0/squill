@@ -1,12 +1,13 @@
 # Handoff - port-feedback API additions (candidate, planned for `0.4.2`)
 
 Status: **candidate** - planned release scope is items 2.1-2.6, shipping together
-with the scoped-fields batch in [`handoff-0.4.3.md`](handoff-0.4.3.md) (the
-priority scope). Items 2.7 (function matrix) and 2.8 (typed DML assignments) are
-**deferred to `0.4.3`** - they are not patch-sized and should get their own
-handoff when picked up. Nothing is implemented and nothing is tagged until
-explicitly approved. Additive: no existing signature changes and no change to
-the `Statement` interface (`{ToSQL() (string, []any, error)}`).
+with the scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md) (the
+priority scope). Items 2.7 (function matrix), 2.8 (typed DML assignments) and
+2.9 (checked column metadata / value ranges) are **deferred to `0.4.3`** - they
+are not patch-sized and should get their own handoff when picked up. Nothing is
+implemented and nothing is tagged until explicitly approved. Additive: no
+existing signature changes and no change to the `Statement` interface
+(`{ToSQL() (string, []any, error)}`).
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -210,7 +211,7 @@ func StatementKindOf(stmt Statement) StatementKind
   nested/subquery side of this design (derived-table alias handles,
   projection-aware fields, ambiguity checks) is the scoped-fields scope shipping
   in the same `0.4.2` release:
-  [`handoff-0.4.3.md`](handoff-0.4.3.md).
+  [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
 ### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **deferred to `0.4.3`**
 
@@ -453,6 +454,52 @@ q := pg.Update(usersTbl).
   `Columns`, `OnConflict`, `DoUpdate`, `Assign`, `Excluded` when a typed
   `NewField` with the same column name exists; prefer the typed assignment (or
   `.Name()` in the interim).
+
+### 2.9 Checked column metadata / value ranges - **deferred to `0.4.3`**
+
+Hand-written fields lose the real column width: the hub declares
+`NewField[int64]` (e.g. `retry` in `bau_analytics.go`) even where the column is
+likely `integer`/`int4`, so a value above 2^31-1 compiles and is only rejected
+by PostgreSQL at execution (or silently truncated by MySQL in non-strict mode).
+`Field[T]` currently carries only the Go type `T` and table/column name -
+`columnNode` has no SQL type metadata.
+
+Codegen already reflects the real column type through the type maps
+(`catalog/codegen/postgresql.json`: `smallint/int2` -> `int16`,
+`integer/int4/serial` -> `int32`, `bigint/int8` -> `int64`; MySQL
+`tinyint/smallint/mediumint/int/bigint` -> `int8/int16/int32/int32/int64`;
+SQLite `integer/int/bigint` -> `int64`; Oracle `number/integer` -> `string`,
+so no integer range there). Candidate: optional SQL-type metadata on a field
+(explicit checked constructor or generated `schema.go` carrying the type-map
+entry) so squill can fail closed at `ToSQL` when a bound value is out of range
+for the actual column:
+
+```go
+// optional metadata (name TBD), or emitted by squill-gen; a new constructor,
+// because adding a parameter to NewField would break existing call sites
+retry := squill.NewFieldChecked[int32](tbl, "retry", squill.SQLInt4)
+// retry.Eq(math.MaxInt64) -> compile error (int64 vs int32)
+// the Go type may be wider than the column: the SQL type still checks the value
+wider := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
+// wider.Eq(5_000_000_000)
+//   -> ToSQL error: value 5000000000 out of range for integer column ... (int4)
+```
+
+- Validate on the typed paths where the value is linked to the field:
+  `Field.Eq/Ne/Gt/Gte/Lt/Lte/In/Between`, `Val` if associated, and the §2.8
+  typed assignments (`f.Assign(v)` / `AssignExpr` skipped when the RHS is an
+  expression). Untyped `Values(...)`, `Set(col string, any)` and raw
+  `Func`/expression results have no column link and remain server-checked.
+- Scope of checks: integer widths (int2/int4/int8, unsigned variants where the
+  dialect/type map records them), optionally varchar/char length and
+  numeric(p,s) syntax/scale; only where metadata is known. No metadata ->
+  unchanged behaviour (additive), never guess.
+- Out-of-range is a render error from `ToSQL` naming column, expected SQL type
+  and value (fail closed, like the parameter budget); no panic and no silent
+  truncation. Dialect differences (SQLite INTEGER is 64-bit; Oracle NUMBER maps
+  to string) come from the dialect type map/cells, not from `d.Name()` checks.
+- Not in scope: CHECK/FK/NOT NULL constraint enforcement, evaluating
+  expressions at build time, validating values that come from other columns.
 
 ## 3. Non-goals
 

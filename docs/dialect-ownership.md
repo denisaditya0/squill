@@ -119,7 +119,7 @@ path beyond a type assertion and a pointer compare per owned node).
    dialect (`LEAST`/`min`, `to_char`/`DATE_FORMAT`, `TO_DATE`/`to_date`). If the
    semantics can be pinned, add an explicit core helper with cells; otherwise
    keep the helper dialect-only and record the gap/alternate (see
-   [`handoff-0.4.2.md`](handoff-0.4.2.md) §2.7).
+   [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.7).
 4. Custom dialects built with `NewDialect` cannot claim a built-in helper (the
    owner identity never matches); they compose core nodes or `Func`. This is by
    design and needs no public cell hook.

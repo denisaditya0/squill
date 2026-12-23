@@ -1,8 +1,9 @@
-# Handoff to `0.4.4` (candidate) - single-source schema/row mapping for JSON transports
+# Handoff - single-source schema/row mapping for JSON transports (candidate, planned for `0.4.4`)
 
 Status: **candidate** - scope only, not implemented, no tag until explicitly
-approved. Sequencing: after `0.4.3` (scoped fields for nested
-queries/subqueries, the current priority); independent of `0.4.2`.
+approved. Sequenced after the `0.4.3` batch (function matrix, typed DML
+assignments, checked column metadata); independent of the port-feedback and
+scoped-fields work shipping in `0.4.2`.
 
 ## 1. Motivation
 

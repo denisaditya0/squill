@@ -114,9 +114,9 @@ accepted Go 1.24). Release history: [`CHANGELOG.md`](CHANGELOG.md).
 - [`docs/reference.md`](docs/reference.md) - public surface map (statements → clauses → expressions → functions) and coverage map
 - [`docs/roadmap.md`](docs/roadmap.md) - cross-language SQL-builder survey and the ordered `0.2.x` → `0.8.x` plan (`0.3.x` codegen → `0.4.x` pre-1.0 hardening + conformance → `0.5.x` migrations → `0.6.0` SQL-first import/advisor → `0.7.0` dialect expansion → `0.8.x` agent-facing guardrails)
 - [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) - `0.4.0` kickoff: parameter budget, typed conditions, conformance module, deferred audit fixes
-- [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md) - `0.4.2` candidate: port-feedback API additions (`Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind, output aliases, function matrix + typed function helpers, typed DML assignments)
-- [`docs/handoff-0.4.3.md`](docs/handoff-0.4.3.md) - `0.4.3` candidate (priority): scoped fields for nested queries/subqueries (derived-table handles, projection-aware fields, ambiguity checks)
-- [`docs/handoff-0.4.4.md`](docs/handoff-0.4.4.md) - `0.4.4` candidate: single-source schema/row mapping for JSON transports (struct-first or schema-first generation, `db`-tag map-row scanner + decoders)
+- [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) - `0.4.2` candidate: port-feedback API additions (`Ordinal`, typed `Null[T]`, optional-filter helpers/bind reuse, statement kind, output aliases) plus deferred 2.7-2.9 function matrix / typed DML assignments / checked column metadata
+- [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md) - `0.4.3` candidate (priority): scoped fields for nested queries/subqueries (derived-table handles, projection-aware fields, ambiguity checks)
+- [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md) - `0.4.4` candidate: single-source schema/row mapping for JSON transports (struct-first or schema-first generation, `db`-tag map-row scanner + decoders)
 - [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) - security/performance audit of `0.3.7`, fixes in `0.3.8`, deferred `0.4.0` items
 - [`docs/codegen.md`](docs/codegen.md) - `cmd/squill-gen` specification and shipped `0.3.x` slices (JSON/DDL/live sources, type mapping, output contract, L0-L3 test layers)
 - [`docs/security.md`](docs/security.md) — trust boundaries, whitelisting pattern, sharp edges, review checklist
@@ -402,19 +402,20 @@ Next (ordered, each handed off before release):
   `Null[T]` literal, optional-filter helpers and bind reuse, statement-kind
   metadata, typed output aliases (stretch), and derived-table alias handles +
   projection-aware fields for nested queries. See
-  [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md) §2.1-2.6 and
-  [`docs/handoff-0.4.3.md`](docs/handoff-0.4.3.md).
-- `0.4.3` (**candidate**) - function matrix + typed DML assignments (deferred
-  from the port batch): per-dialect cells for core semantic helpers,
-  dialect-owned helper enforcement, typed `Assign`/`AssignExpr` and field-based
-  `OnConflict`/`DoUpdate`/`Excluded`. See
-  [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md) §2.7-2.8 and
+  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.1-2.6 and
+  [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
+- `0.4.3` (**candidate**) - function matrix + typed DML assignments + checked
+  column metadata (deferred from the port batch): per-dialect cells for core
+  semantic helpers, dialect-owned helper enforcement, typed
+  `Assign`/`AssignExpr`, field-based `OnConflict`/`DoUpdate`/`Excluded`, and
+  optional SQL-type metadata/value-range checks for bound literals. See
+  [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.7-2.9 and
   [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 - `0.4.4` (**candidate**, after 0.4.3) - single-source schema/row mapping for
   JSON transports: struct-first or schema-first generation, `db`-tag
   map-row scanner for `map[string]any` rows with custom decoders
   (base64 bytea/timestamps); manual `NewField` stays supported. See
-  [`docs/handoff-0.4.4.md`](docs/handoff-0.4.4.md).
+  [`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md).
 - `0.5.x` - migration tools: cross-dialect portability/retargeting checks and
   schema/row copy driven by squill's own AST plus the capability matrix.
 - `0.6.0` - SQL-first import/advisor as an optional separate module: parse raw

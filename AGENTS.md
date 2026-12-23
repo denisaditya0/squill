@@ -6,7 +6,7 @@ Core renders SQL only; `squill/exec` is an optional `database/sql` runner.
 Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy),
 [`docs/security.md`](docs/security.md) (trust boundaries + checklist),
 [`docs/dialect-ownership.md`](docs/dialect-ownership.md) (dialect-only helper ownership + policy),
-[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff; candidate handoffs: [`0.4.2`](docs/handoff-0.4.2.md), [`0.4.3`](docs/handoff-0.4.3.md), [`0.4.4`](docs/handoff-0.4.4.md)), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
+[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff; candidate handoffs: [`0.4.2`](docs/handoff-port-feedback.md), [`0.4.3`](docs/handoff-scoped-fields.md), [`0.4.4`](docs/handoff-row-mapping.md)), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
 [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/),
 [`docs/sql-corpus.md`](docs/sql-corpus.md) (raw corpus + local engine-corpus builder),
@@ -87,6 +87,7 @@ _site`). No generated HTML lives in the repo; never hand-edit the Pages output.
 | `internal/site/` (+ `templates/`) | builds the Pages site (`index.html`, `catalog.html`, `examples.html`, `.nojekyll`) from `features.go`, catalog data, `coverage.out` and the repository's `*_test.go` files (kept internal, not importable outside the module) |
 | `cmd/site/` | thin CLI wrapper around `internal/site.Run` (`go run ./cmd/site -out _site`) |
 | `docs/release-notes/` | one `<tag>.md` per release, byte-identical to the published GitHub release body; `TEMPLATE.md` holds the rules (no version heading, one line per change, `**Diff**` link, upgrade notes) |
+| `docs/handoff-<scope>.md` | candidate specs, content-named (e.g. `handoff-port-feedback.md`, `handoff-scoped-fields.md`, `handoff-row-mapping.md`); the planned release lives in the status line and the roadmap row, so a scope can move between numbers without renaming. `handoff-0.4.0.md` stays the released `0.4.0` kickoff |
 
 ## Playbooks
 
