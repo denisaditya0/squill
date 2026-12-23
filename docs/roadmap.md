@@ -55,6 +55,8 @@ Already studied in depth: **jOOQ** (Java) and **SeaQuery** (Rust).
    ever ships it must be a **`ctx` render mode** (the dialect that rendered the
    statement is the only one that can quote its args) and must error when the
    statement came from a different dialect, never silently emit wrong literals.
+   A concrete security-gated candidate capturing this shape is
+   [`handoff-literal-sql.md`](handoff-literal-sql.md) (`0.4.5`).
 7. **Struct helpers**: go-sqlbuilder `Struct`, Dapper/SqlKata helpers →
    `exec.StructScan` today; struct→SQL builders arrive with `0.3.0` codegen
    (squill stays non-ORM: no relations/lazy loading/identity map/sessions).
@@ -129,9 +131,10 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.11` | **Port follow-through**: unqualified columns (`C`/`NewUnqualifiedField`), interval arithmetic with an explicit anchor (`SubInterval`, `pg.Ago`, pg clock anchors), `pg.AnyOf` for `= ANY($1)`, `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err`, `*Expr` comparators; statement corpus moved out of the repo, catalog 230/230 | released (`v0.3.11`) |
 | `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked`, driver-free real-engine conformance (generated scripts, engine CLIs in CI). See the handoff below | released (`v0.4.0`) |
 | `0.4.1` | **Patch slice**: `DB.Supports(f)`, panic-free `ToSQL` on a zero-value builder (the README code fence had already been fixed in `0.2.x`) | released (`v0.4.1`) |
-| `0.4.2` | **Port-feedback API additions + scoped fields** (additive, candidate): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, typed output aliases (stretch), derived-table handles and projection-aware fields for nested queries. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.6 and [`handoff-scoped-fields.md`](handoff-scoped-fields.md) | in progress (2.1-2.5 landed; 2.6 stretch open) |
-| `0.4.3` | **Function matrix + typed DML assignments + checked column metadata** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.7-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | candidate |
+| `0.4.2` | **Port-feedback API additions + scoped fields** (additive, candidate): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, typed output aliases (stretch), derived-table handles and projection-aware fields for nested queries. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.6 and [`handoff-scoped-fields.md`](handoff-scoped-fields.md) | in progress (port feedback 2.1-2.5 + scoped fields landed; 2.6 stretch open) |
+| `0.4.3` | **Function matrix + typed DML assignments + checked column metadata + Cast/Op hardening + Raw identifier operands** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals, `Cast` value/SQL ambiguity fix, nested `Op` precedence/predicate safety, typed identifier operands in `Raw`/`RawSQL`. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.7-2.12 and [`dialect-ownership.md`](dialect-ownership.md) | candidate (2.10/2.11 priority hardening) |
 | `0.4.4` | **Single-source schema/row mapping for JSON transports** (additive, candidate): struct-first or schema-first generation, `db`-tag map-row scanner for `map[string]any` rows with custom decoders (base64 bytea/timestamps), manual `NewField` stays supported. See [`handoff-row-mapping.md`](handoff-row-mapping.md) | candidate (scope only; after 0.4.3) |
+| `0.4.5` | **Literal/raw SQL rendering (`ToRawSQL`)** (additive, candidate, security-gated): dialect-bound inline render mode for text-only transports, logging/replay; fail-closed literal writer, no general interpolator over strings. See [`handoff-literal-sql.md`](handoff-literal-sql.md) | candidate (unscheduled; needs security approval) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -338,14 +341,18 @@ Non-goals: auto-qualifying existing `NewUnqualifiedField` (changes SQL text and
 cannot pick the right scope for correlated references); changing `Subquery`'s
 signature; parsing SQL or introspecting schemas.
 
-### Candidate for `0.4.3` (function matrix + typed DML assignments + checked column metadata, additive)
+### Candidate for `0.4.3` (function matrix + typed DML assignments + checked column metadata + Cast/Op hardening + Raw identifier operands, additive)
 
-Status: **candidate** - deferred from the port-feedback batch because none is
-patch-sized. Scope: the function matrix (§2.7), typed DML assignments (§2.8) and
-checked column metadata/value ranges (§2.9) in
+Status: **candidate** - deferred from the port-feedback batch because mostly not
+patch-sized. Scope: the function matrix (§2.7), typed DML assignments (§2.8),
+checked column metadata/value ranges (§2.9), `Cast` value/SQL ambiguity (§2.10),
+nested `Op` precedence/predicate safety (§2.11) and typed identifier operands
+for `Raw`/`RawSQL` (§2.12) in
 [`handoff-port-feedback.md`](handoff-port-feedback.md), plus the ownership inventory and
-enforcement in [`dialect-ownership.md`](dialect-ownership.md). Split it into its
-own handoff when picked up.
+enforcement in [`dialect-ownership.md`](dialect-ownership.md). **§2.10 and
+§2.11 are small correctness/security hardening and should be pulled into the
+next release even if the larger items wait.** Split the rest into its own
+handoff when picked up.
 
 ### Candidate for `0.4.4` (single-source schema/row mapping for JSON transports, additive)
 
@@ -362,6 +369,25 @@ from a `db`-tagged struct or schema-first from DDL/DSN; manual `NewField`
 stays supported), and add a stdlib-only `db`-tag map-row scanner with custom
 field decoders so `CredentialRow`/`mapCredentialRow` collapse without an ORM or
 runtime reflection for query building.
+
+### Candidate for `0.4.5` (literal/raw SQL rendering `ToRawSQL`, security-gated)
+
+Status: **candidate** - unscheduled and security-gated (roadmap takeaway 6:
+explicit approval required before implementation). The operative spec is
+[`handoff-literal-sql.md`](handoff-literal-sql.md).
+
+`ToSQL()` returns `(sql, args)`; text-only transports and tooling need a
+complete SQL string. `ToRawSQL() (string, error)` would render bound values as
+dialect literals through an inline `ctx` mode (the dialect that rendered the
+statement quotes its args), not by post-processing `ToSQL` output. Motivation:
+the worker's `utils.Query` text path still uses go-sqlbuilder's interpolator,
+which rejects non-byte slices (`pg.AnyOf`'s `[]string` →
+`ErrInterpolateUnsupportedArgs`); logging, replay and conformance want literal
+SQL. No `Statement` interface change (optional interface + helper). The
+literal writer is fail-closed per value kind (NUL everywhere, PostgreSQL
+backslash, MySQL non-ASCII by default; nil/bool/int/float/string first, then
+bytes/time/slices only with real-engine conformance). `ToRawSQL` does not
+replace `ToSQL` for execution.
 
 ### Later idea - agent-facing authoring / guardrails (unscheduled)
 

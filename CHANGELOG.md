@@ -48,6 +48,18 @@ queries. Additive; no signature changes. See
   a NULL column, a real value excludes it. The suite gained `optional_eq`,
   `optional_ilike_prefix` and `optional_null_semantics`, verified on PostgreSQL
   16, MySQL 8.4 and SQLite.
+- **Scoped derived tables and CTE fields** - `SubqueryAs(q, alias)` returns a
+  `*DerivedTable` handle usable in `FROM`/`JOIN` and as the source of
+  alias-qualified fields (`d.Field[T]("col")` → `"d"."col"`), so a join or a
+  second derived table can no longer make a projected column ambiguous
+  (`Subquery` still returns an `Expr`). When the subquery is a Select/Union
+  builder, `Field` validates the output name against its projection (including
+  `As` aliases) and fails closed at `ToSQL` with the available names; an opaque
+  query is unchecked, and `T` stays the caller's declaration. `CTE.Field[T]`
+  gives the same handle for a CTE, honouring `Columns(...)` when declared.
+  Unqualified rendering keeps its lenient default (no strict mode); the
+  conformance suite gained `derived_join` (two derived tables with the same
+  column names joined through handles).
 
 ## [0.4.1] - 2026-12-23
 

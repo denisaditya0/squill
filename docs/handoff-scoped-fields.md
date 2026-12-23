@@ -4,10 +4,14 @@ Status: **candidate** - **priority scope for the next release**, shipping
 together with the port-feedback batch in
 [`handoff-port-feedback.md`](handoff-port-feedback.md) items 2.1-2.6. The release number is
 assigned at handoff; this document's file name is a content label, not a
-release promise. Nothing implemented, nothing tagged until approved. Additive:
+release promise. Nothing is tagged until approved. Additive:
 `NewUnqualifiedField` keeps rendering as it does today and `Subquery(q, alias)`
 keeps its `Expr` signature; the work adds scoped handles instead of changing
 existing ones.
+
+Progress on `main`: **2.1 (`SubqueryAs` / `DerivedTable.Field`), 2.2
+(projection-name validation + `CTE.Field`) and 2.4 (docs/tests) landed; 2.3
+decided as lenient default (below).**
 
 Related: `0.4.2` item 2.6 (typed output aliases) is the same design space for a
 single select list; this candidate owns nested/subquery scoping and the
@@ -47,7 +51,11 @@ table / subquery has no handle at all - `Subquery(q, "d")` returns only `Expr`
 
 ## 2. Scope options (ordered; pick in implementation review)
 
-### 2.1 Derived-table alias handle (minimum, additive)
+### 2.1 Derived-table alias handle (minimum, additive) - **landed on `main`**
+
+Shipped as `squill.SubqueryAs(q, alias) *DerivedTable` with `d.Field[T](name)`
+and `d.Alias()`; `d` implements `Expr` so it works in `From`/`Join`, and an
+empty alias fails at `ToSQL`.
 
 ```go
 d := squill.SubqueryAs(dedup, "d") // final name TBD
@@ -71,7 +79,13 @@ q := pg.Select(
   alias-qualified fields from the handle; results unchanged, joins/nesting become
   safe.
 
-### 2.2 Projection-aware typed fields (better)
+### 2.2 Projection-aware typed fields (better) - **landed on `main`** (name validation)
+
+Shipped as name validation only: `DerivedTable.Field` and `CTE.Field` check the
+name against a builder projection (`As` aliases, bare fields, aliased
+subqueries) or a CTE's declared `Columns(...)`, and fail closed at `ToSQL` with
+the available names. `T` stays the caller's declaration, as documented below;
+`As[T]`/`Output[T]` (the typed alias item 2.6) is still open.
 
 - Let a select builder expose typed output fields, e.g. via `Output[T]` from
   `As[T](expr, alias)` (shared with `0.4.2` item 2.6) or
@@ -94,7 +108,15 @@ q := pg.Select(
 - This is what lets a caller write `d.Field[int64]("runs")` honestly instead of
   `NewUnqualifiedField[any]("last_seen")` on unknown `to_char`/round outputs.
 
-### 2.3 Build-time ambiguity check / strict mode (design decision)
+### 2.3 Build-time ambiguity check / strict mode (design decision) - **decided: lenient default**
+
+Decision: keep the lenient default (unqualified rendering unchanged, the pinned
+join test stays green) and document the scoped handles as the rule for joins and
+nested sources. No strict mode is added now: the ambiguity depends on server
+schema (two physical tables can share a column name), the builder only knows
+builder-known projections, and flipping the default would change existing SQL
+without a writer-side migration. Revisit an opt-in strict flag with a concrete
+port request.
 
 The builder knows the number of relations in scope for a `SelectBuilder`
 (FROM/JOIN list) and for nested subqueries. Options:
@@ -116,7 +138,7 @@ breaking-ish change for callers that rely on the current render (the pinned
 join test), so decide explicitly. Whatever is chosen, update
 `TestUnqualifiedFieldIsAmbiguousInJoins` to match the deliberate outcome.
 
-### 2.4 Nested-scope documentation and tests
+### 2.4 Nested-scope documentation and tests - **landed on `main`**
 
 Document the rule:
 

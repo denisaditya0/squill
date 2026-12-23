@@ -11,7 +11,7 @@ does not relax any rule there.
 | Item | State |
 |---|---|
 | Latest release | `v0.4.1` (tag + GitHub Release, body byte-identical); all `v0.3.0`–`v0.4.1` published |
-| In progress | `0.4.2` (port-feedback additions + scoped fields, additive; two handoffs) — **2.1-2.5 landed, scoped fields next**; `0.4.3` (function matrix + typed DML assignments + checked column metadata) and `0.4.4` (single-source row mapping) follow. `0.4.0`/`0.4.1` released |
+| In progress | `0.4.2` (port-feedback additions + scoped fields, additive; two handoffs) — **port feedback 2.1-2.5 and scoped fields landed; 2.6 stretch open**; `0.4.3` (function matrix + typed DML assignments + checked column metadata) and `0.4.4` (single-source row mapping) follow. `0.4.0`/`0.4.1` released |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
@@ -163,9 +163,12 @@ moot.
   Oracle client pipeline.
 - `-race` is already in the unit suite, and the nightly fuzz workflow covers
   `FuzzRawPlaceholders`; neither changes with W3.
-- Adding a *driver* later still needs explicit approval — but nothing in this
+- Adding a *driver* later still needs explicit approval - but nothing in this
   plan does. New cases go in `internal/conformance/cases.go` plus a regenerated
   `*.expected` file.
+- `.expected` files must stay LF (`.gitattributes`: `*.expected text eol=lf`);
+  with `core.autocrlf=true` on Windows a CRLF checkout fails
+  `TestCommittedExpectedMarkersMatch` with visually identical got/want.
 
 ### W4 — Remaining audit fixes (from `audit-0.3.7.md`)
 
@@ -329,6 +332,26 @@ on alternate ports:
   `db` tags are `strconv.Quote`d; writes are ownership-checked/atomic.
 - Relative `-coverprofile`/`coverage.out` paths have silently not materialized
   here; use absolute temp paths.
+- **`pg.AnyOf(col, vals)` binds a Go slice as one parameter.** Native drivers
+  encode it (pgx yes; `lib/pq` needs `pq.Array`); a text interpolator or a JSON
+  transport that flattens params cannot - go-sqlbuilder's `Interpolate` fails
+  with `ErrInterpolateUnsupportedArgs: only byte slices are supported`. For
+  those paths use `In(...)`/`InChunked(...)`, or keep a PostgreSQL array-literal
+  string (`pgArray`) plus an explicit cast (`col = ANY($1::text[])`) over the
+  params transport.
+- **`InChunked` splits only the dialect's IN-list cap** (Oracle 1,000, eight
+  lists max). PostgreSQL/MySQL/SQLite declare no IN-list cap, so `InChunked`
+  renders the same single list as `In` and the statement-wide bind budget
+  (65,535 / 32,766) still fails closed at `ToSQL` - a PostgreSQL `IN` over
+  65,535 values needs statement batching or one array-literal bind, not
+  `InChunked`. `InsertBuilder.Chunked` yields independent statements; they are
+  atomic only inside a transaction, not across a transport that executes one
+  statement per call.
+- Conformance `.expected` files are compared byte-for-byte with `\n`-joined
+  output. With Windows `core.autocrlf=true` a fresh checkout gets CRLF and
+  `TestCommittedExpectedMarkersMatch` fails with got/want looking identical;
+  `.gitattributes` pins `*.expected text eol=lf` (existing Windows clones need a
+  re-checkout of those files).
 
 ## 10. Asking for approval
 

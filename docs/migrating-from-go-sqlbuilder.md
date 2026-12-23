@@ -123,6 +123,10 @@ dumped literal SQL through `go-sqlbuilder`, keep one of:
 - a local helper over `ToSQL()` + your own literal writer; or
 - `go-sqlbuilder` itself for that one path.
 
+A dialect-bound `ToRawSQL` render mode is captured as a security-gated
+candidate in [`handoff-literal-sql.md`](handoff-literal-sql.md); until approved,
+keep the local helper / go-sqlbuilder for this path.
+
 Why it is not trivial to inline: squill's literal writer **fails closed** by
 design — NUL rejected everywhere, backslashes rejected on PostgreSQL
 (`standard_conforming_strings` is server state), non-ASCII rejected on MySQL
@@ -144,7 +148,10 @@ and `nil` also need per-dialect forms.
 - `IN` lists and bulk inserts are not split for you before `0.4.0`: a list over
   the server's bind budget (PostgreSQL/MySQL 65,535, SQLite 32,766, Oracle 1,000
   `IN` expressions) builds fine and fails at the server. Pre-split by hand, or
-  use `0.4.0`'s `InChunked` / `InsertBuilder.Chunked`.
+  use `0.4.0`'s `InChunked` / `InsertBuilder.Chunked`. Note `InChunked` splits
+  only the **IN-list** cap (Oracle 1,000); PostgreSQL/MySQL/SQLite have none, so
+  it renders one list there and the statement-wide bind budget still fails
+  closed - batch across statements or bind one array literal for larger sets.
 - Render errors surface from `ToSQL()`, not from the builder call. Wrap the call
   site once instead of guessing.
 - No `sql.Named`; placeholders are positional and dialect-rewritten for you.
@@ -171,6 +178,18 @@ Two behaviours are intentional and need adapting, not fixing:
 - **`Limit`/`Offset` are inlined, not bound.** `LIMIT $1` becomes `LIMIT 20`.
   That is deliberate (`uint64` is type-safe and avoids Oracle 12.1 bind quirks),
   but it means a generic "bind everything" audit will flag it.
+- **`pg.AnyOf` needs a native array codec.** It binds `[]T` as one parameter;
+  pgx encodes it, `lib/pq` needs `pq.Array`, and go-sqlbuilder's `Interpolate`
+  text path rejects a non-byte slice with
+  `ErrInterpolateUnsupportedArgs: only byte slices are supported`. Use
+  `In(...)`/`InChunked(...)` on interpolated transports, or bind a PostgreSQL
+  array-literal string (`{"a","b"}`) with `col = ANY($1::text[])` over a params
+  transport (verify array handling on that transport first).
+- **Chunking scope.** `InChunked` splits only the dialect's IN-list cap (Oracle
+  1,000, eight lists max); PostgreSQL/MySQL/SQLite render one list and the
+  statement-wide bind budget (65,535 / 32,766) still fails closed after
+  rendering. `InsertBuilder.Chunked` returns separate statements - atomic only
+  inside a transaction, not across a one-statement-per-call transport.
 
 
 ## 6. Open decisions (none block a port)

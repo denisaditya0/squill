@@ -8,3 +8,4 @@ ok:upsert_merge
 ok:optional_eq
 ok:optional_ilike_prefix
 ok:optional_null_semantics
+ok:derived_join

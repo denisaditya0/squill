@@ -31,6 +31,7 @@ func Cases() []Case {
 		{Name: "optional_eq", Build: caseOptionalEq},
 		{Name: "optional_ilike_prefix", Build: caseOptionalILikePrefix},
 		{Name: "optional_null_semantics", Build: caseOptionalNull},
+		{Name: "derived_join", Build: caseDerivedJoin},
 	}
 }
 
@@ -275,4 +276,19 @@ func caseOptionalNull(db *squill.DB) ([]squill.Statement, squill.Statement, erro
 		return nil, nil, err
 	}
 	return setup, mismatch(db, eqEmpty, eqValue, ilikeEmpty), nil
+}
+
+// caseDerivedJoin: two derived tables expose the same column names. Alias
+// handles qualify every reference, so the join is unambiguous without any
+// unqualified column (which the engine would reject here).
+func caseDerivedJoin(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	a := squill.SubqueryAs(db.Select(wordID, wordName).From(words).Where(wordID.Lte(int64(2))), "a")
+	b := squill.SubqueryAs(db.Select(wordID, wordName).From(words).Where(wordID.Gte(int64(2))), "b")
+	q := db.Select(a.Field[int64]("id"), b.Field[string]("name")).From(a).
+		InnerJoin(b, a.Field[int64]("id").EqField(b.Field[int64]("id")))
+	parts, err := expectIDs(db, q, 2)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, parts), nil
 }

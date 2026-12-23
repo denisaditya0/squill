@@ -9,3 +9,7 @@
 *.tmpl linguist-vendored
 *.sql linguist-vendored
 *.ps1 linguist-vendored
+# Conformance marker lists are compared byte-for-byte against "\n"-joined
+# output; force LF so Windows checkouts (core.autocrlf=true) do not fail
+# TestCommittedExpectedMarkersMatch with identical-looking got/want.
+*.expected text eol=lf

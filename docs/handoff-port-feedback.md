@@ -2,12 +2,15 @@
 
 Status: **candidate** - planned release scope is items 2.1-2.6, shipping together
 with the scoped-fields batch in [`handoff-scoped-fields.md`](handoff-scoped-fields.md) (the
-priority scope). Items 2.7 (function matrix), 2.8 (typed DML assignments) and
-2.9 (checked column metadata / value ranges) are **deferred to `0.4.3`** - they
-are not patch-sized and should get their own handoff when picked up. Nothing is
-implemented and nothing is tagged until explicitly approved. Additive: no
-existing signature changes and no change to the `Statement` interface
-(`{ToSQL() (string, []any, error)}`).
+priority scope). Items 2.7 (function matrix), 2.8 (typed DML assignments),
+2.9 (checked column metadata / value ranges), 2.10 (`Cast` value/SQL
+ambiguity), 2.11 (nested `Op`/predicate operands) and 2.12 (typed identifier
+operands for `Raw`/`RawSQL`) are **deferred to `0.4.3`**. Within that deferred
+batch, **2.10 and 2.11 are priority hardening** - small correctness/security
+fixes worth pulling into the next release even if 2.7-2.9 and 2.12 wait.
+Nothing is implemented and nothing is tagged until explicitly approved.
+Additive except where noted in 2.10/2.11 (fail-closed hardening); no change to
+the `Statement` interface (`{ToSQL() (string, []any, error)}`).
 
 Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`), 2.2
 (`Null[T]` + `Case.ElseNull()`), 2.3 (`OptionalEq` / `OptionalILikePrefix`),
@@ -238,7 +241,7 @@ functions:
 | String name | Calls | Candidate tier | Notes |
 |---|---|---|---|
 | `coalesce` | 1 | Already in core: `squill.Coalesce` | `Agg[T]` embeds `Value[T]`, but Go embedding does not make `*Agg[T]` assignable to a `Value[T]` parameter: pass `.Value`. Line 130 became `squill.As(squill.Coalesce(squill.Sum(squill.Coalesce(bauOutRetry, 0)).Value, int64(0)), "total_retry")` (applied, matrix regenerated); no new API |
-| `ANY` | 1 (`user.go` `anyEmail`) | Existing `squill.Any` works today | `squill.Any(userColEmail, "=", squill.Cast[string](squill.Val(pgArray(emails)), "text[]"))` renders `"email" = ANY (CAST($1 AS text[]))` (applied; verified on PostgreSQL 15.13). `pg.AnyOf` cannot express this path because it binds a Go slice while db-rest needs the PG array literal text. Candidate: pre-encoded-array support (`pg.AnyOfArray` or `Value`-taking form) and clarify `Any`/`All`/`Some` docs - the error says "requires a subquery" but a parenthesized array expression renders and runs |
+| `ANY` | 1 (`user.go` `anyEmail`) | Existing `squill.Any` works today | `squill.Any(userColEmail, "=", squill.Cast[string](squill.Val(pgArray(emails)), "text[]"))` renders `"email" = ANY (CAST($1 AS text[]))` (applied; verified on PostgreSQL 15.13). `pg.AnyOf` cannot express this path because it binds a Go slice while db-rest needs the PG array literal text - and go-sqlbuilder's text interpolator likewise rejects a non-byte slice with `ErrInterpolateUnsupportedArgs: only byte slices are supported` (worker `utils.Query` text path). Candidate: pre-encoded-array support (`pg.AnyOfArray` or `Value`-taking form) and clarify `Any`/`All`/`Some` docs - the error says "requires a subquery" but a parenthesized array expression renders and runs |
 | `least` | 1 | Core semantic helper `squill.Least[T](vals ...Value[T])` + matrix cells | Not a name alias: PostgreSQL `LEAST` ignores NULLs, while MySQL `LEAST` and SQLite scalar `min(a,b)` return NULL if any argument is NULL. A cell is only `SupportNative` where semantics match squill's defined semantics; otherwise deterministic emulation or `SupportNone` (fail closed) |
 | `date_trunc` | 3 | Core semantic helper `squill.DateTrunc(unit, v)` **if** unit semantics can be pinned; otherwise PG-only helper | PG native; Oracle spells it `TRUNC(ts, fmt)` and week/ISO unit semantics differ; MySQL/SQLite have no equivalent. Map a unit only after real-engine conformance proves equality; otherwise `pg.DateTrunc` and the matrix marks it PG-only |
 | `to_char` | 6 | Dialect-only helper (`pg.ToChar`, `oracle.ToChar`) | Format patterns are dialect grammar (`to_char` vs `DATE_FORMAT` / `strftime`); never translate a format string silently. A semantic time-format value is later (0.5.x retarget) work |
@@ -516,6 +519,75 @@ wider := squill.NewFieldChecked[int64](tbl, "retry", squill.SQLInt4)
   to string) come from the dialect type map/cells, not from `d.Name()` checks.
 - Not in scope: CHECK/FK/NOT NULL constraint enforcement, evaluating
   expressions at build time, validating values that come from other columns.
+
+### 2.10 `Cast` value/SQL ambiguity - **deferred to `0.4.3`, priority hardening**
+
+Found in the recap port: `squill.Cast[time.Time](bucket, "timestamp")` with a Go
+`string` `bucket` renders `CAST(2026-01-02 AS timestamp)` as **raw SQL**
+(`toExpr` treats plain strings as `rawExpr`), not a bound value. The correct
+form is `squill.Cast[time.Time](squill.Val(bucket), "timestamp")`, and the
+mistake is an injection-shaped bug that only shows in the rendered SQL.
+
+Scope:
+
+- Make the ambiguous plain-`string` input fail closed, or split the API
+  explicitly: a value position that always binds (`CastVal[T](v any, typ)` /
+  `CastValue`) and a raw/expression form (`CastExpr` / `Expr`-only `Cast`).
+  Decide whether `Cast` itself rejects a plain `string` at `ToSQL` with a
+  message pointing at `Val(s)` (value) or `Raw(s)` (SQL) - a security hardening
+  change for callers that relied on the accidental raw-string form.
+- Keep `sqlType` as a validated code constant (unchanged).
+- Do not fix this by changing plain strings globally in expression positions
+  (see Non-goals): `Where("deleted_at IS NULL")`, `GroupBy("grp")`,
+  `Func("name", ...)`, `Raw` remain deliberate raw-SQL slots.
+- Tests: `Cast[T](v, typ)` for every scalar kind renders a bound parameter
+  (`CAST($1 AS timestamp)`), string stripping/quoting inputs cannot become SQL,
+  `Raw(s)`/`Expr` forms still render raw; matrix check asserts args contain the
+  string. Reproduce the reported bug first (`squill_friction_test.go` style),
+  then fix.
+
+### 2.11 Nested `Op`/predicate operands - **deferred to `0.4.3`, priority hardening**
+
+Found in the recap port: `squill.Op(iteration.Eq(1), "=", f.ScenarioFTR == "true")`
+renders `("iteration" = $6 = $7)` - a chained comparison, invalid SQL (and only
+caught by inspecting the render). `binaryExpr`/`opExpr` do not parenthesise
+nested operands, and there is no typed "boolean expression = bool" helper for
+tri-state flag filters (`CantBeAutomated`, `ScenarioFTR`).
+
+Scope:
+
+- Parenthesise nested compound operands in `Op`/`binaryExpr` according to
+  precedence (or conservatively parenthesise any non-atomic operand), so
+  `(a = b) = c` is emitted when that is what the caller built; keep the current
+  flat SQL for atomic operands.
+- Consider a typed `EqBool(expr, bool)` / `IsTrue`/`IsFalse`-style helper (or
+  document the `Case`/branch form) so boolean-flag filters do not reach for
+  `Op(predicate, "=", bool)`; SQLite/MySQL/Oracle boolean representations need
+  dialect cells if a helper emits them.
+- Where an operand is already a boolean predicate and the surrounding operator
+  cannot take a boolean (e.g. `=`, `+`), fail closed with a clear render error
+  rather than emitting invalid SQL; add tests for nested comparisons,
+  arithmetic precedence, and every comparison operator.
+- Not a blanket typed-expression system: `Expr` is intentionally untyped at the
+  boundary; this is a precedence/render-safety fix plus optional boolean
+  helpers.
+
+### 2.12 Typed identifier operands for `Raw`/`RawSQL` - **deferred to `0.4.3`**
+
+The recap anomaly checks still use `pg.RawSQL(fmt.Sprintf("... %s ...", table))`
+for UNION-of-counts + correlated `NOT EXISTS` + scalar-subquery sums. The
+typed builders are unreadable for that shape, and interpolating a `*Table` name
+with `fmt.Sprintf` is the pattern squill exists to remove.
+
+Scope: a code-defined identifier operand accepted by `Raw`/`RawSQL` args, e.g.
+a dedicated marker/token (`squill.Ident(tbl)` or an explicit `?table`
+placeholder) rendered by the owning dialect's identifier writer and rejected
+for any non-identifier value; never accept request-derived strings. Keep `?`
+for values and `??` for a literal `?` unambiguous, keep over-budget and
+placeholder-count validation, and document it as the sanctioned way to embed a
+`*Table`/`Field` name in a raw fragment. Lower priority than 2.10/2.11; decide
+syntax in review (alternative: leave raw fragments with `fmt.Sprintf` and add a
+typed builder for correlated EXISTS/sums later).
 
 ## 3. Non-goals
 
