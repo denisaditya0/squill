@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/denisaditya0/squill/internal/conformance"
 )
 
 func TestRunWritesScriptsAndMarkers(t *testing.T) {
@@ -12,6 +14,7 @@ func TestRunWritesScriptsAndMarkers(t *testing.T) {
 	if err := run(dir); err != nil {
 		t.Fatalf("run: %v", err)
 	}
+	want := len(conformance.Cases())
 	for _, name := range []string{"postgresql", "mysql", "sqlite"} {
 		script, err := os.ReadFile(filepath.Join(dir, name+".sql"))
 		if err != nil {
@@ -24,7 +27,7 @@ func TestRunWritesScriptsAndMarkers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s markers: %v", name, err)
 		}
-		if got, want := strings.Count(string(markers), "ok:"), 7; got != want {
+		if got := strings.Count(string(markers), "ok:"); got != want {
 			t.Errorf("%s markers = %d, want %d", name, got, want)
 		}
 	}

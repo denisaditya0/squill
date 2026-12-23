@@ -162,6 +162,8 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 | Position references | `Ordinal(n)` | ✅ ORDER BY all five; GROUP BY PG/MySQL/SQLite | 1-based select-list position rendered as a validated integer (never SQL text or a bind); `GROUP BY` is gated by `FeatureGroupByOrdinal`, so Oracle returns `*UnsupportedError` there (`n < 1` fails at `ToSQL`) |
 | Comparisons against an expression | `.EqExpr`, `.NeExpr`, `.GtExpr`, `.GteExpr`, `.LtExpr`, `.LteExpr`, `.EqField`, `.NeField`, `.IsDistinctFromField`, `.IsNotDistinctFromField` | ✅ | compare a typed column against another column, function or cast without `Op`: `updatedAt.LtExpr(pg.Now())` | | ✅ | |
 | Bound value | `Val[T](v)` | ✅ | bound parameter, usable anywhere an `Expr`/`Value[T]` is accepted |
+| Shared bind | `Param[T](v)` | ✅ | one value at several positions: numbered dialects (PG/Oracle) reuse `$n`, `?` dialects bind again; per-render state, safe across goroutines |
+| Optional filters | `OptionalEq(col, v)`, `OptionalILikePrefix(col, prefix)` | ✅ | empty value means all rows; value bound (marker reused on numbered dialects, two binds on `?`); prefix is literal (EscapeLike + `ESCAPE`); a NULL column matches the empty branch but not a real value |
 | `NULL` literal | `Null[T]()`, `Case[T].ElseNull()` | ✅ | typed `NULL` keyword with **no** bound argument; `Val[T](nil)` / `Else(nil)` bind a NULL parameter instead (one more arg) |
 | Raw expression | `Raw(sql, args...)`, `RawValue[T](sql, args...)` | ✅ | `?` placeholders, `??` escape, arg mismatch = error |
 | Arithmetic | `Add`, `Sub`, `Mul`, `Div`, `Mod` (generic over `Number`) | ✅ | renders parenthesised `(a + b)`; pass `Val(...)` for constants |

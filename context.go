@@ -25,6 +25,10 @@ type ctx struct {
 	// tail, so Existing(...) can qualify target columns out of ON CONFLICT
 	// (required by PostgreSQL to disambiguate from EXCLUDED).
 	upsertTarget Expr
+	// shared records the placeholder of a bind that is reused within one
+	// statement (Param, optional filters) for numbered-placeholder dialects.
+	// It is allocated only on first use, so ordinary renders pay nothing.
+	shared map[any]int
 }
 
 func (c *ctx) write(s string)   { c.buf = append(c.buf, s...) }
@@ -45,6 +49,50 @@ func (c *ctx) bind(v any) {
 		return
 	}
 	c.buf = append(c.buf, c.d.Placeholder(n)...)
+}
+
+// bindIndex appends v and returns its 1-based placeholder number, without
+// writing the marker.
+func (c *ctx) bindIndex(v any) int {
+	c.args = append(c.args, v)
+	return c.argBase + len(c.args)
+}
+
+// writePlaceholder emits the marker for an already-bound argument.
+func (c *ctx) writePlaceholder(n int) {
+	if a, ok := c.d.(placeholderAppender); ok {
+		c.buf = a.appendPlaceholder(c.buf, n)
+		return
+	}
+	c.buf = append(c.buf, c.d.Placeholder(n)...)
+}
+
+// canReusePlaceholders reports whether the dialect numbers placeholders
+// (PostgreSQL $n, Oracle :n). A positional style (?) must bind the value again
+// at each occurrence, so reuse is refused there.
+func (c *ctx) canReusePlaceholders() bool {
+	return c.d.Placeholder(1) != c.d.Placeholder(2)
+}
+
+// bindShared binds v once per key and re-emits the same placeholder for later
+// uses within the same statement where the dialect allows it; on positional
+// dialects it binds again so the SQL stays correct. The key is the node
+// identity, so it never leaks across statements or renders.
+func (c *ctx) bindShared(key any, v any) {
+	if !c.canReusePlaceholders() {
+		c.bind(v)
+		return
+	}
+	if c.shared == nil {
+		c.shared = make(map[any]int, 4)
+	}
+	if n, ok := c.shared[key]; ok {
+		c.writePlaceholder(n)
+		return
+	}
+	n := c.bindIndex(v)
+	c.shared[key] = n
+	c.writePlaceholder(n)
 }
 
 // reserveArgs grows the arg slice once for a known number of upcoming binds.

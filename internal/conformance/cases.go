@@ -28,6 +28,9 @@ func Cases() []Case {
 		{Name: "offset_only", Build: caseOffsetOnly},
 		{Name: "tuple_in", Build: caseTupleIn},
 		{Name: "upsert_merge", Build: caseUpsertMerge},
+		{Name: "optional_eq", Build: caseOptionalEq},
+		{Name: "optional_ilike_prefix", Build: caseOptionalILikePrefix},
+		{Name: "optional_null_semantics", Build: caseOptionalNull},
 	}
 }
 
@@ -195,4 +198,81 @@ UNION ALL SELECT 1 WHERE (SELECT %[1]s FROM squill_upsert WHERE %[2]s = 1) <> 's
 UNION ALL SELECT 1 WHERE (SELECT %[3]s FROM squill_upsert WHERE %[2]s = 1) <> 1`,
 		db.Dialect().Quote("name"), db.Dialect().Quote("id"), db.Dialect().Quote("hits")))
 	return setup, check, nil
+}
+
+// caseOptionalEq: the empty sentinel selects every non-NULL row, a real value
+// selects only its equal, and the value stays literal (no wildcard expansion in
+// equality).
+func caseOptionalEq(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	all, err := expectIDs(db, db.Select(wordID).From(words).
+		Where(squill.OptionalEq(wordName, "")), 1, 2, 3, 4, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	bob, err := expectIDs(db, db.Select(wordID).From(words).
+		Where(squill.OptionalEq(wordName, "Bob")), 3)
+	if err != nil {
+		return nil, nil, err
+	}
+	literal, err := expectIDs(db, db.Select(wordID).From(words).
+		Where(squill.OptionalEq(wordName, "100%_x")), 4)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, all, bob, literal), nil
+}
+
+// caseOptionalILikePrefix: empty selects everything, a prefix is
+// case-insensitive, and caller wildcards are literal (escaped) rather than
+// expanding the pattern.
+func caseOptionalILikePrefix(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	all, err := expectIDs(db, db.Select(wordID).From(words).
+		Where(squill.OptionalILikePrefix(wordName, "")), 1, 2, 3, 4, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	ali, err := expectIDs(db, db.Select(wordID).From(words).
+		Where(squill.OptionalILikePrefix(wordName, "ali")), 1, 2)
+	if err != nil {
+		return nil, nil, err
+	}
+	literal, err := expectIDs(db, db.Select(wordID).From(words).
+		Where(squill.OptionalILikePrefix(wordName, "100%_")), 4)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, all, ali, literal), nil
+}
+
+// caseOptionalNull: the empty sentinel is true for every row, including a NULL
+// column (the sentinel branch is a constant), while a real value excludes NULL
+// because the comparison is unknown. Pinning both directions keeps the
+// transport's "empty means all" promise honest.
+func caseOptionalNull(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	tbl := squill.T("squill_optnull")
+	id := squill.NewField[int64](tbl, "id")
+	name := squill.NewField[string](tbl, "name")
+	setup := []squill.Statement{
+		db.RawSQL(`DROP TABLE IF EXISTS squill_optnull`),
+		db.RawSQL(`CREATE TABLE squill_optnull (id INT PRIMARY KEY, name VARCHAR(64) NULL)`),
+		db.InsertInto(tbl).Columns("id", "name").
+			Values(int64(1), "Alice").
+			Values(int64(2), squill.Raw("NULL")),
+	}
+	eqEmpty, err := expectIDs(db, db.Select(id).From(tbl).
+		Where(squill.OptionalEq(name, "")), 1, 2)
+	if err != nil {
+		return nil, nil, err
+	}
+	eqValue, err := expectIDs(db, db.Select(id).From(tbl).
+		Where(squill.OptionalEq(name, "Alice")), 1)
+	if err != nil {
+		return nil, nil, err
+	}
+	ilikeEmpty, err := expectIDs(db, db.Select(id).From(tbl).
+		Where(squill.OptionalILikePrefix(name, "")), 1, 2)
+	if err != nil {
+		return nil, nil, err
+	}
+	return setup, mismatch(db, eqEmpty, eqValue, ilikeEmpty), nil
 }

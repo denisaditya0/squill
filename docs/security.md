@@ -127,6 +127,10 @@ use one of the `*Escape` methods, which emit a dialect-safe `ESCAPE '\'`:
 pattern itself is still bound; the ESCAPE character is a literal (`'\\'` on
 MySQL).
 
+`OptionalILikePrefix` applies `EscapeLike` itself and emits the same `ESCAPE`
+clause, so a request prefix cannot expand into a wildcard; `OptionalEq` compares
+against a bound value and never inlines the empty sentinel.
+
 ### 4. Identifier / type / function names built at runtime
 
 If a name must be dynamic and cannot come from a `Table`/`Field`:

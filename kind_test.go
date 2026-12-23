@@ -53,6 +53,19 @@ func TestStatementKindOf(t *testing.T) {
 	if !squill.KindSelect.ReadOnly() {
 		t.Error("KindSelect must be ReadOnly")
 	}
+	names := map[squill.StatementKind]string{
+		squill.KindUnknown: "unknown",
+		squill.KindSelect:  "select",
+		squill.KindInsert:  "insert",
+		squill.KindUpdate:  "update",
+		squill.KindDelete:  "delete",
+		squill.KindDDL:     "ddl",
+	}
+	for kind, want := range names {
+		if got := kind.String(); got != want {
+			t.Errorf("StatementKind(%d).String() = %q, want %q", kind, got, want)
+		}
+	}
 }
 
 // A WITH prefix must not hide a write behind a select.

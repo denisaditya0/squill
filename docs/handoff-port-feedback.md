@@ -10,8 +10,9 @@ existing signature changes and no change to the `Statement` interface
 (`{ToSQL() (string, []any, error)}`).
 
 Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`), 2.2
-(`Null[T]` + `Case.ElseNull()`) and 2.5 (`StatementKindOf`) landed**; 2.3-2.4
-and 2.6 open. See the per-item notes.
+(`Null[T]` + `Case.ElseNull()`), 2.3 (`OptionalEq` / `OptionalILikePrefix`),
+2.4 (`Param`, no statement-level dedup) and 2.5 (`StatementKindOf`) landed**;
+2.6 (typed output aliases) is the open stretch item. See the per-item notes.
 
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
@@ -113,7 +114,7 @@ squill.NewCase[float64](nil).When(cond, secs).ElseNull() // convenience
   `ToSQL` args do not grow when `Null[T]()` is used.
 - Hub impact: removes `Else(Raw("NULL"))` (the 8th `Raw`).
 
-### 2.3 Optional-filter helpers
+### 2.3 Optional-filter helpers - **landed on `main`**
 
 The optional-filter idiom appears in `bau_analytics.go` (`env`, `type`) and in
 other hub history queries:
@@ -121,41 +122,52 @@ other hub history queries:
 ```go
 squill.OptionalEq(bauColTestEnv, env)
 // numbered-bind dialects: ($n = '' OR "test_env" = $n)   - one bind
-// ? dialects:             ($a = ? OR "test_env" = ?)     - two binds, byte-stable today
+// ? dialects:             ($a = '' OR "test_env" = ?)    - two binds
 
 squill.OptionalILikePrefix(bauColTestType, typ)
-// numbered: ($n = '' OR "test_type" ILIKE $n || '%')
-// ?:        ($a = ? OR "test_type" ILIKE ? || '%')
+// shipped: ($n = '' OR "test_type" ILIKE $m ESCAPE '\')  - two binds, pattern
+//          is EscapeLike(typ) + '%', so no concat operator is needed and
+//          caller % / _ stay literal
 ```
 
 - String-typed helpers first; a generic form needs an explicit sentinel, so do
   not guess zero values for arbitrary `T`.
-- Requires the render ctx to know whether its dialect can reuse a numbered
-  placeholder (PostgreSQL, Oracle). Add that as an internal dialect property
-  (or a `features.go` cell if user-visible), not a `d.Name()` switch.
-- Values stay bound in every branch; the empty sentinel is bound too. NULL
-  column semantics are unchanged (`col = ''` is unknown, so the empty branch is
-  what makes it "all").
-- Tests: both bind styles per dialect, reused `$n` numbering across nested
-  subqueries/UNION, injection-shaped values stay bound, `NULL` column stays
-  excluded as before.
-- Hub impact: removes the hand-rolled
-  `Or(Val(env).Eq(""), col.Eq(env))` and saves 1 bind per optional filter (2
-  per query for env + type).
+- Reuse capability is detected inside `ctx` by whether the dialect numbers its
+  placeholders (`Placeholder(1) != Placeholder(2)`), not by a dialect name.
+  PostgreSQL/Oracle reuse the marker; MySQL/SQLite bind twice, which is what
+  their SQL requires.
+- Values stay bound in every branch; the empty sentinel is bound too. **NULL
+  semantics:** the empty branch is a true constant, so a NULL column *is*
+  included when the filter value is empty (that is what "all rows" means); with
+  a real value the comparison is unknown, so NULL is excluded. The conformance
+  suite pins both directions.
+- The ILIKE prefix is deliberately **two binds** and escaped rather than
+  `col ILIKE $n || '%'`: string concatenation is dialect-specific (`||` is OR in
+  MySQL without `PIPES_AS_CONCAT`), which belongs to the `0.4.3` function
+  matrix. The `ESCAPE '\'` clause follows the capability cell, so the
+  `LOWER() LIKE LOWER()` emulation is byte-compatible with a literal prefix.
+- Tests: both bind styles per dialect, shared numbering across subqueries,
+  injection-shaped values stay bound, empty-vs-real NULL behaviour, plus
+  real-engine conformance cases `optional_eq`, `optional_ilike_prefix` and
+  `optional_null_semantics` on PostgreSQL 16, MySQL 8.4 and SQLite.
+- Hub impact: replaces the hand-rolled `Or(Val(env).Eq(""), col.Eq(env))` shape;
+  `OptionalEq` saves one bind per filter on numbered dialects. The ILIKE prefix
+  stays two binds until a concat capability exists.
 
-### 2.4 Bind reuse / dedup (opt-in) and shared `Param`
+### 2.4 Bind reuse and shared `Param` - **landed on `main`** (`Param` only)
 
-Two separate causes, two possible tools:
+Two separate causes, one shipped tool:
 
-- **`squill.Param[T](v T) Value[T]`** - a handle for a value used in several
-  expressions (`0`/`7200`/date-trunc unit, repeated status strings): first use
-  emits the placeholder, later uses inside the same statement reuse it where
-  the dialect allows; on `?` dialects each use binds again so SQL stays
-  correct.
-- **Opt-in statement-level dedup** - identical `(Go type, value)` bound args
-  share one placeholder on numbered-bind dialects (PostgreSQL, Oracle). Off by
-  default: it changes rendered SQL/arg indexes, and `?` dialects cannot reuse.
-  Name/shape to settle in review (e.g. builder method or DB option).
+- **`squill.Param[T](v T) Value[T]`** (landed) - a handle for a value used in
+  several expressions: first use binds, later uses in the same statement re-emit
+  the same `$n`/`:n` where the dialect numbers placeholders; `?` dialects bind
+  again. State is a lazily allocated per-render map keyed by node identity, so
+  ordinary renders pay nothing, nothing leaks across statements, and a shared
+  `Param` is read-only (covered by a concurrent-render test).
+- **Opt-in statement-level dedup** - **not implemented, deliberately**: merging
+  equal `(Go type, value)` args changes rendered SQL and argument indexes
+  silently. `Param` covers the intended reuse explicitly; revisit only with a
+  concrete request and a builder-level switch.
 
 Constraints:
 

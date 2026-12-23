@@ -35,6 +35,19 @@ queries. Additive; no signature changes. See
   `WITH` prefix cannot hide a write: a data-modifying or unclassifiable CTE
   promotes the whole statement, and `RawSQL`/external statements are
   `KindUnknown` so a transport treats them conservatively.
+- `squill.Param[T](v)` - one value used at several positions. Numbered
+  placeholders (PostgreSQL, Oracle) bind it once and reuse `$n`/`:n`; `?`
+  dialects bind again so the SQL stays correct. State is per render and keyed by
+  the node, so renders are independent and a shared `Param` is safe under
+  `-race`.
+- `squill.OptionalEq(col, v)` / `squill.OptionalILikePrefix(col, prefix)` - the
+  "empty filter value means all rows" predicate: `($n = '' OR "col" = $n)` with
+  one bind on numbered dialects (two on `?` dialects), and a literal
+  case-insensitive prefix that carries `ESCAPE '\'` and needs no concat
+  operator. NULL semantics are pinned by conformance: the empty branch includes
+  a NULL column, a real value excludes it. The suite gained `optional_eq`,
+  `optional_ilike_prefix` and `optional_null_semantics`, verified on PostgreSQL
+  16, MySQL 8.4 and SQLite.
 
 ## [0.4.1] - 2026-12-23
 
