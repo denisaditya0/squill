@@ -149,6 +149,7 @@ same predicate methods, so `HAVING COUNT(*) > 5` is `CountStar().Gt(int64(5))`.
 |---|---|---|---|
 | Table | `T(name)` / `NewTable(name)` / `TIn(schema, name)`, `t.InSchema(schema)`, `t.As(alias)`, `t.Col(name)`, `C(name)` / `NewUnqualifiedField[T](name)` (unqualified, for set-returning-function output and single-table statements), `t.Name()`, `t.Schema()`, `t.Alias()` | ✅ | aliases use `AS` except Oracle; schema-qualified tables render `"schema"."table"` and qualify columns as `"schema"."table"."col"` (or the alias when set) |
 | Typed value | `Value[T]`, `NewField[T](table, "col")`, `NewValue[T](expr)` | ✅ | `Field[T]` = `Value[T]`; predicates check `T` |
+| Checked column | `NewFieldChecked[T](table, "col", SQLType)`: `SQLInt2`/`SQLInt4`/`SQLInt8`, `SQLUint8`/`SQLUint16`/`SQLUint24`/`SQLUint32`/`SQLUint64`, `SQLVarchar(n)`, `SQLChar(n)` | ✅ | optional SQL-domain metadata: typed predicates (`Eq`/`Ne`/`Gt`/`Gte`/`Lt`/`Lte`, `In`/`NotIn`/`InChunked`, `Between`/`NotBetween`, `IsDistinctFrom`/`IsNotDistinctFrom`) validate the bound value at `ToSQL` and fail closed naming column, SQL type and value (also non-integer/non-text values); unchecked fields are unchanged; `numeric(p,s)` is not modelled |
 | Comparison predicates | `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte` | ✅ | bind `T` value |
 | Comparisons | `EqField`, `NeField`, `EqExpr` | ✅ | joins / correlated subqueries / any typed value |
 | Range | `Between(lo, hi)`, `NotBetween(lo, hi)` | ✅ | both bounds bound |

@@ -123,6 +123,12 @@ type betweenExpr struct {
 }
 
 func (b betweenExpr) writeSQL(c *ctx) {
+	if bv, ok := b.lo.(bindVal); ok && !validateCheckedValue(c, b.x, bv.v) {
+		return
+	}
+	if bv, ok := b.hi.(bindVal); ok && !validateCheckedValue(c, b.x, bv.v) {
+		return
+	}
 	b.x.writeSQL(c)
 	if b.not {
 		c.write(" NOT BETWEEN ")
@@ -286,6 +292,9 @@ type distinctExpr struct {
 }
 
 func (d distinctExpr) writeSQL(c *ctx) {
+	if bv, ok := d.rhs.(bindVal); ok && !validateCheckedValue(c, d.lhs, bv.v) {
+		return
+	}
 	if c.d.Supports(FeatureIsDistinctFrom) {
 		d.lhs.writeSQL(c)
 		if d.not {

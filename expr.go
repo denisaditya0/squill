@@ -127,8 +127,9 @@ func (c Col) writeSQL(ctx *ctx) {
 // columnNode is the AST node behind Field[T]. ctx.unqualified omits the table
 // qualifier (used inside RETURNING).
 type columnNode struct {
-	table *Table
-	name  string
+	table   *Table
+	name    string
+	sqlType *SQLType // optional checked-column metadata (NewFieldChecked)
 }
 
 func (n columnNode) writeSQL(c *ctx) {
@@ -357,9 +358,26 @@ type binaryExpr struct {
 }
 
 func (b binaryExpr) writeSQL(c *ctx) {
+	// A comparison against a checked column validates its bound value first
+	// (LIKE patterns and field-to-field comparisons are not value-domain
+	// checks, so only the comparison operators with a bound rhs apply).
+	if isComparisonOp(b.op) {
+		if bv, ok := b.rhs.(bindVal); ok && !validateCheckedValue(c, b.lhs, bv.v) {
+			return
+		}
+	}
 	b.lhs.writeSQL(c)
 	c.write(b.op)
 	b.rhs.writeSQL(c)
+}
+
+func isComparisonOp(op string) bool {
+	switch op {
+	case " = ", " <> ", " > ", " >= ", " < ", " <= ":
+		return true
+	default:
+		return false
+	}
 }
 
 type postfixExpr struct {
@@ -453,6 +471,11 @@ func (in inExpr) writeSQL(c *ctx) {
 		c.fail(fmt.Errorf("squill: %s allows at most %d expressions in one IN list (this one has %d); use InChunked",
 			c.d.Name(), max, len(in.vals)))
 		return
+	}
+	for _, v := range in.vals {
+		if !validateCheckedValue(c, in.lhs, v) {
+			return
+		}
 	}
 	in.lhs.writeSQL(c)
 	if in.not {

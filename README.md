@@ -406,8 +406,8 @@ Next (ordered, each handed off before release):
   `Cast` value binding fix (§2.10) and nested `Op`/predicate grouping (§2.11).
   See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) §2.1-2.5,
   §2.10-2.11 and [`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
-- `0.4.3` (**candidate**, in progress - dialect helper ownership landed;
-  2.6-2.9 open) - typed output aliases + function matrix + typed DML
+- `0.4.3` (**candidate**, in progress - dialect helper ownership and checked
+  column metadata landed; 2.6-2.8 open) - typed output aliases + function matrix + typed DML
   assignments + checked column metadata (deferred from the port batch; 2.6-2.9):
   `Output[T]` aliases, per-dialect cells for core semantic helpers,
   dialect-owned helper enforcement, typed

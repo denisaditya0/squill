@@ -13,6 +13,19 @@ tag versions both (see *Versioning* at the bottom).
 assignments, checked column metadata and dialect-helper ownership enforcement.
 Additive except one fail-closed hardening (foreign dialect helpers).
 
+### Added
+
+- **Checked columns** - `NewFieldChecked[T](table, name, SQLType)` attaches the
+  column's SQL value domain to a typed field: `SQLInt2`/`SQLInt4`/`SQLInt8`, the
+  unsigned `SQLUint8`/`16`/`24`/`32`/`64`, and text domains `SQLVarchar(n)` /
+  `SQLChar(n)`. The typed paths that bind a value against the field (`Eq`, `Ne`,
+  `Gt`, `Gte`, `Lt`, `Lte`, `In`, `NotIn`, `InChunked`, `Between`, `NotBetween`,
+  `IsDistinctFrom`, `IsNotDistinctFrom`) validate at `ToSQL` and fail closed with
+  the column, SQL type and value (e.g. `column "retry" (int4): value 5000000000
+  out of range for int4`); non-integer/non-text values and invalid `SQLType`
+  values fail too. The Go type may be wider than the column; fields without
+  metadata behave exactly as before. `numeric(p,s)` is not modelled yet.
+
 ### Changed
 
 - **Dialect helpers fail closed on the wrong factory** - every helper in `pg`,

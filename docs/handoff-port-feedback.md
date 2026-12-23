@@ -466,7 +466,22 @@ q := pg.Update(usersTbl).
   `NewField` with the same column name exists; prefer the typed assignment (or
   `.Name()` in the interim).
 
-### 2.9 Checked column metadata / value ranges - **deferred to `0.4.3`**
+### 2.9 Checked column metadata / value ranges - **in scope for `0.4.3`** - **landed on `main`**
+
+Shipped decision: `NewFieldChecked[T](table, name, squill.SQLType)` (new
+constructor; `NewField` unchanged) with `SQLInt2`/`SQLInt4`/`SQLInt8`,
+`SQLUint8`/`SQLUint16`/`SQLUint24`/`SQLUint32`/`SQLUint64`, `SQLVarchar(n)` and
+`SQLChar(n)`; `numeric(p,s)` is not modelled yet. Validation runs at `ToSQL` in
+the comparison nodes (`binaryExpr` for the six comparison operators,
+`betweenExpr`, `distinctExpr`, `inExpr` including chunked IN) whenever the lhs is
+a checked column and the rhs is a bound value, so every listed typed path is
+covered without changing method signatures. Errors name the column, SQL type
+and value (`column "retry" (int4): value 5000000000 out of range for int4`) and
+return empty SQL/args; non-integer values (string/float/nil) and non-text values
+for text domains fail closed too. A named Go integer kind is accepted via
+`reflect.Kind`; the zero `SQLType`, `SQLVarchar(0)` and negative lengths fail
+closed. Fields without metadata bind exactly as before; generated `schema.go`
+emission of checked fields is an optional follow-up (`gen` unchanged here).
 
 Hand-written fields lose the real column width: the hub declares
 `NewField[int64]` (e.g. `retry` in `bau_analytics.go`) even where the column is
