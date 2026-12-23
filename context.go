@@ -200,6 +200,33 @@ func writeDDLConds(c *ctx, conds []Expr) {
 	}
 }
 
+// checkStatementOrigin fails closed when a statement node is rendered inside
+// another statement built for a different dialect identity (not merely a
+// different package family). A top-level renderWith always passes the node's
+// own DB, so it passes; only cross-factory nesting can fail.
+func (c *ctx) checkStatementOrigin(db *DB) bool {
+	if db == nil {
+		c.fail(errNoDialect)
+		return false
+	}
+	if sameDialectIdentity(db.d, c.d) {
+		return true
+	}
+	c.fail(&DialectMismatchError{
+		Helper:  "nested statement",
+		Owner:   dialectDisplayName(db.d),
+		Dialect: dialectDisplayName(c.d),
+	})
+	return false
+}
+
+func dialectDisplayName(d Dialect) string {
+	if d == nil {
+		return "nil"
+	}
+	return d.Name()
+}
+
 // writeSubquerySQL renders a nested query with table qualifiers enabled, so a
 // subquery inside RETURNING (where ctx.unqualified suppresses the outer
 // projection's qualifiers) still qualifies its own columns and correlates by

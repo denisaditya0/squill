@@ -8,7 +8,10 @@ matrix) and is policy for any dialect package added in `0.7.0`+.
 Status: **shipped in `v0.4.3`** - `Owned`/`DialectMismatchError` in
 `owned.go`, a per-package `owned.go` wrapper, and all 47 helpers wrapped with
 `ownership_test.go` tables per package. §1 describes the problem as it was
-before the retrofit.
+before the retrofit. `0.4.5` adds derived dialects (`DeriveDialect`): they keep
+the base built-in family for these helpers but get their own instance identity
+for user-owned helpers; nested statements from another dialect identity fail
+closed with the same error shape (`Helper: "nested statement"`).
 
 ## 1. Why: helpers had no dialect identity
 
@@ -100,6 +103,20 @@ type DialectMismatchError struct {
   instance) does not match a built-in owner and fails closed; a `NewDialect`
   owner matches only its own instance. Use the built-in value, as every
   example does.
+- A derived dialect (`DeriveDialect(squill.Postgres)`, ...) still matches the
+  base built-in family for existing package helpers (`pg.*`, `mysql.*`,
+  `sqlite.*`, `oracle.*`), so they render unchanged through the derived
+  factory. Its own instance identity is distinct: `Owned(ext, ...)` matches
+  only that derived instance, never the base or another derived instance. A
+  `NewDialect` base is matched by its own derived copy only; base and derived
+  are separate instances.
+- Nested statements (builders, CTE/UNION/derived queries) must have the exact
+  same dialect identity as the outer render dialect. Mixing `pg.Default` with
+  a derived PostgreSQL instance, or two derived instances, fails at
+  `ToSQL()`/`ToRawSQL()` with `*DialectMismatchError{Helper: "nested statement",
+  Owner: origin, Dialect: render}` and no SQL. This is identity, not family:
+  `Owned` keeps family compatibility as above, while statement composition
+  requires the same dialect value.
 - `oracle` helpers work through both `oracle.Default`/`V12` and `oracle.V11`;
   the error still reports the owner as the package `Default` (`oracle (12c+)`).
 - Owner rendering stays byte-identical: the node delegates after the check, so

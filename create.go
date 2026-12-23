@@ -332,6 +332,9 @@ func (b *CreateTableBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *CreateTableBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.table == "" {
 		c.fail(errors.New("squill: CREATE TABLE requires a table name"))
 		return

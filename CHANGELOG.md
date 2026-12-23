@@ -7,6 +7,90 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [Unreleased]
+
+`0.4.5` is in progress: derived dialects, user-supplied function cells and
+factory-mixing errors. Additive; `Statement`, `Dialect` and `ToSQL` are
+unchanged and no global registry is added. See
+[`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md).
+
+### Added
+
+- **Derived dialects** - `DeriveDialect(base).Functions(...).Build()` copies a
+  built-in or `NewDialect` dialect's quoting, placeholders, pagination,
+  features, types and built-in function cells into a new instance without
+  mutating the base. User maps are validated and copied; re-derivation is
+  rejected (declare all cells in one map); two derived instances never share
+  added cells.
+- **User-supplied function cells** - `NewDialect` and `DeriveDialect`
+  `.Functions(...)` now accept user-defined `Function` ids in addition to core
+  ids. `SupportNative` requires a validated SQL-identifier `Name` rendered via
+  the render context; `SupportNone` may carry `Reason`/`Alternate`;
+  `SupportEmulated` is rejected. Dialect-only and grammar-bound core ids keep
+  their built-in-only rules. User ids stay out of `AllFunctions` and
+  `FunctionMatrix()`. Resolution for a derived dialect checks its own map,
+  then inherited base cells, then the fallback.
+- **`SemanticFunc[T](fn, args...)`** - exported constructor for calls resolved
+  through the function matrix, so a user package can wrap a typed helper for a
+  user-defined id. `Expr` arguments render as expressions and other values stay
+  bound; missing cells fail closed with `*UnsupportedFunctionError` and no
+  partial SQL.
+- **Factory-mixing errors** - a statement builder (or CTE/UNION/derived query)
+  nested inside another statement must have the same exact dialect identity as
+  the render dialect. Mixing `pg.Default` with a derived instance, or two
+  derived instances, fails at `ToSQL()`/`ToRawSQL()` with
+  `*DialectMismatchError{Helper: "nested statement"}` naming origin and render
+  dialects, before any SQL is returned. Two `*DB` values sharing one dialect
+  value still work.
+
+### Changed
+
+- **Ownership for derived dialects** - a derived dialect keeps its base's
+  built-in family so existing `pg.*`/`mysql.*`/`sqlite.*`/`oracle.*` helpers
+  render unchanged, but it gets its own instance identity for user-owned
+  helpers: `Owned(ext, ...)` matches only that instance, while
+  `Owned(pg.Default.Dialect(), ...)` matches the base and derived PostgreSQL
+  instances. Nested-statement composition requires exact identity, not family.
+
+### Security
+
+- Function cells remain data-only: user-supplied ids and native names are
+  validated SQL identifiers and never become raw SQL fragments; values stay
+  bound. Errors name the function id/type and dialect, never bound values.
+- Derived/user cells are per-instance and fail closed on unextended dialects;
+  mixed-factory nested statements return no partial SQL and `Raw` text stays
+  opaque/caller-owned.
+
+### Internal
+
+- `dialect.go` (`derivedFrom`), `custom.go` (`DeriveDialect`, validation,
+  copying), `func_matrix.go` (`resolveFunctionCell` derived order,
+  `SemanticFunc`), `owned.go` (derived family vs instance ownership),
+  `context.go` (`checkStatementOrigin`) and statement-builder `writeSQL` entry
+  points (origin check). Tests in `dialect_extension_test.go` plus updated
+  function-matrix/custom tests.
+
+## [0.4.4] - 2026-12-23
+
+`0.4.4` is the literal/raw SQL rendering slice: `stmt.ToRawSQL()` inlines bound
+values as dialect literals for text-only transports, logging, replay and
+tooling. Additive; `ToSQL`, `Statement` and `Dialect` interfaces are unchanged
+and custom/external statements fail closed. See
+[`docs/release-notes/v0.4.4.md`](docs/release-notes/v0.4.4.md).
+
+### Added
+
+- **Literal SQL rendering** - `stmt.ToRawSQL()` on every built-in builder and
+  `rawStatement`, optional `RawSQLer` interface and `squill.ToRawSQL(stmt)`
+  helper. A dialect-bound literal writer handles `nil`, bool (`FeatureBoolLiteral`
+  native PG/MySQL/SQLite, Oracle fails closed), integers, floats, strings
+  (dialect-safe quotes/backslash rules, NUL rejected), and `[]byte` hex
+  literals; unsupported value kinds fail closed with position/type errors and
+  no SQL. Shared binds inline at every occurrence, nested queries inherit
+  literal mode, bind budgets are skipped, and `NewDialect`/external dialects
+  fail closed. Conformance covers `optional_eq_raw`, `param_raw` and
+  `literal_values_raw` on PostgreSQL 16, MySQL 8.4 and SQLite.
+
 ## [0.4.3] - 2026-12-23
 
 `0.4.3` is the additive pre-1.0 surface-and-guardrail slice: typed output
@@ -1544,9 +1628,10 @@ missing benchmarks.
   budgets/chunking/conformance, `v0.4.1` `DB.Supports`/zero-value `ToSQL`,
   `v0.4.2` port-feedback additions/scoped fields/`Cast`/`Op`, `v0.4.3` typed
   output aliases, function matrix, typed DML assignments, checked columns and
-  dialect-helper ownership, **`v0.4.4` literal/raw SQL rendering (`ToRawSQL`)**).
-  Candidates: `0.4.5` derived dialects/user-supplied function cells; static
-  analysis (`squill-lint`) moves to the `0.6.0` advisor; then `0.5.x` migrations,
+  dialect-helper ownership, `v0.4.4` literal/raw SQL rendering (`ToRawSQL`)).
+  Candidates: `0.4.5` derived dialects/user-supplied function cells (implemented
+  on main, awaiting approval/tag); static analysis (`squill-lint`) moves to the
+  `0.6.0` advisor; then `0.5.x` migrations,
   `0.6.0` SQL-first import/advisor, `0.7.0` dialect expansion. `exec` cannot be
   tagged independently: it is a package in the same module, so the module tag
   versions both.

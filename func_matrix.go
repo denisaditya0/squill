@@ -97,10 +97,11 @@ var functionSpecs = func() map[Function]funcSpec {
 // entry). Alternate is a hint for the caller or a portability report and is
 // never rendered automatically.
 //
-// For custom dialects built with NewDialect, .Functions accepts data only:
-// SupportNative with a valid SQL-identifier Name, or SupportNone (optionally
-// with Reason/Alternate). SupportEmulated is rejected because emulation is
-// implemented by built-in core cells.
+// For custom dialects built with NewDialect and derived dialects built with
+// DeriveDialect, .Functions accepts data only: SupportNative with a valid
+// SQL-identifier Name, or SupportNone (optionally with Reason/Alternate).
+// SupportEmulated is rejected because emulation is implemented by built-in
+// core cells. User-defined Function ids are accepted alongside the core ids.
 type FunctionCell struct {
 	Level     SupportLevel
 	Name      string
@@ -329,6 +330,7 @@ func genRandomUUIDNoneCell(id dialectID) funcCell {
 }
 
 // resolveFunctionCell resolves fn for d without exporting the internal cell:
+// a derived dialect checks its own Functions map first and then its base,
 // built-ins read funcSupport[d.id], NewDialect dialects read their validated
 // .Functions cells, and everything else uses the fallback. The fallback keeps
 // the standard spelling for portable helpers and fails closed for semantic
@@ -338,15 +340,19 @@ func resolveFunctionCell(d Dialect, fn Function) (funcCell, bool) {
 		return funcCell{}, false
 	}
 	if x, ok := d.(*dialect); ok && x != nil {
+		if x.functionCells != nil {
+			if cell, ok := x.functionCells[fn]; ok {
+				return funcCell{level: cell.Level, name: cell.Name, reason: cell.Reason, alternate: cell.Alternate}, true
+			}
+		}
+		if x.derivedFrom != nil {
+			return resolveFunctionCell(x.derivedFrom, fn)
+		}
 		if x.id != "" {
 			if row, ok := funcSupport[x.id]; ok {
 				if cell, ok := row[fn]; ok {
 					return cell, true
 				}
-			}
-		} else if x.functionCells != nil {
-			if cell, ok := x.functionCells[fn]; ok {
-				return funcCell{level: cell.Level, name: cell.Name, reason: cell.Reason, alternate: cell.Alternate}, true
 			}
 		}
 	}
@@ -479,4 +485,20 @@ func semanticCall[T any](fn Function, args ...any) Value[T] {
 		es[i] = toValueExpr(a)
 	}
 	return NewValue[T](funcCall{fn: fn, args: es})
+}
+
+// SemanticFunc wraps fn(args...) as a typed value resolved through the
+// function matrix at render time. It is the exported constructor for functions
+// whose id a derived or custom dialect supplies with Functions, so a user
+// package can build a typed helper without a core release:
+//
+//	func Greatest[T any](vals ...squill.Value[T]) squill.Value[T] {
+//	    return squill.SemanticFunc[T]("greatest", vals...)
+//	}
+//
+// Arguments that are Expr render as expressions; other values are bound like
+// Func arguments. A dialect without a usable cell fails at ToSQL with
+// *UnsupportedFunctionError, never partial SQL.
+func SemanticFunc[T any](fn Function, args ...any) Value[T] {
+	return semanticCall[T](fn, args...)
 }

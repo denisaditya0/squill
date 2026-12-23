@@ -21,8 +21,9 @@ import (
 // Optional setters expose the same capability hooks the built-in dialects use;
 // anything left unset fails closed with *UnsupportedError.
 type DialectBuilder struct {
-	d   *dialect
-	err error
+	d       *dialect
+	err     error
+	derived bool
 }
 
 // NewDialect starts a custom dialect builder.
@@ -31,6 +32,47 @@ func NewDialect(name string) *DialectBuilder {
 		return &DialectBuilder{err: errors.New("squill: custom dialect requires a name")}
 	}
 	return &DialectBuilder{d: &dialect{name: name}}
+}
+
+// DeriveDialect starts a builder for an extended copy of base. The copied
+// dialect inherits base's quoting, placeholder, pagination, features, types
+// and built-in function cells for its built-in owning family, and can declare
+// additional or overridden function cells with Functions. The base dialect is
+// never mutated. Deriving from an already-derived dialect is rejected; declare
+// all cells in one Functions map.
+//
+// A derived dialect keeps the base's built-in family for existing owned helpers
+// (pg.*, mysql.*, sqlite.*, oracle.*) but gets its own instance identity for
+// user-owned helpers. Build two derived instances separately instead of
+// chaining DeriveDialect calls.
+func DeriveDialect(base Dialect) *DialectBuilder {
+	if base == nil {
+		return &DialectBuilder{d: &dialect{}, err: errors.New("squill: DeriveDialect requires a base dialect")}
+	}
+	x, ok := base.(*dialect)
+	if !ok || x == nil {
+		return &DialectBuilder{d: &dialect{}, err: fmt.Errorf("squill: DeriveDialect requires a built-in or NewDialect dialect, got %T", base)}
+	}
+	if x.derivedFrom != nil {
+		return &DialectBuilder{d: &dialect{}, err: fmt.Errorf("squill: cannot derive from already-derived dialect %s; declare all cells in one DeriveDialect(...).Functions(...) call", x.name)}
+	}
+	nd := *x
+	nd.derivedFrom = x
+	nd.functionCells = nil
+	nd.row = nil
+	features := make(map[Feature]SupportLevel, len(AllFeatures))
+	for _, f := range AllFeatures {
+		features[f] = x.Support(f)
+	}
+	nd.features = features
+	if x.typeMap != nil {
+		types := make(map[typeKind]string, len(x.typeMap))
+		for k, v := range x.typeMap {
+			types[k] = v
+		}
+		nd.typeMap = types
+	}
+	return &DialectBuilder{d: &nd, derived: true}
 }
 
 func (b *DialectBuilder) fail(err error) *DialectBuilder {
@@ -81,13 +123,19 @@ func (b *DialectBuilder) Features(m map[Feature]SupportLevel) *DialectBuilder {
 // Functions sets the custom dialect's function cells (optional). Entries are
 // data only: SupportNative requires a valid SQL-identifier Name (rendered as
 // Name(args...) through the render context), and SupportNone records a gap
-// entry (optional Reason/Alternate) that fails closed at ToSQL.
-// SupportEmulated is rejected because emulation lives in squill's built-in
-// core cells. Functions omitted keep the fallback: portable standard-name
-// helpers render their standard spelling, semantic functions fail closed.
+// entry (optional Reason/Alternate) that fails closed at ToSQL. SupportEmulated
+// is rejected because emulation lives in squill's built-in core cells. User
+// defined Function ids are accepted in addition to core ids, as long as the id
+// and native spelling validate; unknown names never become raw SQL. Functions
+// omitted keep the fallback: portable standard-name helpers render their
+// standard spelling, semantic functions fail closed.
 func (b *DialectBuilder) Functions(m map[Function]FunctionCell) *DialectBuilder {
 	if m == nil {
-		return b.fail(errors.New("squill: custom dialect Functions map is nil"))
+		label := "custom"
+		if b.derived {
+			label = "derived"
+		}
+		return b.fail(fmt.Errorf("squill: %s dialect Functions map is nil", label))
 	}
 	b.d.functionCells = m
 	return b
@@ -269,17 +317,21 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 		return nil, b.err
 	}
 	d := b.d
+	label := "custom dialect"
+	if b.derived {
+		label = "derived dialect"
+	}
 	if d.quote == nil {
-		return nil, errors.New("squill: custom dialect requires Quote()")
+		return nil, fmt.Errorf("squill: %s requires Quote()", label)
 	}
 	if d.placeholder == nil {
-		return nil, errors.New("squill: custom dialect requires Placeholder()")
+		return nil, fmt.Errorf("squill: %s requires Placeholder()", label)
 	}
 	if d.paginate == nil {
-		return nil, errors.New("squill: custom dialect requires Pagination()")
+		return nil, fmt.Errorf("squill: %s requires Pagination()", label)
 	}
 	if d.features == nil {
-		return nil, errors.New("squill: custom dialect requires Features() with one cell per Feature")
+		return nil, fmt.Errorf("squill: %s requires Features() with one cell per Feature", label)
 	}
 	var missing []string
 	known := make(map[Feature]bool, len(AllFeatures))
@@ -291,11 +343,11 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		return nil, fmt.Errorf("squill: custom dialect %s is missing feature cells: %s", d.name, strings.Join(missing, ", "))
+		return nil, fmt.Errorf("squill: %s %s is missing feature cells: %s", label, d.name, strings.Join(missing, ", "))
 	}
 	for f := range d.features {
 		if !known[f] {
-			return nil, fmt.Errorf("squill: custom dialect %s declares unknown feature %q (add it to AllFeatures)", d.name, f)
+			return nil, fmt.Errorf("squill: %s %s declares unknown feature %q (add it to AllFeatures)", label, d.name, f)
 		}
 	}
 	// Copy the caller's maps so later mutation cannot change a built dialect.
@@ -312,35 +364,50 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 		d.typeMap = types
 	}
 	if d.functionCells != nil {
-		cells := make(map[Function]FunctionCell, len(d.functionCells))
-		for fn, cell := range d.functionCells {
-			spec, ok := functionSpecs[fn]
-			if !ok {
-				return nil, fmt.Errorf("squill: custom dialect %s declares unknown function %q (see AllFunctions)", d.name, fn)
-			}
-			switch cell.Level {
-			case SupportNative:
-				if spec.dialectOnly {
-					return nil, fmt.Errorf("squill: custom dialect %s: function %q is dialect-only (no core helper) and cannot be declared with SupportNative", d.name, fn)
-				}
-				if !spec.customNative {
-					return nil, fmt.Errorf("squill: custom dialect %s: function %q requires dialect grammar and cannot be declared with SupportNative in a custom dialect", d.name, fn)
-				}
-				if cell.Name == "" || !sqlNameRe.MatchString(cell.Name) {
-					return nil, fmt.Errorf("squill: custom dialect %s: function %q requires a valid SQL name for SupportNative (got %q)", d.name, fn, cell.Name)
-				}
-			case SupportNone:
-				if cell.Name != "" && !sqlNameRe.MatchString(cell.Name) {
-					return nil, fmt.Errorf("squill: custom dialect %s: function %q has invalid SQL name %q", d.name, fn, cell.Name)
-				}
-			case SupportEmulated:
-				return nil, fmt.Errorf("squill: custom dialect %s: function %q cannot declare SupportEmulated (emulation is built-in only)", d.name, fn)
-			default:
-				return nil, fmt.Errorf("squill: custom dialect %s: function %q has invalid support level %d", d.name, fn, cell.Level)
-			}
-			cells[fn] = cell
+		cells, err := validateFunctionCells(label, d.name, d.functionCells)
+		if err != nil {
+			return nil, err
 		}
 		d.functionCells = cells
 	}
 	return d, nil
+}
+
+// validateFunctionCells checks and copies user-supplied function cells. Cell
+// names are data: SupportNative needs a validated SQL identifier, SupportNone
+// may carry a gap entry, and SupportEmulated is rejected. New user-defined
+// Function ids are accepted as long as the id itself is a valid identifier;
+// dialect-only and grammar-bound core ids keep their built-in-only rules.
+func validateFunctionCells(label, dialectName string, cells map[Function]FunctionCell) (map[Function]FunctionCell, error) {
+	out := make(map[Function]FunctionCell, len(cells))
+	for fn, cell := range cells {
+		if fn == "" || !sqlNameRe.MatchString(string(fn)) {
+			return nil, fmt.Errorf("squill: %s %s: invalid function id %q", label, dialectName, fn)
+		}
+		spec, known := functionSpecs[fn]
+		switch cell.Level {
+		case SupportNative:
+			if known {
+				if spec.dialectOnly {
+					return nil, fmt.Errorf("squill: %s %s: function %q is dialect-only (no core helper) and cannot be declared with SupportNative", label, dialectName, fn)
+				}
+				if !spec.customNative {
+					return nil, fmt.Errorf("squill: %s %s: function %q requires dialect grammar and cannot be declared with SupportNative in a %s", label, dialectName, fn, label)
+				}
+			}
+			if cell.Name == "" || !sqlNameRe.MatchString(cell.Name) {
+				return nil, fmt.Errorf("squill: %s %s: function %q requires a valid SQL name for SupportNative (got %q)", label, dialectName, fn, cell.Name)
+			}
+		case SupportNone:
+			if cell.Name != "" && !sqlNameRe.MatchString(cell.Name) {
+				return nil, fmt.Errorf("squill: %s %s: function %q has invalid SQL name %q", label, dialectName, fn, cell.Name)
+			}
+		case SupportEmulated:
+			return nil, fmt.Errorf("squill: %s %s: function %q cannot declare SupportEmulated (emulation is built-in only)", label, dialectName, fn)
+		default:
+			return nil, fmt.Errorf("squill: %s %s: function %q has invalid support level %d", label, dialectName, fn, cell.Level)
+		}
+		out[fn] = cell
+	}
+	return out, nil
 }

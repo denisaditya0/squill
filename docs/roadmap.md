@@ -2,8 +2,9 @@
 
 This document records the survey of SQL query builders across languages that
 informed the `0.2.x` core-completion slices, and the ordered handoff plan:
-`0.3.x` codegen, `0.4.x` pre-1.0 hardening + conformance (`0.4.5` is specced;
-`squill-lint` is planned with the `0.6.0` advisor), `0.5.x` migration tools. Each release candidate
+`0.3.x` codegen, `0.4.x` pre-1.0 hardening + conformance (`0.4.5` is
+implemented on main, awaiting approval/tag; `squill-lint` is with the `0.6.0`
+advisor), `0.5.x` migration tools. Each release candidate
 is prepared on `main` and handed off for explicit approval before a tag is
 pushed.
 
@@ -134,7 +135,7 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.4.2` | **Port-feedback API additions + scoped fields + `Cast`/`Op` hardening** (additive): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, derived-table handles and projection-aware fields for nested queries, `Cast` value/SQL binding fix, nested `Op`/predicate operand grouping. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.5, §2.10-2.11 and [`handoff-scoped-fields.md`](handoff-scoped-fields.md) | released (`v0.4.2`) |
 | `0.4.3` | **Function matrix + typed DML assignments + checked column metadata + typed output aliases** (additive; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals, typed output aliases (`Output[T]`, 2.6). See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.6-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | released (`v0.4.3`) |
 | `0.4.4` | **Literal/raw SQL rendering (`ToRawSQL`)** (additive, security-gated): dialect-bound inline render mode for text-only transports, logging/replay; fail-closed literal writer, no general interpolator over strings. See [`handoff-literal-sql.md`](handoff-literal-sql.md) | released (`v0.4.4`) |
-| `0.4.5` | **Derived dialects + user-supplied function cells + factory-mixing errors** (additive, candidate, last `0.4.x` core slice): `DeriveDialect(base).Functions(...)` lets a service register missing function data (for example `greatest`) on its own dialect instance without changing built-ins; `SemanticFunc[T]` calls matrix ids; nested statements from a different factory fail closed; `Owned` keeps base family plus derived instance identity. See [`handoff-dialect-extension.md`](handoff-dialect-extension.md) | candidate (planned for `0.4.5`) |
+| `0.4.5` | **Derived dialects + user-supplied function cells + factory-mixing errors** (additive, last `0.4.x` core slice): `DeriveDialect(base).Functions(...)` lets a service register missing function data (for example `greatest`) on its own dialect instance without changing built-ins; `SemanticFunc[T]` calls matrix ids; nested statements from a different factory fail closed; `Owned` keeps base family plus derived instance identity. See [`handoff-dialect-extension.md`](handoff-dialect-extension.md) | implemented on main (awaiting approval/tag) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile. Also homes the static-analysis / `squill-lint` rules (unqualified-field scope, duplicate outputs, escape-hatch/guardrail footguns, statement classification, schema/tag drift) in an optional separate module/CLI. See [`handoff-lint.md`](handoff-lint.md) | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -387,8 +388,9 @@ replace `ToSQL` for execution.
 
 ### Candidate for `0.4.5` (derived dialects + user-supplied function cells + factory-mixing errors, additive)
 
-Status: **candidate** - planned for `0.4.5` (last `0.4.x` core slice). The
-operative spec is [`handoff-dialect-extension.md`](handoff-dialect-extension.md).
+Status: **implemented on main** - awaiting approval/tag (`0.4.5`, last
+`0.4.x` core slice). The operative spec is
+[`handoff-dialect-extension.md`](handoff-dialect-extension.md).
 Additive; no `Statement`/`Dialect` interface changes and no global registry.
 
 The function matrix is compile-time closed, so a dialect/function combination

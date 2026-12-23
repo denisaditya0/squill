@@ -246,6 +246,9 @@ func (b *AlterTableBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *AlterTableBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.table == "" {
 		c.fail(errors.New("squill: ALTER TABLE requires a table name"))
 		return

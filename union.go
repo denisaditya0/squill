@@ -163,6 +163,9 @@ func (u *UnionBuilder) ToRawSQL() (string, error) {
 }
 
 func (u *UnionBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(u.db) {
+		return
+	}
 	if u.limit == nil && u.offset == nil {
 		u.writeCore(c)
 	} else {
@@ -277,6 +280,9 @@ func (v *ValuesBuilder) ToRawSQL() (string, error) {
 }
 
 func (v *ValuesBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(v.db) {
+		return
+	}
 	if len(v.rows) == 0 {
 		c.fail(errors.New("squill: VALUES requires at least one row"))
 		return

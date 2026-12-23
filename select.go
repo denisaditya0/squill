@@ -304,6 +304,9 @@ func (s *SelectBuilder) ToRawSQL() (string, error) {
 }
 
 func (s *SelectBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(s.db) {
+		return
+	}
 	if s.withTies {
 		// Gate on the dialect first: an unsupported request must surface as
 		// *UnsupportedError, not as a WITH TIES validation error.

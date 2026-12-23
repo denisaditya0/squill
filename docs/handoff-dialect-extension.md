@@ -1,7 +1,7 @@
-# Handoff - derived dialects, user-supplied function cells and factory-mixing errors (candidate, planned for `0.4.5`)
+# Handoff - derived dialects, user-supplied function cells and factory-mixing errors (implemented on main, planned for `0.4.5`)
 
-Status: **candidate** - planned for `0.4.5` (last `0.4.x` core slice unless a
-scope moves), additive, not implemented, no tag until approved. `ToSQL`, the
+Status: **implemented on main** - planned for `0.4.5` (last `0.4.x` core slice
+unless a scope moves), additive, awaiting approval/tag. `ToSQL`, the
 `Statement` interface and the `Dialect` interface are unchanged; no global
 mutable registry is added.
 
@@ -136,20 +136,22 @@ func Greatest[T any](vals ...squill.Value[T]) squill.Value[T] {
 - `Raw` text is opaque and cannot carry a dialect origin; documented as
   caller-owned, unchanged.
 
-## 3. Open decisions (small)
+## 3. Resolved decisions
 
-- Error type name/shape for factory mixing (`DialectMismatchError` reuse vs a
-  dedicated `MixedDialectError` / `DialectCombinationError`).
-- Whether CTE queries declared via `db.With(name, rawString)` need an origin
-  tag on `CTE` (builder queries already carry their `db`; raw strings are
-  opaque).
-- Whether `DeriveDialect` also accepts a `NewDialect` custom dialect as base
-  (useful for overlaying cells) or only built-ins; either way no chaining and
-  copies are explicit.
-- Whether `FunctionMatrixFor(d)` (derived rows) is needed now for tooling or
-  can wait; `FunctionSupport(d, fn)` already answers per-dialect queries.
-- Collision documentation when a user-defined id later becomes a core id
-  (instance override wins; built-in matrix unchanged).
+- Factory mixing reuses `*DialectMismatchError` with `Helper: "nested statement"`
+  naming origin and render dialects (callers use `errors.As`; no new error type).
+- CTE queries built from builders carry their own `db` and are checked when
+  rendered; raw strings passed via `db.With(name, rawString)` are opaque,
+  caller-owned text with no origin tag.
+- `DeriveDialect` accepts built-in and `NewDialect` custom dialects as base
+  (useful for overlaying cells); re-derivation is rejected, copies are
+  explicit, and the base is never mutated.
+- `FunctionSupport(d, fn)` answers per-dialect queries (including user ids on
+  a derived/ custom dialect); a separate `FunctionMatrixFor(d)` is deferred
+  until tooling needs derived rows.
+- Collision rule: if a user-defined id later becomes a core id, the derived
+  instance's explicit cell stays an instance override for that factory; the
+  built-in dialect's verified matrix is unchanged and remains canonical.
 
 ## 4. Non-goals
 

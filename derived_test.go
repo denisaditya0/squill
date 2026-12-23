@@ -1,6 +1,7 @@
 package squill_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,19 +12,29 @@ import (
 )
 
 func TestSubqueryAsRendersScopedFields(t *testing.T) {
-	d := squill.SubqueryAs(pg.Default.Select(usersID, usersName).From(users), "d")
+	pgD := squill.SubqueryAs(pg.Default.Select(usersID, usersName).From(users), "d")
 	check(t, "derived field",
-		pg.Default.Select(d.Field[string]("name")).From(d),
+		pg.Default.Select(pgD.Field[string]("name")).From(pgD),
 		`SELECT "d"."name" FROM (SELECT "users"."id", "users"."name" FROM "users") AS "d"`, nil)
 
+	myD := squill.SubqueryAs(mysql.Default.Select(usersID, usersName).From(users), "d")
 	check(t, "derived alias mysql",
-		mysql.Default.Select(d.Field[string]("name")).From(d),
+		mysql.Default.Select(myD.Field[string]("name")).From(myD),
 		"SELECT `d`.`name` FROM (SELECT `users`.`id`, `users`.`name` FROM `users`) AS `d`", nil)
 
 	// Oracle renders a table alias without AS (FeatureTableAliasAS emulated).
+	orD := squill.SubqueryAs(oracle.Default.Select(usersID, usersName).From(users), "d")
 	check(t, "derived alias oracle",
-		oracle.Default.Select(d.Field[string]("name")).From(d),
+		oracle.Default.Select(orD.Field[string]("name")).From(orD),
 		`SELECT "d"."name" FROM (SELECT "users"."id", "users"."name" FROM "users") "d"`, nil)
+
+	// Mixing a PostgreSQL subquery into another dialect's outer query fails
+	// closed before SQL is returned.
+	_, _, err := mysql.Default.Select(pgD.Field[string]("name")).From(pgD).ToSQL()
+	var de *squill.DialectMismatchError
+	if !errors.As(err, &de) || de.Helper != "nested statement" {
+		t.Errorf("mixed derived-table error = %v, want nested-statement DialectMismatchError", err)
+	}
 }
 
 func TestSubqueryAsValidatesProjectionNames(t *testing.T) {

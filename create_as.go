@@ -46,6 +46,9 @@ func (b *CreateTableAsBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *CreateTableAsBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.table == "" {
 		c.fail(errors.New("squill: CREATE TABLE AS requires a table name"))
 		return

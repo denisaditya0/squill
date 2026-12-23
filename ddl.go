@@ -46,6 +46,9 @@ func (b *DropTableBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *DropTableBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.table == "" {
 		c.fail(errors.New("squill: DROP TABLE requires a table name"))
 		return
@@ -105,6 +108,9 @@ func (b *TruncateBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *TruncateBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.table == "" {
 		c.fail(errors.New("squill: TRUNCATE requires a table name"))
 		return

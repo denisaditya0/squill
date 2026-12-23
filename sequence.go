@@ -73,6 +73,9 @@ func (b *CreateSequenceBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *CreateSequenceBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE SEQUENCE requires a sequence name"))
 		return
@@ -144,6 +147,9 @@ func (b *DropSequenceBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *DropSequenceBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: DROP SEQUENCE requires a sequence name"))
 		return

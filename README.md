@@ -149,8 +149,9 @@ core semantic call                  squill.Least(a, b) -> funcCall{FunctionLeast
                         resolveFunction(dialect, FunctionLeast)
        +----------------------------------+----------------------------------+
        |                                  |                                  |
- built-in cell                  NewDialect .Functions                 hand-written Dialect
- funcSupport[id][fn]            d.functionCells[fn]                   (no table -> fallback)
+ built-in cell            NewDialect/Derive .Functions      hand-written Dialect
+ funcSupport[id][fn]      d.functionCells[fn] (own first,   (no table -> fallback)
+                          then inherited base cells)
   | Native   -> emit name via ctx    | Native{Name} -> emit via ctx     | portable helper -> standard name
   | Emulated -> core rewrite via ctx | None         -> unsupported       | semantic helper -> unsupported
   | None     -> unsupported          | Emulated     -> Build() error
@@ -162,8 +163,11 @@ dialect-owned helper                pg.ToChar(ts, fmt) -> Owned(pg, "pg.ToChar",
                                        no  -> *DialectMismatchError{Helper, Owner, Dialect}
 ```
 
-Custom dialects opt in with data only (validated at `Build`: known `Function`
-id, valid SQL-identifier `Name`, no custom emitters):
+Custom dialects opt in with data only (validated at `Build`: valid `Function`
+id and SQL-identifier `Name`, no custom emitters). Derived dialects copy a
+built-in or `NewDialect` base without mutating it and add missing cells on
+their own instance; `SemanticFunc` calls a matrix id from a user-side typed
+helper:
 
 ```go
 d, err := squill.NewDialect("mssql").
@@ -174,7 +178,23 @@ d, err := squill.NewDialect("mssql").
 		// omitted FunctionDateTrunc -> SupportNone (fail closed)
 	}).
 	Build()
+
+ext, err := squill.DeriveDialect(squill.Postgres).
+	Functions(map[squill.Function]squill.FunctionCell{
+		"greatest": {Level: squill.SupportNative, Name: "GREATEST"},
+	}).
+	Build()
+myPG := squill.New(ext)
+_ = myPG.Select(squill.SemanticFunc[int64]("greatest", score, 0)) // GREATEST("score", $1)
 ```
+
+User-defined ids stay out of `AllFunctions`/`FunctionMatrix()`; plain
+`pg.Default` and other dialects without the cell fail closed with
+`*UnsupportedFunctionError`. Nested statements from a different dialect
+identity (for example `pg.Default` inside `myPG`) fail closed with
+`*DialectMismatchError`; derived dialects keep the base built-in family for
+`Owned` helpers while user-owned helpers match only their own instance. See
+[`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 
 A new dialect answers with a complete row of cells (`SupportNone` where no
 equivalent exists) plus dialect-owned helpers for genuinely different behavior.
@@ -393,9 +413,9 @@ are in [`docs/roadmap.md`](docs/roadmap.md).
   [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 - **`0.4.4` released**: literal/raw SQL rendering `ToRawSQL`
   ([`docs/handoff-literal-sql.md`](docs/handoff-literal-sql.md)).
-- **`0.4.5` candidate (last `0.4.x` core slice)**: derived dialects, user-supplied
-  function cells and factory-mixing errors
-  ([`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md)).
+- **`0.4.5` implemented on main (awaiting approval/tag; last `0.4.x` core
+  slice)**: derived dialects, user-supplied function cells and factory-mixing
+  errors ([`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md)).
 - **`0.5.x`-`0.8.x`**: migrations and portability reports; SQL-first
   import/advisor (optional module, also home to the static-analysis/`squill-lint`
   rules - [`docs/handoff-lint.md`](docs/handoff-lint.md)); dialect expansion

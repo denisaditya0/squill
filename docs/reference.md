@@ -28,6 +28,7 @@ Legend: ✅ available today · 🧭 planned / designed, not implemented.
 | Dialect introspection: `d.Name()`, `d.Quote`, `d.Placeholder`, `d.Support(f)`, `d.Supports(f)`, `d.CompilePagination` | `Dialect` interface | ✅ |
 | Factory introspection: `db.Dialect()`, `db.Supports(f)` (native only, same as `Dialect.Supports`; use `db.Dialect().Support(f)` for native/emulated/unsupported) | `select.go` | ✅ |
 | Custom dialect builder: `NewDialect(name).Quote/Placeholder/Pagination/Features/Types/...`.Build() | `custom.go` | ✅ | validated configuration; missing feature cells or unmapped types fail closed; optional capability setters mirror the built-in hooks |
+| Derived dialect builder: `DeriveDialect(base).Functions(...)`.Build() | `custom.go` | ? | copies a built-in or `NewDialect` base into a new instance (base never mutated), accepts user-defined function cells, rejects re-derivation; see *Function matrix* below |
 | Literal SQL rendering: `stmt.ToRawSQL()`, `squill.ToRawSQL(stmt)`, `squill.RawSQLer` | `statement.go`, `dialect.go` | ✅ | inlines bound values as dialect literals for text-only transports/logging/replay; `Statement` unchanged (optional interface; custom statements fail closed); fail closed per value kind; see *Literal SQL rendering* below |
 | Capability matrix: `squill.SupportMatrix()`, `SupportMatrixMarkdown()`, `AllFeatures` | `features.go` | ✅ |
 
@@ -269,8 +270,17 @@ Clone `CTE` definitions too if you mutate `.Materialized()`/columns per query.
   packages is dialect-owned. Rendering one through another dialect's factory
   fails closed with `*squill.DialectMismatchError` naming the helper, owner and
   render dialect (never foreign SQL); the `oracle` package serves both Oracle
-  12c and 11g, and a `NewDialect` dialect never matches a built-in helper. See
+  12c and 11g, and a `NewDialect` dialect never matches a built-in helper. A
+  derived dialect keeps its base's built-in family for these helpers but gets
+  its own instance identity for user-owned helpers. See
   [`dialect-ownership.md`](dialect-ownership.md).
+- **Factory mixing**: a statement builder (or CTE/UNION/derived query) nested
+  inside another statement must have the same exact dialect identity as the
+  render dialect. Mixing `pg.Default` with a derived PostgreSQL dialect, or two
+  different derived instances, fails at `ToSQL()`/`ToRawSQL()` with
+  `*squill.DialectMismatchError` (`Helper: "nested statement"`) and no SQL;
+  two `*DB` values sharing the same dialect value succeed. `Raw` text is opaque
+  and carries no origin.
 - **`Op(lhs, op, rhs)`** renders `(lhs <op> rhs)` with a validated, code-constant
   operator token (`->>`, `@>`, `~`, `&&`, ...). The token allowlists safe
   operator characters and rejects whitespace, quotes, semicolons and comment
@@ -430,7 +440,7 @@ db.CreateTable("users").
 Files: `value.go` (`Value[T]`, predicates, arithmetic, `Val`, `RawValue`),
 `funcs.go` (`Func`, `Keyword`, `Cast`, scalar wrappers, aggregates + modifiers),
 `func_matrix.go` (function matrix: `Function`, `FunctionCell`, `FunctionSupport`,
-`FunctionMatrix`, `funcCall`),
+`FunctionMatrix`, `SemanticFunc`, `funcCall`),
 `window.go` (window spec, frames, window functions), `join.go` (join kinds and
 builders), `case.go` (`Case[T]`),
 plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
@@ -448,9 +458,11 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 
 ### Function matrix
 
-- Code: `func_matrix.go` / `func_semantic.go` -> `funcSupport` (dialect x function -> native/emulated/unsupported), `Function`, `AllFunctions`, `FunctionCell`, `UnsupportedFunctionError`, `DateUnit`, `Least`, `DateTrunc`.
-- Programmatic: `squill.FunctionSupport(d, fn)`, `squill.FunctionMatrix()`, `squill.FunctionMatrixMarkdown()`; custom dialects opt in with `NewDialect(...).Functions(map[squill.Function]squill.FunctionCell{...})` (data only: `SupportNative` + valid `Name`, or `SupportNone` with `Reason`/`Alternate`; `SupportEmulated` is built-in only; `DateTrunc` requires dialect grammar and rejects `SupportNative` in custom cells).
-- Fallback for dialects without a cell: portable standard-name helpers keep their standard spelling; semantic functions (`least`, `date_trunc`) fail closed with `*UnsupportedFunctionError`. `Func[T]` stays the escape hatch outside the matrix.
+- Code: `func_matrix.go` / `func_semantic.go` -> `funcSupport` (dialect x function -> native/emulated/unsupported), `Function`, `AllFunctions`, `FunctionCell`, `UnsupportedFunctionError`, `DateUnit`, `Least`, `DateTrunc`, `SemanticFunc`.
+- Programmatic: `squill.FunctionSupport(d, fn)`, `squill.FunctionMatrix()`, `squill.FunctionMatrixMarkdown()`, `squill.SemanticFunc[T](fn, args...)`; custom dialects opt in with `NewDialect(...).Functions(...)` and derived dialects with `DeriveDialect(base).Functions(...)` (data only: `SupportNative` + valid `Name`, or `SupportNone` with `Reason`/`Alternate`; `SupportEmulated` is built-in only; `DateTrunc` requires dialect grammar and rejects `SupportNative` in custom cells). `.Functions` accepts user-defined `Function` ids alongside core ids; they stay out of `AllFunctions`/`FunctionMatrix()` and resolve only on the instance that declares them.
+- Derived dialects copy base quoting/placeholder/pagination/features/types/pagination and built-in cells without mutating the base; resolution checks the derived `Functions` map first, then inherited base cells, then the fallback. Derived instances are independent, and chaining from an already-derived dialect is rejected.
+- Fallback for dialects without a cell: portable standard-name helpers keep their standard spelling; semantic functions (`least`, `date_trunc`) and unknown user ids fail closed with `*UnsupportedFunctionError`. `Func[T]` stays the escape hatch outside the matrix.
+- `SemanticFunc[T](fn, args...)` renders an id through the same `funcCall` path as `Least`/`DateTrunc`; `Expr` arguments render as expressions and other values stay bound. A typed user helper such as `Greatest[T]` can wrap it without a core release; missing cells fail closed with no partial SQL.
 - Dialect-only rows (`to_char`, `jsonb_array_elements_text`, `concat`, `gen_random_uuid`) record the owner package's helper in the matrix: native only for the owner dialect(s) (PG for all, Oracle too for `to_char`), gap entries elsewhere; there is no core callable helper and custom `SupportNative` is rejected.
 - Aggregate rows (`count`, `sum`, `avg`, `min`, `max`) are listed for introspection; `Agg` keeps its own rendering and feature cells.
 - Table below is generated; sync test: `TestFunctionMatrixDocsInSync`.

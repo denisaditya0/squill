@@ -299,9 +299,9 @@ func TestFunctionMatrixCustomConfigValidation(t *testing.T) {
 		want  string
 	}{
 		{"nil map", nil, "Functions map is nil"},
-		{"unknown function", map[squill.Function]squill.FunctionCell{
-			squill.Function("bogus"): {Level: squill.SupportNative, Name: "BOGUS"},
-		}, "unknown function"},
+		{"invalid function id", map[squill.Function]squill.FunctionCell{
+			squill.Function("bad id"): {Level: squill.SupportNative, Name: "BAD"},
+		}, "invalid function id"},
 		{"native empty name", map[squill.Function]squill.FunctionCell{
 			squill.FunctionLower: {Level: squill.SupportNative},
 		}, "requires a valid SQL name"},

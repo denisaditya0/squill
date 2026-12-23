@@ -64,6 +64,9 @@ func (b *CreateViewBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *CreateViewBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE VIEW requires a view name"))
 		return
@@ -135,6 +138,9 @@ func (b *DropViewBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *DropViewBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: DROP VIEW requires a view name"))
 		return

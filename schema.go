@@ -34,6 +34,9 @@ func (b *CreateSchemaBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *CreateSchemaBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE SCHEMA requires a schema name"))
 		return
@@ -89,6 +92,9 @@ func (b *DropSchemaBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *DropSchemaBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: DROP SCHEMA requires a schema name"))
 		return

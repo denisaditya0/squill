@@ -126,6 +126,9 @@ func (b *CreateIndexBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *CreateIndexBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: CREATE INDEX requires an index name"))
 		return
@@ -303,6 +306,9 @@ func (b *DropIndexBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *DropIndexBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.name == "" {
 		c.fail(errors.New("squill: DROP INDEX requires an index name"))
 		return

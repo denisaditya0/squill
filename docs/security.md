@@ -166,6 +166,27 @@ are typed. Enumeration positions use allowlists instead of strings where the
 value is not an identifier: `IntervalUnit` (interval frames/literals),
 `ExtractField`, referential actions.
 
+Function-matrix cells are data-only and validated at `Build()` (both
+`NewDialect` and `DeriveDialect`): a `FunctionCell` with `SupportNative` needs
+a valid SQL identifier `Name` (the pattern above), `SupportNone` may carry
+`Reason`/`Alternate` but no executable SQL, and `SupportEmulated` is rejected
+because emulation writers need `ctx` and stay built-in. A user-defined
+`Function` id and its `Name` are the only new SQL name source; they are never
+interpolated as raw fragments and are rendered as `NAME(args...)` through the
+render context, with values still bound (or dialect literals in `ToRawSQL`).
+Errors name the function id/type or dialect, never bound values. Plain
+`pg.Default` and other unextended dialects keep the built-in matrix and fail
+closed with `*UnsupportedFunctionError` for user ids; `Func[T]` remains the
+caller-owned escape hatch.
+
+Derived dialects (`DeriveDialect`) copy the base into a separate immutable
+instance without mutating it; chaining is rejected and per-instance function
+cells never leak into `AllFunctions`, `FunctionMatrix()` or another dialect.
+Factory mixing is also fail-closed: a nested statement rendered under a
+different dialect identity returns `*DialectMismatchError` (`Helper:
+"nested statement"`, naming origin and render dialects) with empty SQL/args
+before any partial output. `Raw` text stays opaque and caller-owned.
+
 ### 5. Emulation must not silently diverge
 
 Emulated features are deterministic rewrites and are marked `emulated` in
@@ -382,7 +403,10 @@ The library still binds every value by default.
 
 ## Review checklist
 
-- [ ] No user input reaches identifier/type/function/raw SQL positions.
+- [ ] No user input reaches identifier/type/function/raw SQL positions; user
+      function ids/cells are validated identifiers and never raw fragments.
+- [ ] Derived/user function cells stay per-instance; mixed-factory nested
+      statements fail closed with no SQL.
 - [ ] New literal/identifier sinks are documented as code-constant-only, escaped
       via `writeSQLStringLiteral` / quoted via `c.ident`, and tested.
 - [ ] `ToRawSQL` literal writers fail closed per unsupported value kind

@@ -237,6 +237,9 @@ func (b *InsertBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *InsertBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	if b.err != nil {
 		c.fail(b.err)
 		return
@@ -566,6 +569,9 @@ func (b *UpdateBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *UpdateBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	writeWith(c, b.with)
 	c.write("UPDATE ")
 	b.table.writeSQL(c)
@@ -699,6 +705,9 @@ func (b *DeleteBuilder) ToRawSQL() (string, error) {
 }
 
 func (b *DeleteBuilder) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(b.db) {
+		return
+	}
 	writeWith(c, b.with)
 	c.write("DELETE FROM ")
 	b.from.writeSQL(c)

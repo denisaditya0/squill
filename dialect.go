@@ -306,6 +306,7 @@ type dialect struct {
 	literalEnabled         bool                      // built-in literal SQL writer (ToRawSQL)
 	byteaLiteral           byteaLiteralStyle         // dialect hex/binary literal spelling
 	literalTextLimit       int                       // literal SQL text byte cap, 0 = none
+	derivedFrom            *dialect                  // base when built with DeriveDialect (never mutated)
 }
 
 func (d *dialect) maxParams() int { return d.maxParamsCap }
