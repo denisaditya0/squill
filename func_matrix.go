@@ -15,14 +15,16 @@ type Function string
 // Core scalar and aggregate function ids. Aggregate rows are listed for
 // introspection only: Agg carries its own rendering and feature cells.
 const (
-	FunctionCoalesce Function = "coalesce"
-	FunctionNullIf   Function = "nullif"
-	FunctionLower    Function = "lower"
-	FunctionUpper    Function = "upper"
-	FunctionLength   Function = "length"
-	FunctionSubstr   Function = "substr"
-	FunctionRound    Function = "round"
-	FunctionAbs      Function = "abs"
+	FunctionCoalesce  Function = "coalesce"
+	FunctionNullIf    Function = "nullif"
+	FunctionLower     Function = "lower"
+	FunctionUpper     Function = "upper"
+	FunctionLength    Function = "length"
+	FunctionSubstr    Function = "substr"
+	FunctionRound     Function = "round"
+	FunctionAbs       Function = "abs"
+	FunctionLeast     Function = "least"
+	FunctionDateTrunc Function = "date_trunc"
 
 	FunctionCount Function = "count"
 	FunctionSum   Function = "sum"
@@ -32,25 +34,28 @@ const (
 )
 
 type funcSpec struct {
-	fn       Function
-	name     string // standard SQL spelling
-	fallback bool   // unknown dialects may keep rendering name (portable helpers)
+	fn           Function
+	name         string // standard SQL spelling
+	fallback     bool   // unknown dialects may keep rendering name (portable helpers)
+	customNative bool   // custom dialects may declare SupportNative with a bare Name
 }
 
 var functionSpecsList = []funcSpec{
-	{FunctionCoalesce, "COALESCE", true},
-	{FunctionNullIf, "NULLIF", true},
-	{FunctionLower, "LOWER", true},
-	{FunctionUpper, "UPPER", true},
-	{FunctionLength, "LENGTH", true},
-	{FunctionSubstr, "SUBSTR", true},
-	{FunctionRound, "ROUND", true},
-	{FunctionAbs, "ABS", true},
-	{FunctionCount, "COUNT", true},
-	{FunctionSum, "SUM", true},
-	{FunctionAvg, "AVG", true},
-	{FunctionMin, "MIN", true},
-	{FunctionMax, "MAX", true},
+	{FunctionCoalesce, "COALESCE", true, true},
+	{FunctionNullIf, "NULLIF", true, true},
+	{FunctionLower, "LOWER", true, true},
+	{FunctionUpper, "UPPER", true, true},
+	{FunctionLength, "LENGTH", true, true},
+	{FunctionSubstr, "SUBSTR", true, true},
+	{FunctionRound, "ROUND", true, true},
+	{FunctionAbs, "ABS", true, true},
+	{FunctionLeast, "LEAST", false, true},
+	{FunctionDateTrunc, "date_trunc", false, false},
+	{FunctionCount, "COUNT", true, true},
+	{FunctionSum, "SUM", true, true},
+	{FunctionAvg, "AVG", true, true},
+	{FunctionMin, "MIN", true, true},
+	{FunctionMax, "MAX", true, true},
 }
 
 // AllFunctions lists every core semantic function in matrix order.
@@ -121,8 +126,8 @@ type DialectFunctionSupport struct {
 // otherwise native cells are rendered as Name(args...).
 type funcCell struct {
 	level     SupportLevel
-	name      string
-	write     func(c *ctx, args []Expr)
+	name      string // native SQL spelling when write == nil (kept for introspection when write != nil)
+	write     func(c *ctx, call funcCall)
 	reason    string
 	alternate string
 }
@@ -147,7 +152,65 @@ func buildFuncSupport() map[dialectID]map[Function]funcCell {
 		}
 		out[id] = row
 	}
+
+	// Semantic functions differ from the portable standard-name helpers.
+	// Least has squill's ignore-NULL semantics: only PostgreSQL's LEAST matches
+	// (MySQL and Oracle LEAST return NULL when any argument is NULL; SQLite has
+	// no LEAST and scalar MIN propagates NULL), so the others fail closed.
+	pg := out[idPostgres]
+	pg[FunctionLeast] = funcCell{level: SupportNative, name: "LEAST"}
+	pg[FunctionDateTrunc] = funcCell{level: SupportNative, name: "date_trunc", write: writeDateTruncPG}
+	for _, id := range []dialectID{idMySQL, idSQLite, idOracle12, idOracle11} {
+		out[id][FunctionLeast] = leastNoneCell(id)
+		out[id][FunctionDateTrunc] = dateTruncNoneCell(id)
+	}
 	return out
+}
+
+func leastNoneCell(id dialectID) funcCell {
+	switch id {
+	case idMySQL:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "MySQL LEAST returns NULL when any argument is NULL; squill Least ignores NULLs",
+			alternate: "use an explicit CASE/COALESCE expression",
+		}
+	case idOracle12, idOracle11:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "Oracle LEAST returns NULL when any argument is NULL; squill Least ignores NULLs",
+			alternate: "use an explicit CASE/COALESCE expression",
+		}
+	default:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "SQLite has no LEAST and scalar MIN returns NULL when any argument is NULL; squill Least ignores NULLs",
+			alternate: "use an explicit CASE expression",
+		}
+	}
+}
+
+func dateTruncNoneCell(id dialectID) funcCell {
+	switch id {
+	case idOracle12, idOracle11:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "Oracle TRUNC(datetime, fmt) returns DATE and uses format models; semantic equivalence is not conformance-verified",
+			alternate: "use TRUNC(ts, fmt) explicitly",
+		}
+	case idMySQL:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "MySQL has no date_trunc equivalent",
+			alternate: "build the truncation expression explicitly (DATE_FORMAT or timestamp arithmetic)",
+		}
+	default:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "SQLite has no timestamp date_trunc; datetime()/strftime() are string-based and not type-equivalent",
+			alternate: "build the truncation expression explicitly with datetime()/strftime()",
+		}
+	}
 }
 
 // resolveFunctionCell resolves fn for d without exporting the internal cell:
@@ -233,9 +296,12 @@ func FunctionMatrixMarkdown() string {
 }
 
 // funcCall is a semantic function call rendered through the function matrix.
+// unit is used by functions whose SQL grammar carries a code-constant unit
+// (DateTrunc); other functions leave it empty.
 type funcCall struct {
 	fn   Function
 	args []Expr
+	unit DateUnit
 }
 
 func (e funcCall) writeSQL(c *ctx) {
@@ -251,7 +317,7 @@ func (e funcCall) writeSQL(c *ctx) {
 	switch cell.level {
 	case SupportNative:
 		if cell.write != nil {
-			cell.write(c, e.args)
+			cell.write(c, e)
 			return
 		}
 		if cell.name == "" {
@@ -264,7 +330,7 @@ func (e funcCall) writeSQL(c *ctx) {
 			c.fail(&UnsupportedFunctionError{Dialect: c.d.Name(), Function: e.fn, Reason: "emulation is not available"})
 			return
 		}
-		cell.write(c, e.args)
+		cell.write(c, e)
 	default:
 		reason := cell.reason
 		if reason == "" {

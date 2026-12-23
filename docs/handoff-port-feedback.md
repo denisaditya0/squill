@@ -243,7 +243,7 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   projection-aware fields, ambiguity checks) lives in
   [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
-### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled; **slice 1 landed on `main`**, slices 2-3 open
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled; **slices 1-2 landed on `main`**, slice 3 open
 
 **0.4.3 design (settled):** the matrix turns function portability into data, like
 `featureSupport`:
@@ -277,20 +277,24 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   metadata only; the matrix never calls it.
 - `0.4.3` cells: existing scalar helpers Native on all built-ins (same SQL);
   aggregate rows listed for introspection only (`Agg` rendering unchanged);
-  `Least[T](vals ...Value[T])` ignore-NULL with >=2 args (PG + Oracle native
-  after conformance proves NULL behavior; MySQL/SQLite `SupportNone` + gap);
-  `DateTrunc(unit DateUnit, v Value[time.Time])` core with a code-constant
-  `DateUnit` enum (`Year/Quarter/Month/Week/Day/Hour/Minute/Second`; PG native
-  all units; Oracle `TRUNC(ts, fmt)` native only for conformance-proven units,
-  else `SupportNone`; MySQL/SQLite `SupportNone`; custom dialects `SupportNone`
-  because name-only cells cannot express the unit grammar). Dialect-only
+  `Least[T](vals ...Value[T])` ignore-NULL with >=2 args (PostgreSQL native;
+  Oracle and MySQL `LEAST` return NULL when any argument is NULL, SQLite has no
+  `LEAST` and scalar `MIN` propagates NULL, so those cells are `SupportNone` +
+  gap entry); `DateTrunc(unit DateUnit, v Value[time.Time])` core with a
+  code-constant `DateUnit` enum (`DateYear`/`DateQuarter`/`DateMonth`/`DateWeek`/
+  `DateDay`/`DateHour`/`DateMinute`/`DateSecond`; PG native all units; Oracle
+  `TRUNC(datetime, fmt)` returns DATE and uses format models, not
+  conformance-verified, so Oracle is `SupportNone` for now; MySQL/SQLite
+  `SupportNone`; custom dialects `SupportNone` because name-only cells cannot
+  express the unit grammar, and custom `.Functions` reject `SupportNative` for
+  `date_trunc`). Dialect-only
   additions: `pg.ToChar`, `oracle.ToChar`, `pg.JSONBArrayElementsText`,
   `pg.Concat`, `pg.GenRandomUUID` (owned; inventory 42 -> 47). `Func[T]` stays
   the escape hatch outside the matrix.
 - Slices: (1) matrix core + existing helpers + `.Functions` + fallback +
-  introspection/doc-sync tests (**landed**); (2) `Least`/`DateTrunc` +
-  conformance cases; (3) dialect-only helpers + gap register + reference/docs
-  updates.
+  introspection/doc-sync tests (**landed**); (2) `Least`/`DateTrunc` + cells +
+  conformance cases (**landed**); (3) dialect-only helpers + gap register +
+  reference/docs updates.
 
 The two ported files still pass string names to `squill.Func[...]`, or work
 around an existing helper, because the helpers cover only a subset of
@@ -300,8 +304,8 @@ functions:
 |---|---|---|---|
 | `coalesce` | 1 | Already in core: `squill.Coalesce` | `Agg[T]` embeds `Value[T]`, but Go embedding does not make `*Agg[T]` assignable to a `Value[T]` parameter: pass `.Value`. Line 130 became `squill.As(squill.Coalesce(squill.Sum(squill.Coalesce(bauOutRetry, 0)).Value, int64(0)), "total_retry")` (applied, matrix regenerated); no new API |
 | `ANY` | 1 (`user.go` `anyEmail`) | Existing `squill.Any` works today | `squill.Any(userColEmail, "=", squill.Cast[string](squill.Val(pgArray(emails)), "text[]"))` renders `"email" = ANY (CAST($1 AS text[]))` (applied; verified on PostgreSQL 15.13). `pg.AnyOf` cannot express this path because it binds a Go slice while db-rest needs the PG array literal text - and go-sqlbuilder's text interpolator likewise rejects a non-byte slice with `ErrInterpolateUnsupportedArgs: only byte slices are supported` (worker `utils.Query` text path). Candidate: pre-encoded-array support (`pg.AnyOfArray` or `Value`-taking form) and clarify `Any`/`All`/`Some` docs - the error says "requires a subquery" but a parenthesized array expression renders and runs |
-| `least` | 1 | Core semantic helper `squill.Least[T](vals ...Value[T])` + matrix cells | Not a name alias: PostgreSQL `LEAST` ignores NULLs, while MySQL `LEAST` and SQLite scalar `min(a,b)` return NULL if any argument is NULL. A cell is only `SupportNative` where semantics match squill's defined semantics; otherwise deterministic emulation or `SupportNone` (fail closed) |
-| `date_trunc` | 3 | Core semantic helper `squill.DateTrunc(unit, v)` **if** unit semantics can be pinned; otherwise PG-only helper | PG native; Oracle spells it `TRUNC(ts, fmt)` and week/ISO unit semantics differ; MySQL/SQLite have no equivalent. Map a unit only after real-engine conformance proves equality; otherwise `pg.DateTrunc` and the matrix marks it PG-only |
+| `least` | 1 | Core semantic helper `squill.Least[T](vals ...Value[T])` + matrix cells | Not a name alias: PostgreSQL `LEAST` ignores NULLs, while MySQL and Oracle `LEAST` and SQLite scalar `min(a,b)` return NULL if any argument is NULL. A cell is only `SupportNative` where semantics match squill's defined semantics; otherwise deterministic emulation or `SupportNone` (fail closed) |
+| `date_trunc` | 3 | Core semantic helper `squill.DateTrunc(unit, v)` **if** unit semantics can be pinned; otherwise PG-only helper | PG native; Oracle spells it `TRUNC(ts, fmt)` and week/ISO unit semantics differ; MySQL/SQLite have no equivalent. Map a unit only after real-engine conformance proves equality; otherwise the matrix marks it PG-only (core `squill.DateTrunc` with `SupportNone` cells) |
 | `to_char` | 6 | Dialect-only helper (`pg.ToChar`, `oracle.ToChar`) | Format patterns are dialect grammar (`to_char` vs `DATE_FORMAT` / `strftime`); never translate a format string silently. A semantic time-format value is later (0.5.x retarget) work |
 | `jsonb_array_elements_text` | 2 | Dialect-only helper (`pg.JSONBArrayElementsText`) | PG set-returning function; SQLite `json_each`, MySQL/Oracle `JSON_TABLE` have different shapes. Matrix marks it PG-only; a port report asks for a manual rewrite |
 | `concat` | 2 (`user.go` `CountAdmins`, `CountActiveAdminsIn`) | Dialect-only helper `pg.Concat(...)` + gap entry with alternates | No v0.3.11 helper. Semantics differ: PG `concat` ignores NULLs, MySQL `CONCAT` returns NULL if any arg is NULL, Oracle `CONCAT` takes two args, SQLite `concat()` is 3.44+. Keep PG-only in the gap register unless squill defines an explicit NULL rule (`ConcatStrict` / `ConcatIgnoreNulls`) |
@@ -312,7 +316,7 @@ functions:
 1. **Core semantic helper + function matrix** - lives in the root `squill`
    package next to `features.go` (e.g. `func_matrix.go` + existing `funcs.go`).
    The call site says *what* the function means (`squill.Least(a, b, c)`,
-   `squill.DateTrunc(squill.UnitDay, ts)`), and the dialect's matrix cell says
+   `squill.DateTrunc(squill.DateDay, ts)`), and the dialect's matrix cell says
    *how* to render it:
    - `SupportNative` with the cell's dialect spelling / arg order (the `LEAST`
      -> SQLite `min` case only if NULL semantics actually match - here they do
@@ -371,7 +375,8 @@ Examples:
   manual rewrite recorded.
 
 Recommended default for `least`: define it with **ignore-NULL** semantics
-(PostgreSQL/Oracle native, MySQL/SQLite `SupportNone` + gap entry). Do not map
+(PostgreSQL native; MySQL and Oracle `LEAST` and SQLite scalar `min` propagate
+NULL, so they are `SupportNone` + gap entry). Do not map
 it to MySQL `LEAST`/SQLite `min(a,b)` (they propagate NULL) and do not build an
 emulation until a conformance case proves one; the aggregate `Min` is not an
 alternative for scalar arguments.

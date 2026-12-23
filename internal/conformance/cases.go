@@ -1,8 +1,10 @@
 package conformance
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/denisaditya0/squill"
 )
@@ -32,6 +34,8 @@ func Cases() []Case {
 		{Name: "optional_ilike_prefix", Build: caseOptionalILikePrefix},
 		{Name: "optional_null_semantics", Build: caseOptionalNull},
 		{Name: "derived_join", Build: caseDerivedJoin},
+		{Name: "least_nulls", Build: caseLeast},
+		{Name: "date_trunc", Build: caseDateTrunc},
 	}
 }
 
@@ -291,4 +295,82 @@ func caseDerivedJoin(db *squill.DB) ([]squill.Statement, squill.Statement, error
 		return nil, nil, err
 	}
 	return seedWords(db), mismatch(db, parts), nil
+}
+
+func expectUnsupportedFunction(db *squill.DB, q squill.Statement, fn squill.Function) error {
+	_, _, err := q.ToSQL()
+	var ue *squill.UnsupportedFunctionError
+	if !errors.As(err, &ue) || ue.Function != fn {
+		return fmt.Errorf("expected UnsupportedFunctionError for %s on %s, got %v", fn, db.Dialect().Name(), err)
+	}
+	return nil
+}
+
+// caseLeast: Least ignores NULL arguments, so Least(NULL, 10) is 10 (ids 2, 5,
+// 6 where grp is NULL) and Least(NULL, NULL) is NULL (all rows). Dialects whose
+// cell is SupportNone must fail closed instead of silently propagating NULL.
+func caseLeast(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	ten := db.Select(wordID).From(words).
+		Where(squill.Least(wordGroup, squill.Val(int64(10))).Eq(int64(10)))
+	nullTyped := squill.RawValue[int64]("CAST(NULL AS bigint)")
+	allNull := db.Select(wordID).From(words).
+		Where(squill.Least(nullTyped, nullTyped).IsNull())
+	if squill.FunctionSupport(db.Dialect(), squill.FunctionLeast).Level == squill.SupportNone {
+		for _, q := range []squill.Statement{ten, allNull} {
+			if err := expectUnsupportedFunction(db, q, squill.FunctionLeast); err != nil {
+				return nil, nil, err
+			}
+		}
+		return nil, db.RawSQL(`SELECT 1 WHERE 1 = 0`), nil
+	}
+	tenParts, err := expectIDs(db, ten, 2, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	nullParts, err := expectIDs(db, allNull, 1, 2, 3, 4, 5, 6)
+	if err != nil {
+		return nil, nil, err
+	}
+	return seedWords(db), mismatch(db, tenParts, nullParts), nil
+}
+
+// caseDateTrunc: date_trunc truncates a timestamp to the start of each unit
+// (ISO weeks start Monday). Every query filters the shared words fixture by an
+// equality against the expected timestamp, so any wrong unit mapping yields
+// rows; unsupported dialects must fail closed.
+func caseDateTrunc(db *squill.DB) ([]squill.Statement, squill.Statement, error) {
+	input := squill.RawValue[time.Time]("TIMESTAMP '2024-03-15 10:20:30'")
+	checks := []struct {
+		unit squill.DateUnit
+		want string
+	}{
+		{squill.DateYear, "TIMESTAMP '2024-01-01 00:00:00'"},
+		{squill.DateQuarter, "TIMESTAMP '2024-01-01 00:00:00'"},
+		{squill.DateMonth, "TIMESTAMP '2024-03-01 00:00:00'"},
+		{squill.DateWeek, "TIMESTAMP '2024-03-11 00:00:00'"},
+		{squill.DateDay, "TIMESTAMP '2024-03-15 00:00:00'"},
+		{squill.DateHour, "TIMESTAMP '2024-03-15 10:00:00'"},
+		{squill.DateMinute, "TIMESTAMP '2024-03-15 10:20:00'"},
+		{squill.DateSecond, "TIMESTAMP '2024-03-15 10:20:30'"},
+	}
+	var parts [][]string
+	for _, c := range checks {
+		q := db.Select(wordID).From(words).Where(
+			squill.DateTrunc(c.unit, input).EqField(squill.RawValue[time.Time](c.want)))
+		if squill.FunctionSupport(db.Dialect(), squill.FunctionDateTrunc).Level == squill.SupportNone {
+			if err := expectUnsupportedFunction(db, q, squill.FunctionDateTrunc); err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
+		p, err := expectIDs(db, q, 1, 2, 3, 4, 5, 6)
+		if err != nil {
+			return nil, nil, err
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) == 0 {
+		return nil, db.RawSQL(`SELECT 1 WHERE 1 = 0`), nil
+	}
+	return seedWords(db), mismatch(db, parts...), nil
 }

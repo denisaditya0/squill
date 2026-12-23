@@ -366,6 +366,7 @@ db.CreateTable("users").
 | Keyword / niladic value | `Keyword[T](name)` | ✅ | bare SQL keyword without parentheses, e.g. `CURRENT_TIMESTAMP`, `SYSTIMESTAMP` |
 | Cast | `Cast[T](x, type)` | ✅ | see §4 |
 | Scalar wrappers | `Lower`, `Upper`, `Length`, `Substr`, `Coalesce`, `NullIf`, `Round`, `Abs` | ✅ | resolved through the function matrix (see §6); non-Expr args bound |
+| Semantic functions | `Least[T](vals ...Value[T])`, `DateTrunc(unit DateUnit, v Value[time.Time])` with `DateYear`, `DateQuarter`, `DateMonth`, `DateWeek`, `DateDay`, `DateHour`, `DateMinute`, `DateSecond` | ✅ | `Least` ignores NULL and requires at least two values (PG native; MySQL/Oracle `LEAST` and SQLite scalar `MIN` propagate NULL, so those cells are `SupportNone` + gap); `DateTrunc` uses PostgreSQL `date_trunc` semantics (ISO weeks, same unit names) and is PG native; Oracle `TRUNC(datetime, fmt)` returns DATE with format models and is not conformance-verified, MySQL/SQLite have no equivalent, so those cells are `SupportNone` + gap. Unknown `DateUnit` and arity errors fail closed at `ToSQL` |
 | Per-dialect "now" | `pg.Now()`, `mysql.Now()`, `sqlite.Now()`, `oracle.Now()` | ✅ | `now()`, `NOW()`, `CURRENT_TIMESTAMP`, `SYSTIMESTAMP` |
 | PostgreSQL anchors | `pg.ClockTimestamp()`, `pg.StatementTimestamp()`, `pg.LocalTimestamp()` | ✅ | `clock_timestamp()`, `statement_timestamp()`, `LOCALTIMESTAMP`; `now()` is the *transaction* start |
 | Oracle date parsing | `oracle.ToDate(v, format)`, `ValidDateFormat(format)` | ✅ | `TO_DATE(:1, 'YYYY-MM-DD')`: value bound, model inlined through an allowlist; unsafe model fails closed |
@@ -408,9 +409,9 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 
 ### Function matrix
 
-- Code: `func_matrix.go` -> `funcSupport` (dialect x function -> native/emulated/unsupported), `Function`, `AllFunctions`, `FunctionCell`, `UnsupportedFunctionError`.
-- Programmatic: `squill.FunctionSupport(d, fn)`, `squill.FunctionMatrix()`, `squill.FunctionMatrixMarkdown()`; custom dialects opt in with `NewDialect(...).Functions(map[squill.Function]squill.FunctionCell{...})` (data only: `SupportNative` + valid `Name`, or `SupportNone` with `Reason`/`Alternate`; `SupportEmulated` is built-in only).
-- Fallback for dialects without a cell: portable standard-name helpers keep their standard spelling; semantic functions fail closed with `*UnsupportedFunctionError`. `Func[T]` stays the escape hatch outside the matrix.
+- Code: `func_matrix.go` / `func_semantic.go` -> `funcSupport` (dialect x function -> native/emulated/unsupported), `Function`, `AllFunctions`, `FunctionCell`, `UnsupportedFunctionError`, `DateUnit`, `Least`, `DateTrunc`.
+- Programmatic: `squill.FunctionSupport(d, fn)`, `squill.FunctionMatrix()`, `squill.FunctionMatrixMarkdown()`; custom dialects opt in with `NewDialect(...).Functions(map[squill.Function]squill.FunctionCell{...})` (data only: `SupportNative` + valid `Name`, or `SupportNone` with `Reason`/`Alternate`; `SupportEmulated` is built-in only; `DateTrunc` requires dialect grammar and rejects `SupportNative` in custom cells).
+- Fallback for dialects without a cell: portable standard-name helpers keep their standard spelling; semantic functions (`least`, `date_trunc`) fail closed with `*UnsupportedFunctionError`. `Func[T]` stays the escape hatch outside the matrix.
 - Aggregate rows (`count`, `sum`, `avg`, `min`, `max`) are listed for introspection; `Agg` keeps its own rendering and feature cells.
 - Table below is generated; sync test: `TestFunctionMatrixDocsInSync`.
 
@@ -425,6 +426,8 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 | substr | native | native | native | native | native |
 | round | native | native | native | native | native |
 | abs | native | native | native | native | native |
+| least | native | unsupported | unsupported | unsupported | unsupported |
+| date_trunc | native | unsupported | unsupported | unsupported | unsupported |
 | count | native | native | native | native | native |
 | sum | native | native | native | native | native |
 | avg | native | native | native | native | native |

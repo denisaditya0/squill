@@ -99,9 +99,9 @@ helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
 
 ## Functions and the function matrix (`0.4.3` §2.7, in progress)
 
-Existing scalar helpers are already resolved through the matrix; `Least`,
-`DateTrunc` and the new dialect-owned helpers land in follow-up slices of this
-0.4.3 scope.
+Existing scalar helpers plus the semantic `Least` and `DateTrunc` helpers are
+resolved through the matrix; the new dialect-owned helpers and gap rows land in
+the final slice of this 0.4.3 scope.
 
 The function matrix makes portability data, like `featureSupport` does for
 clauses. The call site states *what* a function means (`squill.Least(a, b)`,

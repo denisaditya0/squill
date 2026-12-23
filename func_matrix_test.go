@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/denisaditya0/squill"
 )
@@ -87,6 +88,12 @@ func TestFunctionMatrixBehavior(t *testing.T) {
 		{squill.FunctionAbs, func(db *squill.DB) query {
 			return db.Select(squill.Abs(ordersTotal)).From(orders)
 		}},
+		{squill.FunctionLeast, func(db *squill.DB) query {
+			return db.Select(squill.Least(usersID, squill.Val(int64(0)), squill.Null[int64]())).From(users)
+		}},
+		{squill.FunctionDateTrunc, func(db *squill.DB) query {
+			return db.Select(squill.DateTrunc(squill.DateDay, squill.RawValue[time.Time]("CURRENT_TIMESTAMP"))).From(users)
+		}},
 		{squill.FunctionCount, func(db *squill.DB) query {
 			return db.Select(squill.Count(usersID)).From(users)
 		}},
@@ -104,19 +111,21 @@ func TestFunctionMatrixBehavior(t *testing.T) {
 		}},
 	}
 	wantNames := map[squill.Function]string{
-		squill.FunctionCoalesce: "COALESCE",
-		squill.FunctionNullIf:   "NULLIF",
-		squill.FunctionLower:    "LOWER",
-		squill.FunctionUpper:    "UPPER",
-		squill.FunctionLength:   "LENGTH",
-		squill.FunctionSubstr:   "SUBSTR",
-		squill.FunctionRound:    "ROUND",
-		squill.FunctionAbs:      "ABS",
-		squill.FunctionCount:    "COUNT",
-		squill.FunctionSum:      "SUM",
-		squill.FunctionAvg:      "AVG",
-		squill.FunctionMin:      "MIN",
-		squill.FunctionMax:      "MAX",
+		squill.FunctionCoalesce:  "COALESCE",
+		squill.FunctionNullIf:    "NULLIF",
+		squill.FunctionLower:     "LOWER",
+		squill.FunctionUpper:     "UPPER",
+		squill.FunctionLength:    "LENGTH",
+		squill.FunctionSubstr:    "SUBSTR",
+		squill.FunctionRound:     "ROUND",
+		squill.FunctionAbs:       "ABS",
+		squill.FunctionLeast:     "LEAST",
+		squill.FunctionDateTrunc: "date_trunc",
+		squill.FunctionCount:     "COUNT",
+		squill.FunctionSum:       "SUM",
+		squill.FunctionAvg:       "AVG",
+		squill.FunctionMin:       "MIN",
+		squill.FunctionMax:       "MAX",
 	}
 	if len(builders) != len(squill.AllFunctions) {
 		t.Fatalf("behavior cases = %d, AllFunctions = %d", len(builders), len(squill.AllFunctions))
@@ -124,17 +133,40 @@ func TestFunctionMatrixBehavior(t *testing.T) {
 	for _, f := range factories() {
 		for _, tc := range builders {
 			cell := squill.FunctionSupport(f.db.Dialect(), tc.fn)
-			if cell.Level != squill.SupportNative || cell.Name != wantNames[tc.fn] {
-				t.Errorf("%s/%s cell = %+v, want native %q", f.name, tc.fn, cell, wantNames[tc.fn])
-				continue
-			}
-			sql, _, err := tc.build(f.db).ToSQL()
-			if err != nil {
-				t.Errorf("%s/%s unexpected error: %v", f.name, tc.fn, err)
-				continue
-			}
-			if !strings.Contains(sql, cell.Name+"(") {
-				t.Errorf("%s/%s SQL = %q, want %s(...)", f.name, tc.fn, sql, cell.Name)
+			sql, args, err := tc.build(f.db).ToSQL()
+			switch cell.Level {
+			case squill.SupportNative:
+				if err != nil {
+					t.Errorf("%s/%s unexpected error: %v", f.name, tc.fn, err)
+					continue
+				}
+				if cell.Name != wantNames[tc.fn] {
+					t.Errorf("%s/%s cell Name = %q, want %q", f.name, tc.fn, cell.Name, wantNames[tc.fn])
+				}
+				if !strings.Contains(sql, cell.Name+"(") {
+					t.Errorf("%s/%s SQL = %q, want %s(...)", f.name, tc.fn, sql, cell.Name)
+				}
+			case squill.SupportNone:
+				if err == nil {
+					t.Errorf("%s/%s expected unsupported error, got SQL %q args %#v", f.name, tc.fn, sql, args)
+					continue
+				}
+				var ue *squill.UnsupportedFunctionError
+				if !errors.As(err, &ue) {
+					t.Errorf("%s/%s expected *UnsupportedFunctionError, got %T: %v", f.name, tc.fn, err, err)
+					continue
+				}
+				if ue.Function != tc.fn || ue.Dialect != f.db.Dialect().Name() {
+					t.Errorf("%s/%s error = %+v", f.name, tc.fn, ue)
+				}
+				if cell.Reason == "" {
+					t.Errorf("%s/%s None cell has no gap Reason", f.name, tc.fn)
+				}
+				if sql != "" || args != nil {
+					t.Errorf("%s/%s failed render produced SQL %q args %#v", f.name, tc.fn, sql, args)
+				}
+			default:
+				t.Errorf("%s/%s unexpected level %v", f.name, tc.fn, cell.Level)
 			}
 		}
 	}
@@ -163,6 +195,22 @@ func TestFunctionMatrixCustomFallback(t *testing.T) {
 	if c.Level != squill.SupportNative || c.Name != "LENGTH" {
 		t.Errorf("external fallback FunctionSupport = %+v, want native LENGTH", c)
 	}
+
+	// Semantic functions are not portable standard names: unknown dialects fail
+	// closed until a cell is declared.
+	for _, fn := range []squill.Function{squill.FunctionLeast, squill.FunctionDateTrunc} {
+		if c := squill.FunctionSupport(d, fn); c.Level != squill.SupportNone || c.Reason == "" {
+			t.Errorf("custom fallback %s = %+v, want unsupported with reason", fn, c)
+		}
+		if c := squill.FunctionSupport(ext, fn); c.Level != squill.SupportNone || c.Reason == "" {
+			t.Errorf("external fallback %s = %+v, want unsupported with reason", fn, c)
+		}
+	}
+	_, _, err := db.Select(squill.Least(usersID, squill.Val(int64(0)))).From(users).ToSQL()
+	var ue *squill.UnsupportedFunctionError
+	if !errors.As(err, &ue) || ue.Function != squill.FunctionLeast {
+		t.Errorf("custom Least error = %v, want *UnsupportedFunctionError for least", err)
+	}
 }
 
 func TestFunctionMatrixCustomFunctions(t *testing.T) {
@@ -173,6 +221,7 @@ func TestFunctionMatrixCustomFunctions(t *testing.T) {
 			Alternate: "use a dialect helper",
 		},
 		squill.FunctionUpper: {Level: squill.SupportNative, Name: "UPPERB"},
+		squill.FunctionLeast: {Level: squill.SupportNative, Name: "LEAST"},
 	}
 	d, err := squill.NewDialect("mssqllike").
 		Quote(bracketQuote).
@@ -191,6 +240,9 @@ func TestFunctionMatrixCustomFunctions(t *testing.T) {
 	check(t, "custom native spelling",
 		db.Select(squill.Upper(usersName)).From(users),
 		`SELECT UPPERB([users].[name]) FROM [users]`, nil)
+	check(t, "custom native least",
+		db.Select(squill.Least(usersID, squill.Val(int64(0)))).From(users),
+		`SELECT LEAST([users].[id], @p1) FROM [users]`, []any{int64(0)})
 	check(t, "omitted function keeps fallback",
 		db.Select(squill.Coalesce(usersName, "x")).From(users),
 		`SELECT COALESCE([users].[name], @p1) FROM [users]`, []any{"x"})
@@ -256,6 +308,9 @@ func TestFunctionMatrixCustomConfigValidation(t *testing.T) {
 		{"emulated rejected", map[squill.Function]squill.FunctionCell{
 			squill.FunctionLower: {Level: squill.SupportEmulated},
 		}, "SupportEmulated"},
+		{"date_trunc native rejected", map[squill.Function]squill.FunctionCell{
+			squill.FunctionDateTrunc: {Level: squill.SupportNative, Name: "date_trunc"},
+		}, "requires dialect grammar"},
 		{"invalid level", map[squill.Function]squill.FunctionCell{
 			squill.FunctionLower: {Level: squill.SupportLevel(42)},
 		}, "invalid support level"},

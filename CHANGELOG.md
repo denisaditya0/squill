@@ -15,6 +15,24 @@ Additive except one fail-closed hardening (foreign dialect helpers).
 
 ### Added
 
+- **Function matrix** - `FunctionSupport(d, fn)`, `FunctionMatrix()`,
+  `FunctionMatrixMarkdown()`, `AllFunctions` and `FunctionCell` expose how each
+  dialect renders core semantic functions (`native`, `emulated`, `unsupported`
+  with gap `Reason`/`Alternate`). Existing scalar helpers (`Lower`, `Upper`,
+  `Length`, `Substr`, `Coalesce`, `NullIf`, `Round`, `Abs`) render
+  byte-identically through the matrix. `NewDialect(...).Functions(...)` adds
+  data-only custom cells (`SupportNative` + valid `Name`, or `SupportNone`;
+  `SupportEmulated` is built-in only), and unsupported cells fail closed with
+  `*UnsupportedFunctionError`. Aggregate rows (`count`/`sum`/`avg`/`min`/`max`)
+  are introspection-only.
+- **Semantic function helpers** - `Least[T](vals ...Value[T])` (ignore-NULL,
+  at least two values) and `DateTrunc(unit DateUnit, v Value[time.Time])`
+  (`DateYear` ... `DateSecond`, PostgreSQL `date_trunc` semantics). PostgreSQL
+  is native; MySQL/Oracle `LEAST`, SQLite scalar `MIN` and MySQL/SQLite/Oracle
+  `date_trunc` differ or are missing, so those cells are `SupportNone` with gap
+  entries (Oracle `TRUNC` returns DATE and uses format models, not
+  conformance-verified) instead of silently changing behavior. Conformance
+  cases pin PostgreSQL NULL/unit semantics and fail-closed cells.
 - **Typed output aliases** - `AsOutput[T](expr, alias)` returns
   `Output[T]`, a typed handle embedding `Value[T]` as an identifier reference
   to the select-list alias (for outer `Where`/`OrderBy` references on a

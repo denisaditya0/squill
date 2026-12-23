@@ -9,3 +9,5 @@ ok:optional_eq
 ok:optional_ilike_prefix
 ok:optional_null_semantics
 ok:derived_join
+ok:least_nulls
+ok:date_trunc

@@ -314,11 +314,15 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 	if d.functionCells != nil {
 		cells := make(map[Function]FunctionCell, len(d.functionCells))
 		for fn, cell := range d.functionCells {
-			if _, ok := functionSpecs[fn]; !ok {
+			spec, ok := functionSpecs[fn]
+			if !ok {
 				return nil, fmt.Errorf("squill: custom dialect %s declares unknown function %q (see AllFunctions)", d.name, fn)
 			}
 			switch cell.Level {
 			case SupportNative:
+				if !spec.customNative {
+					return nil, fmt.Errorf("squill: custom dialect %s: function %q requires dialect grammar and cannot be declared with SupportNative in a custom dialect", d.name, fn)
+				}
 				if cell.Name == "" || !sqlNameRe.MatchString(cell.Name) {
 					return nil, fmt.Errorf("squill: custom dialect %s: function %q requires a valid SQL name for SupportNative (got %q)", d.name, fn, cell.Name)
 				}
