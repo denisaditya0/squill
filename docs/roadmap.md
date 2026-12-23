@@ -132,10 +132,10 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked`, driver-free real-engine conformance (generated scripts, engine CLIs in CI). See the handoff below | released (`v0.4.0`) |
 | `0.4.1` | **Patch slice**: `DB.Supports(f)`, panic-free `ToSQL` on a zero-value builder (the README code fence had already been fixed in `0.2.x`) | released (`v0.4.1`) |
 | `0.4.2` | **Port-feedback API additions + scoped fields + `Cast`/`Op` hardening** (additive): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, derived-table handles and projection-aware fields for nested queries, `Cast` value/SQL binding fix, nested `Op`/predicate operand grouping. See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.1-2.5, §2.10-2.11 and [`handoff-scoped-fields.md`](handoff-scoped-fields.md) | released (`v0.4.2`) |
-| `0.4.3` | **Function matrix + typed DML assignments + checked column metadata + typed output aliases** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals, typed output aliases (`Output[T]`, 2.6). See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.6-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | in progress (dialect helper ownership, checked column metadata, typed DML assignments and typed output aliases `AsOutput[T]`/`Output[T]` landed; 2.7 function matrix open) |
+| `0.4.3` | **Function matrix + typed DML assignments + checked column metadata + typed output aliases** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`, optional SQL-type metadata/value-range checks for bound literals, typed output aliases (`Output[T]`, 2.6). See [`handoff-port-feedback.md`](handoff-port-feedback.md) §2.6-2.9 and [`dialect-ownership.md`](dialect-ownership.md) | `0.4.3` (landed on `main`, release pending approval) |
 | `0.4.4` | **Single-source schema/row mapping for JSON transports** (additive, candidate): struct-first or schema-first generation, `db`-tag map-row scanner for `map[string]any` rows with custom decoders (base64 bytea/timestamps), manual `NewField` stays supported. See [`handoff-row-mapping.md`](handoff-row-mapping.md) | candidate (scope only; after 0.4.3) |
 | `0.4.5` | **Literal/raw SQL rendering (`ToRawSQL`)** (additive, candidate, security-gated): dialect-bound inline render mode for text-only transports, logging/replay; fail-closed literal writer, no general interpolator over strings. See [`handoff-literal-sql.md`](handoff-literal-sql.md) | candidate (unscheduled; needs security approval) |
-| `0.4.6` | **Static analysis / `squill-lint`** (candidate, later release; optional separate module): analyzer rules for unqualified-field scope, duplicate output names, redundant `Func`/string columns, `Cast`/`Op` footguns, statement classification, schema/tag drift; enforceable via a `go test ./...` lint package and `go vet -vettool`, core stays zero-dep. See [`handoff-lint.md`](handoff-lint.md) | candidate (later; separate module) |
+| `0.4.6` | **Static analysis / `squill-lint`** (candidate, later release; optional separate module): analyzer rules for unqualified-field scope, duplicate output names, redundant `Func`/string columns, `Cast`/`Op` footguns, bypasses of the `0.4.3` guardrails (raw spellings of `Owned` dialect helpers and function-matrix semantic helpers, missing `own(...)`, statically known `SupportNone` cells), statement classification, schema/tag drift; enforceable via a `go test ./...` lint package and `go vet -vettool`, core stays zero-dep. See [`handoff-lint.md`](handoff-lint.md) | candidate (later; separate module) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
 | `0.7.0` | **Dialect expansion**: SQL Server / MariaDB / DuckDB via the custom-dialect builder | planned |
@@ -359,16 +359,13 @@ signature; parsing SQL or introspecting schemas.
 
 ### Candidate for `0.4.3` (typed output aliases + function matrix + typed DML assignments + checked column metadata, additive)
 
-Status: **in progress** - dialect helper ownership, checked column metadata
-(§2.9: `NewFieldChecked`, `SQLType` domains, fail-closed range/length checks)
-and typed DML assignments (§2.8: `Assign`/`AssignExpr`/`ExcludedAssign`,
-`Update.Assign`, `Insert.Row`, `OnConflictFields`, `DoUpdateFields`,
-`ExcludedField`) landed, along with typed output aliases (`AsOutput[T]` /
-`Output[T]`, §2.6: identifier reference to the alias, `Projection()` for the
-aliased expression, fail-closed empty alias/zero value, documented `GROUP BY`
-and `WHERE` caveats). Remaining: the function matrix (§2.7) in
-[`handoff-port-feedback.md`](handoff-port-feedback.md), plus the ownership
-policy in [`dialect-ownership.md`](dialect-ownership.md). Split the rest into its own handoff when picked up.
+Status: **landed on `main`** - all `0.4.3` slices are implemented: dialect helper
+ownership, checked column metadata (§2.9), typed DML assignments (§2.8), typed
+output aliases (`AsOutput[T]`/`Output[T]`, §2.6) and the function matrix (§2.7:
+`FunctionSupport`/`FunctionMatrix`, `NewDialect.Functions`, `Least`/`DateTrunc`
+cells, dialect-only helper rows). Release notes/tag pending explicit approval.
+See [`handoff-port-feedback.md`](handoff-port-feedback.md) and
+[`dialect-ownership.md`](dialect-ownership.md).
 
 ### Candidate for `0.4.4` (single-source schema/row mapping for JSON transports, additive)
 
@@ -415,8 +412,12 @@ A `go/analysis`/vet-style linter plus a zero-dep `go/parser` baseline for
 service `tools/lint` tests. Scope: unqualified-field scope (joins/nested
 subqueries), duplicate output names, redundant `Func`/string-column/
 `Set(f.Name())` escape-hatch usage, `Cast`/`Op` footguns, `HasPrefix("SELECT")`
-classification where `StatementKindOf` exists, dialect-helper ownership and
-schema/`db`-tag drift. It is enforced either by a `tools/lint` test package
+classification where `StatementKindOf` exists, schema/`db`-tag drift, and
+bypasses of the `0.4.3` runtime guardrails (raw spellings of `Owned` dialect
+helpers or function-matrix semantic helpers, a new dialect helper missing
+`own(...)`, and semantic helpers on statically known `SupportNone` cells -
+cross-factory use of an owned helper is already fail-closed at runtime with
+`*DialectMismatchError`). It is enforced either by a `tools/lint` test package
 already covered by `go test ./...` or by `go vet -vettool=...` in CI; `go build`
 cannot run analyzers. Non-goals: compile-time struct introspection/reflection in
 core (codegen is the single-source answer), DB introspection, and auto-rewriting

@@ -18,11 +18,35 @@ repeated footguns that compile fine and fail only at render/server time:
 - redundant escape hatches: `Func("coalesce", ...)` where `Coalesce` exists,
   `Set(f.Name(), v)` where typed `Assign` exists, string column literals where
   a `NewField` exists;
+- bypasses of the runtime guardrails added in `0.4.3`: hand-rolled
+  `Func`/`Op`/`Raw` spellings of a dialect-owned helper or a function-matrix
+  semantic helper, a new dialect helper that forgets `own(...)`, and
+  `Least`/`DateTrunc` (etc.) on a built-in dialect whose matrix cell is
+  `SupportNone` (runtime `*UnsupportedFunctionError`);
 - `HasPrefix("SELECT")` read/write guessing where `StatementKindOf` exists;
 - drift between `db` tags / map key strings and the real schema/columns.
 
 A linter catches these at `go test`/CI/IDE time and gives agents a fast,
 mechanical signal without adding runtime reflection or an ORM.
+
+Existing runtime guardrails it complements (not replaces):
+
+- **Dialect-helper ownership** (`0.4.3`, `owned.go` + per-package `owned.go`):
+  every exported helper in `pg`/`mysql`/`sqlite`/`oracle` wraps its expression
+  in `Owned(...)` (47 helpers, covered by each package's `ownership_test.go`
+  table). Rendering through another factory fails closed with
+  `*DialectMismatchError` and empty SQL/args; built-in families match
+  (Oracle 12c/11g together), custom `NewDialect` instances match only
+  themselves. Lint therefore does **not** need to police cross-factory use of
+  owned helpers - it should flag code that sidesteps ownership with raw
+  spellings, and helpers that forget `own(...)`.
+- **Function matrix** (`0.4.3` 2.7, `func_matrix.go`): `Coalesce`, `NullIf`,
+  `Lower`, `Upper`, `Length`, `Substr`, `Round`, `Abs`, `Least`, `DateTrunc`
+  render through per-dialect cells; `SupportNone` fails closed with
+  `*UnsupportedFunctionError` (reason/alternate). The linter uses
+  `FunctionMatrix()`/`FunctionSupport(d, fn)`/`AllFunctions` as its registry
+  rather than a hard-coded list, and flags `Func("...")` spellings that bypass
+  a matrix-backed semantic helper.
 
 ## 2. Shape
 
@@ -58,8 +82,25 @@ module:
    - `Existing(...)` outside an upsert update `Where`; `Excluded` outside an
      upsert assignment (where statically visible).
 2. **Redundant / risky escape hatches**
-   - `Func("coalesce"/"lower"/"upper"/"nullif"/"round"/...)` for names that
-     have a typed helper (use the 0.4.2 function matrix as the registry).
+   - `Func("coalesce"/"lower"/"upper"/"nullif"/"round"/"least"/
+     "date_trunc"/...)` for names that have a core semantic helper (use
+     `AllFunctions`/`FunctionMatrix()`/`FunctionSupport` from `func_matrix.go`
+     as the registry, including the aggregate rows that are introspection-only).
+   - Dialect-owned helpers reimplemented via `Func`/`Op`/`Keyword`/`Raw` (e.g.
+     `Func[int64]("NOW")` instead of `mysql.Now()`, `Op(doc, "->", ...)` instead
+     of `pg.JSONGet`, `Func("JSON_EXTRACT", ...)` instead of
+     `mysql.JSONExtract`): suggest the `own(...)`-wrapped dialect helper, which
+     `*DialectMismatchError` then protects across factories. Also flag owned
+     helpers invoked through a different built-in factory when the target is
+     statically known (earlier than the runtime error; optional).
+   - In squill's own dialect packages: every exported expression helper must
+     return `Owned(...)`/`own(...)` and appear in that package's
+     `ownership_test.go` table (catches a new helper that forgot ownership).
+   - Semantic helper with a statically known built-in factory whose matrix cell
+     is `SupportNone` (e.g. `Least`/`DateTrunc` on MySQL/SQLite/Oracle): report
+     the cell's `Reason`/`Alternate` at lint time instead of waiting for
+     `*UnsupportedFunctionError` at `ToSQL`; never auto-substitute the
+     alternate.
    - `Cast[X](plainString, ...)` / plain strings in expression-only slots where
      the helper now binds values (`Index`, `Cast`, `CastType`); `Op` with a
      boolean-predicate operand (`Op(col.Eq(1), "=", b)`); `Raw`/`RawSQL` text
@@ -72,8 +113,6 @@ module:
      `DoUpdate`/`Excluded` where a `NewField` symbol with that column exists.
    - `strings.HasPrefix(..., "SELECT")`-style read/write classification where
      `StatementKindOf`/`KindSelect.ReadOnly()` is available.
-   - Dialect-only helpers used through a different factory where statically
-     visible (runtime `Owned(...)` already fails closed).
    - Builder mutation/`Clone`: package-level or constructor-returned builder
      mutated in more than one place (template reuse needs `base.Clone()`).
 4. **Schema/tag consistency (optional, when metadata is provided)**
@@ -108,6 +147,8 @@ module; purely syntactic rules stay available in the zero-dep test package.
   rules; CI optionally runs `go vet -vettool`.
 - Rules cover the concrete violations found in the hub/worker ports (unqualified
   subquery fields, duplicate output names, redundant `Func`/string columns,
-  `HasPrefix("SELECT")`, schema/tag mismatch); docs (`reference.md`,
-  `security.md`, AGENTS/playbook) updated.
+  `HasPrefix("SELECT")`, schema/tag mismatch) plus `0.4.3` guardrail bypasses
+  (raw spellings of owned dialect helpers and matrix-backed semantic helpers,
+  missing `own(...)` on new dialect helpers, statically known `SupportNone`
+  cells); docs (`reference.md`, `security.md`, AGENTS/playbook) updated.
 - No core API or render behavior change; `go test -race ./...` unaffected.

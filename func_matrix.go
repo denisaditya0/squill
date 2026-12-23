@@ -12,8 +12,10 @@ import (
 // decides clause capabilities.
 type Function string
 
-// Core scalar and aggregate function ids. Aggregate rows are listed for
+// Core semantic and aggregate function ids. Aggregate rows are listed for
 // introspection only: Agg carries its own rendering and feature cells.
+// Dialect-only rows record that a dialect-owned helper exists for that
+// semantic function in its owner package; they have no core callable helper.
 const (
 	FunctionCoalesce  Function = "coalesce"
 	FunctionNullIf    Function = "nullif"
@@ -31,6 +33,11 @@ const (
 	FunctionAvg   Function = "avg"
 	FunctionMin   Function = "min"
 	FunctionMax   Function = "max"
+
+	FunctionToChar                 Function = "to_char"
+	FunctionJSONBArrayElementsText Function = "jsonb_array_elements_text"
+	FunctionConcat                 Function = "concat"
+	FunctionGenRandomUUID          Function = "gen_random_uuid"
 )
 
 type funcSpec struct {
@@ -38,27 +45,33 @@ type funcSpec struct {
 	name         string // standard SQL spelling
 	fallback     bool   // unknown dialects may keep rendering name (portable helpers)
 	customNative bool   // custom dialects may declare SupportNative with a bare Name
+	dialectOnly  bool   // dialect-owned helper row: no core helper, not custom-declarable
 }
 
 var functionSpecsList = []funcSpec{
-	{FunctionCoalesce, "COALESCE", true, true},
-	{FunctionNullIf, "NULLIF", true, true},
-	{FunctionLower, "LOWER", true, true},
-	{FunctionUpper, "UPPER", true, true},
-	{FunctionLength, "LENGTH", true, true},
-	{FunctionSubstr, "SUBSTR", true, true},
-	{FunctionRound, "ROUND", true, true},
-	{FunctionAbs, "ABS", true, true},
-	{FunctionLeast, "LEAST", false, true},
-	{FunctionDateTrunc, "date_trunc", false, false},
-	{FunctionCount, "COUNT", true, true},
-	{FunctionSum, "SUM", true, true},
-	{FunctionAvg, "AVG", true, true},
-	{FunctionMin, "MIN", true, true},
-	{FunctionMax, "MAX", true, true},
+	{FunctionCoalesce, "COALESCE", true, true, false},
+	{FunctionNullIf, "NULLIF", true, true, false},
+	{FunctionLower, "LOWER", true, true, false},
+	{FunctionUpper, "UPPER", true, true, false},
+	{FunctionLength, "LENGTH", true, true, false},
+	{FunctionSubstr, "SUBSTR", true, true, false},
+	{FunctionRound, "ROUND", true, true, false},
+	{FunctionAbs, "ABS", true, true, false},
+	{FunctionLeast, "LEAST", false, true, false},
+	{FunctionDateTrunc, "date_trunc", false, false, false},
+	{FunctionCount, "COUNT", true, true, false},
+	{FunctionSum, "SUM", true, true, false},
+	{FunctionAvg, "AVG", true, true, false},
+	{FunctionMin, "MIN", true, true, false},
+	{FunctionMax, "MAX", true, true, false},
+	{FunctionToChar, "to_char", false, false, true},
+	{FunctionJSONBArrayElementsText, "jsonb_array_elements_text", false, false, true},
+	{FunctionConcat, "concat", false, false, true},
+	{FunctionGenRandomUUID, "gen_random_uuid", false, false, true},
 }
 
-// AllFunctions lists every core semantic function in matrix order.
+// AllFunctions lists every matrix function in order: core semantic helpers,
+// aggregate introspection rows, and dialect-only gap rows.
 var AllFunctions = func() []Function {
 	out := make([]Function, len(functionSpecsList))
 	for i, spec := range functionSpecsList {
@@ -164,6 +177,24 @@ func buildFuncSupport() map[dialectID]map[Function]funcCell {
 		out[id][FunctionLeast] = leastNoneCell(id)
 		out[id][FunctionDateTrunc] = dateTruncNoneCell(id)
 	}
+
+	// Dialect-only rows: native only in the owner package's dialect(s), with
+	// gap entries elsewhere. There is no core callable helper for these ids;
+	// the rows exist for portability reporting and the gap register.
+	out[idPostgres][FunctionToChar] = funcCell{level: SupportNative, name: "to_char"}
+	out[idOracle12][FunctionToChar] = funcCell{level: SupportNative, name: "TO_CHAR"}
+	out[idOracle11][FunctionToChar] = funcCell{level: SupportNative, name: "TO_CHAR"}
+	out[idMySQL][FunctionToChar] = toCharNoneCell(idMySQL)
+	out[idSQLite][FunctionToChar] = toCharNoneCell(idSQLite)
+
+	out[idPostgres][FunctionJSONBArrayElementsText] = funcCell{level: SupportNative, name: "jsonb_array_elements_text"}
+	out[idPostgres][FunctionConcat] = funcCell{level: SupportNative, name: "concat"}
+	out[idPostgres][FunctionGenRandomUUID] = funcCell{level: SupportNative, name: "gen_random_uuid"}
+	for _, id := range []dialectID{idMySQL, idSQLite, idOracle12, idOracle11} {
+		out[id][FunctionJSONBArrayElementsText] = jsonbArrayElementsTextNoneCell(id)
+		out[id][FunctionConcat] = concatNoneCell(id)
+		out[id][FunctionGenRandomUUID] = genRandomUUIDNoneCell(id)
+	}
 	return out
 }
 
@@ -209,6 +240,90 @@ func dateTruncNoneCell(id dialectID) funcCell {
 			level:     SupportNone,
 			reason:    "SQLite has no timestamp date_trunc; datetime()/strftime() are string-based and not type-equivalent",
 			alternate: "build the truncation expression explicitly with datetime()/strftime()",
+		}
+	}
+}
+
+func toCharNoneCell(id dialectID) funcCell {
+	if id == idSQLite {
+		return funcCell{
+			level:     SupportNone,
+			reason:    "SQLite has no TO_CHAR; strftime() uses a different format grammar",
+			alternate: "rewrite explicitly with strftime(...) (format models differ)",
+		}
+	}
+	return funcCell{
+		level:     SupportNone,
+		reason:    "MySQL has no TO_CHAR; DATE_FORMAT uses a different format grammar",
+		alternate: "rewrite explicitly with DATE_FORMAT(...) (format models differ)",
+	}
+}
+
+func jsonbArrayElementsTextNoneCell(id dialectID) funcCell {
+	switch id {
+	case idMySQL:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "MySQL exposes JSON array elements with JSON_TABLE, not a PostgreSQL set-returning function",
+			alternate: "rewrite with JSON_TABLE explicitly",
+		}
+	case idOracle12, idOracle11:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "Oracle exposes JSON array elements with JSON_TABLE, not jsonb_array_elements_text",
+			alternate: "rewrite with JSON_TABLE explicitly",
+		}
+	default:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "SQLite exposes JSON arrays with json_each, not jsonb_array_elements_text",
+			alternate: "rewrite with json_each explicitly",
+		}
+	}
+}
+
+func concatNoneCell(id dialectID) funcCell {
+	switch id {
+	case idMySQL:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "MySQL CONCAT returns NULL when any argument is NULL; pg.Concat ignores NULLs",
+			alternate: "use CONCAT_WS('', ...) or explicit COALESCE",
+		}
+	case idOracle12, idOracle11:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "Oracle CONCAT takes two arguments and propagates NULL; pg.Concat ignores NULLs",
+			alternate: "chain CONCAT or use || with explicit NULL handling",
+		}
+	default:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "SQLite concat() differs in availability and NULL handling; pg.Concat ignores NULLs",
+			alternate: "use || with explicit NULL handling",
+		}
+	}
+}
+
+func genRandomUUIDNoneCell(id dialectID) funcCell {
+	switch id {
+	case idMySQL:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "MySQL UUID() has different version/format semantics than PostgreSQL gen_random_uuid()",
+			alternate: "use UUID() explicitly if its semantics are acceptable",
+		}
+	case idOracle12, idOracle11:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "Oracle SYS_GUID() returns 32 uppercase hex characters without hyphens",
+			alternate: "use SYS_GUID() with explicit normalization",
+		}
+	default:
+		return funcCell{
+			level:     SupportNone,
+			reason:    "SQLite has no built-in gen_random_uuid()",
+			alternate: "use an extension or explicit lower(hex(randomblob(16)))",
 		}
 	}
 }

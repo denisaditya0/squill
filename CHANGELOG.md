@@ -33,6 +33,15 @@ Additive except one fail-closed hardening (foreign dialect helpers).
   entries (Oracle `TRUNC` returns DATE and uses format models, not
   conformance-verified) instead of silently changing behavior. Conformance
   cases pin PostgreSQL NULL/unit semantics and fail-closed cells.
+- **Dialect-only function helpers** - `pg.ToChar`, `oracle.ToChar` (the Oracle
+  format model uses the `ValidDateFormat` allowlist and is inlined; PostgreSQL
+  binds the pattern), `pg.JSONBArrayElementsText`, `pg.Concat` (PostgreSQL
+  ignore-NULL semantics, one value required) and `pg.GenRandomUUID`
+  (`CAST(gen_random_uuid() AS text)`). Each is wrapped in `Owned(...)` and fails
+  with `*DialectMismatchError` through another factory; the function matrix
+  carries owner-only rows (`to_char`, `jsonb_array_elements_text`, `concat`,
+  `gen_random_uuid`) with gap entries for the dialects that lack them.
+  `docs/dialect-ownership.md` inventory is now 47 helpers.
 - **Typed output aliases** - `AsOutput[T](expr, alias)` returns
   `Output[T]`, a typed handle embedding `Value[T]` as an identifier reference
   to the select-list alias (for outer `Where`/`OrderBy` references on a

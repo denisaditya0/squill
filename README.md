@@ -97,11 +97,11 @@ constraints (`PRIMARY KEY`/`UNIQUE`/`FOREIGN KEY`/`CHECK`), partial/`IF NOT
 EXISTS` indexes, and per-dialect `pg`/`mysql`/`sqlite`/`oracle` expression
 helpers (`JSONGet*`, `JSONExtract`, `RegexpLike`, `TextSearchMatch`, ...).
 
-## Functions and the function matrix (`0.4.3` §2.7, in progress)
+## Functions and the function matrix (`0.4.3`, §2.7)
 
-Existing scalar helpers plus the semantic `Least` and `DateTrunc` helpers are
-resolved through the matrix; the new dialect-owned helpers and gap rows land in
-the final slice of this 0.4.3 scope.
+The matrix resolves existing scalar helpers and the semantic `Least`/`DateTrunc`
+helpers; dialect-only helpers (`pg.ToChar`, `oracle.ToChar`, ...) stay owned by
+their packages and appear as owner-only matrix rows with gap entries elsewhere.
 
 The function matrix makes portability data, like `featureSupport` does for
 clauses. The call site states *what* a function means (`squill.Least(a, b)`,
@@ -364,9 +364,10 @@ are in [`docs/roadmap.md`](docs/roadmap.md).
   (parameter budgets, `InChunked`/`InsertBuilder.Chunked`, real-engine
   conformance), `v0.4.1` (factory capability accessor, nil-safe `ToSQL`),
   `v0.4.2` (port-feedback API additions, scoped fields, `Cast`/`Op` hardening).
-- **`0.4.3` (candidate, in progress)**: dialect helper ownership, checked column
-  metadata, typed DML assignments and typed output aliases landed; the function
-  matrix (§2.7) is open. See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md)
+- **`0.4.3` (landed on `main`, release pending approval)**: dialect helper
+  ownership, checked column metadata, typed DML assignments, typed output
+  aliases and the function matrix (§2.7, including `Least`/`DateTrunc` and
+  dialect-only rows). See [`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md)
   and [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 - **`0.4.4` candidate**: single-source schema/row mapping for JSON transports
   ([`docs/handoff-row-mapping.md`](docs/handoff-row-mapping.md)).

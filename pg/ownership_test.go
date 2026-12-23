@@ -40,6 +40,10 @@ func TestHelpersAreOwnedByPostgres(t *testing.T) {
 		{"pg.LocalTimestamp", func() squill.Expr { return pg.LocalTimestamp() }},
 		{"pg.Ago", func() squill.Expr { return pg.Ago(5, squill.IntervalMinute) }},
 		{"pg.WasInserted", func() squill.Expr { return pg.WasInserted() }},
+		{"pg.ToChar", func() squill.Expr { return pg.ToChar(doc, "YYYY-MM-DD") }},
+		{"pg.JSONBArrayElementsText", func() squill.Expr { return pg.JSONBArrayElementsText(doc) }},
+		{"pg.Concat", func() squill.Expr { return pg.Concat("a", doc) }},
+		{"pg.GenRandomUUID", func() squill.Expr { return pg.GenRandomUUID() }},
 	}
 
 	for _, h := range helpers {

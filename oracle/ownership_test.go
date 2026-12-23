@@ -17,6 +17,7 @@ func TestHelpersAreOwnedByOracle(t *testing.T) {
 		build func() squill.Expr
 	}{
 		{"oracle.ToDate", func() squill.Expr { return oracle.ToDate(val, "YYYY-MM-DD") }},
+		{"oracle.ToChar", func() squill.Expr { return oracle.ToChar(val, "YYYY-MM-DD") }},
 		{"oracle.RegexpLike", func() squill.Expr { return oracle.RegexpLike(val, "^a") }},
 		{"oracle.JSONValue", func() squill.Expr { return oracle.JSONValue(val, "$.a") }},
 		{"oracle.JSONQuery", func() squill.Expr { return oracle.JSONQuery(val, "$.a") }},

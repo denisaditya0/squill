@@ -243,7 +243,7 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   projection-aware fields, ambiguity checks) lives in
   [`handoff-scoped-fields.md`](handoff-scoped-fields.md).
 
-### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled; **slices 1-2 landed on `main`**, slice 3 open
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **in scope for `0.4.3`** - design settled; **slices 1-3 landed on `main`**
 
 **0.4.3 design (settled):** the matrix turns function portability into data, like
 `featureSupport`:
@@ -289,12 +289,14 @@ Landed as `AsOutput[T](x, alias) Output[T]` (`output.go`):
   express the unit grammar, and custom `.Functions` reject `SupportNative` for
   `date_trunc`). Dialect-only
   additions: `pg.ToChar`, `oracle.ToChar`, `pg.JSONBArrayElementsText`,
-  `pg.Concat`, `pg.GenRandomUUID` (owned; inventory 42 -> 47). `Func[T]` stays
-  the escape hatch outside the matrix.
+  `pg.Concat`, `pg.GenRandomUUID` (owned; inventory 42 -> 47; also owner-only
+  rows `to_char`, `jsonb_array_elements_text`, `concat`, `gen_random_uuid` in
+  the matrix with gap entries elsewhere). `Func[T]` stays the escape hatch
+  outside the matrix.
 - Slices: (1) matrix core + existing helpers + `.Functions` + fallback +
   introspection/doc-sync tests (**landed**); (2) `Least`/`DateTrunc` + cells +
   conformance cases (**landed**); (3) dialect-only helpers + gap register +
-  reference/docs updates.
+  reference/docs updates (**landed**).
 
 The two ported files still pass string names to `squill.Func[...]`, or work
 around an existing helper, because the helpers cover only a subset of

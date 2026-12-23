@@ -127,8 +127,14 @@ func TestFunctionMatrixBehavior(t *testing.T) {
 		squill.FunctionMin:       "MIN",
 		squill.FunctionMax:       "MAX",
 	}
-	if len(builders) != len(squill.AllFunctions) {
-		t.Fatalf("behavior cases = %d, AllFunctions = %d", len(builders), len(squill.AllFunctions))
+	known := make(map[squill.Function]bool, len(squill.AllFunctions))
+	for _, fn := range squill.AllFunctions {
+		known[fn] = true
+	}
+	for _, tc := range builders {
+		if !known[tc.fn] {
+			t.Fatalf("behavior case %q is not in AllFunctions", tc.fn)
+		}
 	}
 	for _, f := range factories() {
 		for _, tc := range builders {
@@ -311,6 +317,9 @@ func TestFunctionMatrixCustomConfigValidation(t *testing.T) {
 		{"date_trunc native rejected", map[squill.Function]squill.FunctionCell{
 			squill.FunctionDateTrunc: {Level: squill.SupportNative, Name: "date_trunc"},
 		}, "requires dialect grammar"},
+		{"dialect-only native rejected", map[squill.Function]squill.FunctionCell{
+			squill.FunctionToChar: {Level: squill.SupportNative, Name: "to_char"},
+		}, "dialect-only"},
 		{"invalid level", map[squill.Function]squill.FunctionCell{
 			squill.FunctionLower: {Level: squill.SupportLevel(42)},
 		}, "invalid support level"},
@@ -360,4 +369,51 @@ func TestFunctionMatrixDocsInSync(t *testing.T) {
 	t.Errorf("docs/reference.md function matrix is out of date.\n"+
 		"Update with: SQUILL_UPDATE_DOCS=1 go test -run TestFunctionMatrixDocsInSync .\n"+
 		"--- got ---\n%s\n--- want ---\n%s", got, want)
+}
+
+func TestFunctionMatrixDialectOnlyRows(t *testing.T) {
+	cases := []struct {
+		fn         squill.Function
+		pgName     string
+		oracleName string
+	}{
+		{squill.FunctionToChar, "to_char", "TO_CHAR"},
+		{squill.FunctionJSONBArrayElementsText, "jsonb_array_elements_text", ""},
+		{squill.FunctionConcat, "concat", ""},
+		{squill.FunctionGenRandomUUID, "gen_random_uuid", ""},
+	}
+	for _, tc := range cases {
+		if cell := squill.FunctionSupport(squill.Postgres, tc.fn); cell.Level != squill.SupportNative || cell.Name != tc.pgName {
+			t.Errorf("postgres %s = %+v, want native %q", tc.fn, cell, tc.pgName)
+		}
+		for _, d := range []squill.Dialect{squill.Oracle12, squill.Oracle11} {
+			cell := squill.FunctionSupport(d, tc.fn)
+			if tc.oracleName != "" {
+				if cell.Level != squill.SupportNative || cell.Name != tc.oracleName {
+					t.Errorf("%s %s = %+v, want native %q", d.Name(), tc.fn, cell, tc.oracleName)
+				}
+				continue
+			}
+			if cell.Level != squill.SupportNone || cell.Reason == "" || cell.Alternate == "" {
+				t.Errorf("%s %s = %+v, want unsupported gap entry", d.Name(), tc.fn, cell)
+			}
+		}
+		for _, d := range []squill.Dialect{squill.MySQL, squill.SQLite} {
+			cell := squill.FunctionSupport(d, tc.fn)
+			if cell.Level != squill.SupportNone || cell.Reason == "" || cell.Alternate == "" {
+				t.Errorf("%s %s = %+v, want unsupported gap entry", d.Name(), tc.fn, cell)
+			}
+		}
+	}
+	// Dialect-only rows are not core callable helpers, so custom dialects get
+	// the fail-closed fallback.
+	d := customDialect(t, nil)
+	for _, fn := range []squill.Function{
+		squill.FunctionToChar, squill.FunctionJSONBArrayElementsText,
+		squill.FunctionConcat, squill.FunctionGenRandomUUID,
+	} {
+		if cell := squill.FunctionSupport(d, fn); cell.Level != squill.SupportNone || cell.Reason == "" {
+			t.Errorf("custom fallback %s = %+v, want unsupported with reason", fn, cell)
+		}
+	}
 }

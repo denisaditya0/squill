@@ -320,6 +320,9 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 			}
 			switch cell.Level {
 			case SupportNative:
+				if spec.dialectOnly {
+					return nil, fmt.Errorf("squill: custom dialect %s: function %q is dialect-only (no core helper) and cannot be declared with SupportNative", d.name, fn)
+				}
 				if !spec.customNative {
 					return nil, fmt.Errorf("squill: custom dialect %s: function %q requires dialect grammar and cannot be declared with SupportNative in a custom dialect", d.name, fn)
 				}

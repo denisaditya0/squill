@@ -5,8 +5,8 @@ How squill keeps dialect-only SQL (`pg.JSONGet`, `oracle.ToDate`, `mysql.Ago`,
 [`reference.md`](reference.md) §4/§6 (portable expressions and the capability
 matrix) and is policy for any dialect package added in `0.7.0`+.
 
-Status: **implemented for `0.4.3`** — `Owned`/`DialectMismatchError` in
-`owned.go`, a per-package `owned.go` wrapper, and all 42 helpers wrapped with
+Status: **implemented for `0.4.3`** - `Owned`/`DialectMismatchError` in
+`owned.go`, a per-package `owned.go` wrapper, and all 47 helpers wrapped with
 `ownership_test.go` tables per package. §1 describes the problem as it was
 before the retrofit.
 
@@ -41,18 +41,22 @@ differences** (the clock helpers, `oracle.ToDate` on PostgreSQL, same-named JSON
 functions) and **placeholder corruption** (`?` operator). Silently different
 output is the reason detection has to happen at render time, in the builder.
 
-## 2. What exists (inventory as of `0.4.1`)
+## 2. What exists (inventory as of `0.4.3`)
 
 All dialect-only expressions live in the dialect packages; the per-dialect
 `Select`/`InsertInto`/... wrappers are already bound to that package's `Default`
-and need nothing. 42 helpers:
+and need nothing. 47 helpers:
 
 | Package | Helpers |
 |---|---|
-| `pg` (22) | `AnyOf`; `JSONGet`, `JSONGetText`, `JSONGetIdx`, `JSONPathGet`, `JSONPathGetText`, `JSONContains`, `JSONPathExists`; `RegexMatch`, `RegexIMatch`, `RegexNotMatch`, `RegexNotIMatch`; `TextSearchMatch`; `ArrayContains`, `ArrayContainedBy`, `ArrayOverlaps`; `Now`, `ClockTimestamp`, `StatementTimestamp`, `LocalTimestamp`, `Ago`, `WasInserted` |
+| `pg` (26) | `AnyOf`; `JSONGet`, `JSONGetText`, `JSONGetIdx`, `JSONPathGet`, `JSONPathGetText`, `JSONContains`, `JSONPathExists`; `RegexMatch`, `RegexIMatch`, `RegexNotMatch`, `RegexNotIMatch`; `TextSearchMatch`; `ArrayContains`, `ArrayContainedBy`, `ArrayOverlaps`; `Now`, `ClockTimestamp`, `StatementTimestamp`, `LocalTimestamp`, `Ago`, `WasInserted`; `ToChar`, `JSONBArrayElementsText`, `Concat`, `GenRandomUUID` |
 | `mysql` (8) | `JSONExtract`, `JSONUnquote`, `JSONContains`, `JSONOverlaps`, `JSONSet`, `RegexpMatch`, `Now`, `Ago` |
 | `sqlite` (6) | `JSONExtract`, `JSONSet`, `JSONType`, `JSONValid`, `Now`, `Ago` |
-| `oracle` (6) | `ToDate`, `RegexpLike`, `JSONValue`, `JSONQuery`, `Now`, `Ago` |
+| `oracle` (7) | `ToDate`, `ToChar`, `RegexpLike`, `JSONValue`, `JSONQuery`, `Now`, `Ago` |
+
+The dialect-only helpers also appear as owner-only rows in the function matrix
+(`to_char`, `jsonb_array_elements_text`, `concat`, `gen_random_uuid`), with gap
+entries for the dialects that lack them; there is no core callable helper.
 
 `oracle.ValidDateFormat` is a predicate, not an expression: no ownership needed.
 Portable constructs (`SubInterval`, `IntervalValue`, `Func`, `Op`, ...) stay in
