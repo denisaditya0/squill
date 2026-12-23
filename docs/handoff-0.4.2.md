@@ -1,6 +1,10 @@
-# Handoff to `0.4.2` (candidate) - port-feedback API additions
+# Handoff - port-feedback API additions (candidate, planned for `0.4.2`)
 
-Status: **candidate** - scope captured, nothing implemented, no tag until
+Status: **candidate** - planned release scope is items 2.1-2.6, shipping together
+with the scoped-fields batch in [`handoff-0.4.3.md`](handoff-0.4.3.md) (the
+priority scope). Items 2.7 (function matrix) and 2.8 (typed DML assignments) are
+**deferred to `0.4.3`** - they are not patch-sized and should get their own
+handoff when picked up. Nothing is implemented and nothing is tagged until
 explicitly approved. Additive: no existing signature changes and no change to
 the `Statement` interface (`{ToSQL() (string, []any, error)}`).
 
@@ -204,10 +208,11 @@ func StatementKindOf(stmt Statement) StatementKind
   expression. Document this sharply if the node is added.
 - Stretch: may be dropped or deferred without affecting 2.1-2.5. The
   nested/subquery side of this design (derived-table alias handles,
-  projection-aware fields, ambiguity checks) is the separate `0.4.3` candidate:
+  projection-aware fields, ambiguity checks) is the scoped-fields scope shipping
+  in the same `0.4.2` release:
   [`handoff-0.4.3.md`](handoff-0.4.3.md).
 
-### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells)
+### 2.7 Function matrix + typed helpers (core semantic functions, per-dialect cells) - **deferred to `0.4.3`**
 
 The two ported files still pass string names to `squill.Func[...]`, or work
 around an existing helper, because the helpers cover only a subset of
@@ -245,17 +250,17 @@ functions:
    functions with no cross-dialect meaning (`pg.ToChar`,
    `pg.JSONBArrayElementsText`, `oracle.ToDate`, ...). Tag the node with the
    owning dialect so rendering the helper through another factory fails closed
-   at `ToSQL` instead of emitting PostgreSQL syntax to MySQL. The tag has to be
-   a root-package node - wrapper packages cannot implement `Expr` (`writeSQL` is
-   unexported) - so `pg.ToChar` composes something like
-   `squill.DialectFunc(owner, "to_char", args)`. Owner identity needs an optional
-   `Dialect` interface (`dialectID` is unexported); a custom dialect that cannot
-   report one is treated conservatively (fail closed). Existing helpers
-   (`pg.Now`, `pg.Ago`, `pg.AnyOf`, `oracle.ToDate`, `sqlite.Ago`) are untagged
-   today: retrofitting them turns wrong-factory use from silent bad SQL into an
-   error - a fail-closed fix, but a behaviour change to document, test and note
-   in the release. Mark them in the function matrix as native to that dialect
-   only, so a port report flags them.
+   at `ToSQL` instead of emitting PostgreSQL syntax to MySQL. The mechanism,
+   inventory (42 helpers as of `0.4.1`), failure classes and the retrofit plan
+   are in [`dialect-ownership.md`](dialect-ownership.md): a root-package
+   `Owned(owner, helper, expr)` node (wrapper packages cannot implement `Expr`),
+   owner identity by dialect value, and a `*DialectMismatchError` naming helper,
+   owner and render dialect. Existing helpers (`pg.Now`, `pg.Ago`, `pg.AnyOf`,
+   `oracle.ToDate`, `sqlite.Ago`, ...) are untagged today: retrofitting them
+   turns wrong-factory use from silent/wrong SQL into an error - a fail-closed
+   fix, but a behaviour change to document, test and note in the release. Mark
+   them in the function matrix as native to that dialect only, so a port report
+   flags them.
 3. **Escape hatch** - `squill.Func[T](name, args...)` stays the validated
    long-tail call (identifier check + bound args). It is deliberately outside
    the matrix: portability is caller-owned, and a 0.5 retarget report should
@@ -347,7 +352,7 @@ helpers with PG cells and `to_char`/`jsonb_array_elements_text` become `pg.*`
 dialect-only helpers; all 13 string `Func` calls disappear and a future dialect
 port fails or reports at `ToSQL`/tooling time instead of at runtime.
 
-### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments)
+### 2.8 Typed DML assignments (field-based SET / INSERT / upsert assignments) - **deferred to `0.4.3`**
 
 Evidence from the hub `user.go` port (`internal/integration/database/user.go`):
 typed fields exist (`userColRoles`, `userColAuthResetAt`, ...) but every update
@@ -392,7 +397,9 @@ pg.InsertInto(credTbl).
 mismatch only fails at render), and builds the id with
 `squill.Cast[string](squill.Func[string]("gen_random_uuid"), "text")`. A typed
 row (`InsertInto(activityTbl).Row(actColID.AssignExpr(...), ...)`) covers both;
-the UUID function is a 2.7 helper (`pg.GenRandomUUID`).
+the UUID function is a 2.7 helper (`pg.GenRandomUUID`). `email_report.go` adds
+4 more `.Name()` calls in `UpsertEmailConfig`'s `Columns` + positional
+`Values` (delete-then-insert, two separate db-rest calls).
 
 Candidate API (additive; one assignment descriptor shared by UPDATE/INSERT/upsert):
 

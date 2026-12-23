@@ -397,16 +397,19 @@ Next (ordered, each handed off before release):
 - `0.4.1` (**released**: `v0.4.1`) - patch slice: `DB.Supports(f)` factory-level
   capability accessor and a missing-dialect error instead of a nil-dialect
   panic in `ToSQL`.
-- `0.4.2` (**candidate**, not tagged) - port-feedback API additions: positional
-  select refs (`Ordinal`), typed `Null[T]` literal, optional-filter helpers and
-  bind reuse, statement-kind metadata, typed output aliases, function matrix +
-  typed function helpers, typed DML assignments. See
-  [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md).
-- `0.4.3` (**candidate**, priority - next to implement; the release number is
-  assigned at handoff) - scoped fields for
-  nested queries/subqueries: derived-table alias handles, projection-aware
-  typed fields, optional build-time ambiguity checks. See
+- `0.4.2` (**candidate**, next release) - port-feedback API additions plus the
+  priority scoped-fields scope: positional select refs (`Ordinal`), typed
+  `Null[T]` literal, optional-filter helpers and bind reuse, statement-kind
+  metadata, typed output aliases (stretch), and derived-table alias handles +
+  projection-aware fields for nested queries. See
+  [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md) §2.1-2.6 and
   [`docs/handoff-0.4.3.md`](docs/handoff-0.4.3.md).
+- `0.4.3` (**candidate**) - function matrix + typed DML assignments (deferred
+  from the port batch): per-dialect cells for core semantic helpers,
+  dialect-owned helper enforcement, typed `Assign`/`AssignExpr` and field-based
+  `OnConflict`/`DoUpdate`/`Excluded`. See
+  [`docs/handoff-0.4.2.md`](docs/handoff-0.4.2.md) §2.7-2.8 and
+  [`docs/dialect-ownership.md`](docs/dialect-ownership.md).
 - `0.4.4` (**candidate**, after 0.4.3) - single-source schema/row mapping for
   JSON transports: struct-first or schema-first generation, `db`-tag
   map-row scanner for `map[string]any` rows with custom decoders

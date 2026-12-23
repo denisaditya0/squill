@@ -1,11 +1,13 @@
-# Handoff to `0.4.3` (candidate) - scoped fields for nested queries/subqueries
+# Handoff - scoped fields for nested queries/subqueries (candidate, ships with `0.4.2`)
 
-Status: **candidate** - scope captured, nothing implemented, no tag until
-explicitly approved. **Current priority** - tackle this first among the open
-candidates; if it ships before `0.4.2`, the release number is renumbered at
-handoff. Additive: `NewUnqualifiedField` keeps rendering as it does
-today and `Subquery(q, alias)` keeps its `Expr` signature; the work adds scoped
-handles instead of changing existing ones.
+Status: **candidate** - **priority scope for the next release**, shipping
+together with the port-feedback batch in
+[`handoff-0.4.2.md`](handoff-0.4.2.md) items 2.1-2.6. The release number is
+assigned at handoff; this document's file name is a content label, not a
+release promise. Nothing implemented, nothing tagged until approved. Additive:
+`NewUnqualifiedField` keeps rendering as it does today and `Subquery(q, alias)`
+keeps its `Expr` signature; the work adds scoped handles instead of changing
+existing ones.
 
 Related: `0.4.2` item 2.6 (typed output aliases) is the same design space for a
 single select list; this candidate owns nested/subquery scoping and the
@@ -154,6 +156,7 @@ Document the rule:
   is added (alias names stay code constants, validated identifier pattern);
   feature cells only if dialect rendering differs; README matrix regenerated if
   cells are added; catalog 230/230 unchanged.
-- Release mechanics only after explicit approval: `docs/release-notes/v0.4.3.md`,
-  `CHANGELOG.md` `[Unreleased]` -> `[0.4.3] - <date>`, roadmap status
-  `released (v0.4.3)`.
+- Release mechanics only after explicit approval: `docs/release-notes/v0.4.2.md`
+  (this scope ships inside the `0.4.2` release together with the port-feedback
+  items), `CHANGELOG.md` `[Unreleased]` -> `[0.4.2] - <date>`, roadmap status
+  `released (v0.4.2)`.

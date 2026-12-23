@@ -129,8 +129,8 @@ on `main` and handed off for explicit approval before its tag is pushed.
 | `0.3.11` | **Port follow-through**: unqualified columns (`C`/`NewUnqualifiedField`), interval arithmetic with an explicit anchor (`SubInterval`, `pg.Ago`, pg clock anchors), `pg.AnyOf` for `= ANY($1)`, `pg.WasInserted`, `oracle.ToDate`, `sqlite.Ago`, `squill.Err`, `*Expr` comparators; statement corpus moved out of the repo, catalog 230/230 | released (`v0.3.11`) |
 | `0.4.0` | **Parameter budgets, chunking + conformance** (additive: no signature changes): `paramBudget` caps + `InsertBuilder.Chunked`/`InChunked`, driver-free real-engine conformance (generated scripts, engine CLIs in CI). See the handoff below | released (`v0.4.0`) |
 | `0.4.1` | **Patch slice**: `DB.Supports(f)`, panic-free `ToSQL` on a zero-value builder (the README code fence had already been fixed in `0.2.x`) | released (`v0.4.1`) |
-| `0.4.2` | **Port-feedback API additions** (additive, candidate): positional select refs (`Ordinal`), typed `NULL` literal (`Null[T]`), optional-filter helpers + bind reuse, statement-kind metadata, typed output aliases, function matrix + typed function helpers, typed DML assignments. See [`handoff-0.4.2.md`](handoff-0.4.2.md) | candidate (scope only, not implemented) |
-| `0.4.3` | **Scoped fields for nested queries/subqueries** (additive, candidate): derived-table alias handles, projection-aware typed fields, optional build-time ambiguity check for unqualified columns across joins/nesting. See [`handoff-0.4.3.md`](handoff-0.4.3.md) | candidate (priority - next to implement; scope only) |
+| `0.4.2` | **Port-feedback API additions + scoped fields** (additive, candidate): `Ordinal`, `Null[T]`, optional-filter helpers + bind reuse, `StatementKindOf`, typed output aliases (stretch), derived-table handles and projection-aware fields for nested queries. See [`handoff-0.4.2.md`](handoff-0.4.2.md) §2.1-2.6 and [`handoff-0.4.3.md`](handoff-0.4.3.md) | candidate (next release; not implemented) |
+| `0.4.3` | **Function matrix + typed DML assignments** (additive, candidate; deferred from the port batch): per-dialect cells for core semantic helpers, dialect-owned helper enforcement, typed `Assign`/`AssignExpr` + field-based `OnConflict`/`DoUpdate`/`Excluded`. See [`handoff-0.4.2.md`](handoff-0.4.2.md) §2.7-2.8 and [`dialect-ownership.md`](dialect-ownership.md) | candidate |
 | `0.4.4` | **Single-source schema/row mapping for JSON transports** (additive, candidate): struct-first or schema-first generation, `db`-tag map-row scanner for `map[string]any` rows with custom decoders (base64 bytea/timestamps), manual `NewField` stays supported. See [`handoff-0.4.4.md`](handoff-0.4.4.md) | candidate (scope only; after 0.4.3) |
 | `0.5.x` | Migration tools: cross-dialect portability/retargeting checks, schema and row copy using generated rows | later |
 | `0.6.0` | **SQL-first import/advisor**: optional separate module that parses raw SQL/DDL (GoSQLX or approved parser) into squill AST for a documented safe subset, plus advisor/portability reports driven by the capability manifest; unsupported constructs fail closed, never a silent transpile | planned |
@@ -223,19 +223,20 @@ them had already been fixed in `0.2.x`, so it is not part of the slice.
 
 ### Candidate for `0.4.2` (port-feedback API additions, additive)
 
-Status: **candidate** - scope captured from the `apimicro-testing-hub` BAU
-analytics port (`internal/integration/database/bau_analytics.go`, 12 queries on
-squill `v0.3.11`); nothing implemented and nothing approved to tag. The
-operative spec is [`handoff-0.4.2.md`](handoff-0.4.2.md).
+Status: **candidate** - planned for `0.4.2`, together with the scoped-fields
+scope below. Items 6-7 of the numbered scope (function matrix, typed DML
+assignments) are **deferred to `0.4.3`**. The operative spec is
+[`handoff-0.4.2.md`](handoff-0.4.2.md) §2.1-2.6.
 
 The port finished with 8 `Raw` sites - 7 positional (`GROUP BY 1` / `ORDER BY 1
 DESC`) and 1 `NULL` literal - and parameter counts up from 3-5 to 11-25 because
 each literal is bound and each reused expression re-binds its constants. The
 transport also has to classify reads by `HasPrefix("SELECT")`.
 
-Candidate scope, in priority order (all additive; `Statement` itself is not
+Candidate scope for the release (all additive; `Statement` itself is not
 changed). The handoff numbers these 2.1-2.8 and keeps optional-filter helpers
-(2.3) and bind reuse (2.4) as separate slices; they are one bullet here.
+(2.3) and bind reuse (2.4) as separate slices; they are one bullet here. Items
+6-7 (below) are deferred to `0.4.3`.
 
 1. `squill.Ordinal(n)` positional select reference - `GroupBy(Ordinal(1))`,
    `OrderBy(Desc(Ordinal(1)))` - with a dialect cell for `GROUP BY` ordinals.
@@ -288,9 +289,10 @@ Non-goals: changing `Raw` semantics; accepting bare `int` in
 precedence; breaking the `Statement` interface; any hub/db-rest-specific code
 in core.
 
-### Candidate for `0.4.3` (scoped fields for nested queries/subqueries, additive)
+### Scoped fields (ships in `0.4.2`)
 
-Status: **candidate** - scope only, not implemented, not approved to tag. The
+Status: **candidate** - the priority scope, shipping together with the
+port-feedback batch above; the release number is assigned at handoff. The
 operative spec is [`handoff-0.4.3.md`](handoff-0.4.3.md).
 
 The same hub port left ~14 `NewUnqualifiedField` references to the deduped
@@ -328,6 +330,14 @@ as they are):
 Non-goals: auto-qualifying existing `NewUnqualifiedField` (changes SQL text and
 cannot pick the right scope for correlated references); changing `Subquery`'s
 signature; parsing SQL or introspecting schemas.
+
+### Candidate for `0.4.3` (function matrix + typed DML assignments, additive)
+
+Status: **candidate** - deferred from the port-feedback batch because neither is
+patch-sized. Scope: the function matrix (§2.7) and typed DML assignments (§2.8)
+in [`handoff-0.4.2.md`](handoff-0.4.2.md), plus the ownership inventory and
+enforcement in [`dialect-ownership.md`](dialect-ownership.md). Split it into its
+own handoff when picked up.
 
 ### Candidate for `0.4.4` (single-source schema/row mapping for JSON transports, additive)
 
