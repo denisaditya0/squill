@@ -55,6 +55,16 @@ func (c *Case[T]) Else(v any) *Case[T] {
 	return c
 }
 
+// ElseNull sets ELSE NULL as a literal, with no bound parameter. Use it where a
+// bound nil would be rejected or an extra parameter is unwanted:
+//
+//	NewCase[float64](nil).When(cond, secs).ElseNull()
+func (c *Case[T]) ElseNull() *Case[T] {
+	c.elseVal = nullExpr{}
+	c.hasElse = true
+	return c
+}
+
 func (c *Case[T]) writeSQL(ctx *ctx) {
 	if len(c.whens) == 0 {
 		ctx.fail(errors.New("squill: Case requires at least one When"))

@@ -125,6 +125,7 @@ const (
 	FeatureAlterMultipleActions  Feature = "multiple ALTER TABLE actions"
 
 	FeatureRowValues           Feature = "row value comparisons"
+	FeatureGroupByOrdinal      Feature = "GROUP BY column positions"
 	FeatureAlterRenameCombined Feature = "ALTER TABLE combined RENAME COLUMN"
 )
 
@@ -240,6 +241,7 @@ var AllFeatures = []Feature{
 	FeatureAlterAddColumnKeyword,
 	FeatureAlterMultipleActions,
 	FeatureRowValues,
+	FeatureGroupByOrdinal,
 	FeatureAlterRenameCombined,
 }
 
@@ -395,6 +397,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterAddColumnKeyword:     SupportNative,
 		FeatureAlterMultipleActions:      SupportNative,
 		FeatureRowValues:                 SupportNative,
+		FeatureGroupByOrdinal:            SupportNative,
 		FeatureAlterRenameCombined:       SupportNone,
 	},
 	idMySQL: {
@@ -508,6 +511,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterAddColumnKeyword:     SupportNative,
 		FeatureAlterMultipleActions:      SupportNative,
 		FeatureRowValues:                 SupportNative,
+		FeatureGroupByOrdinal:            SupportNative,
 		FeatureAlterRenameCombined:       SupportNative,
 	},
 	idSQLite: {
@@ -621,6 +625,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterAddColumnKeyword:     SupportNative,
 		FeatureAlterMultipleActions:      SupportNone,
 		FeatureRowValues:                 SupportNative,
+		FeatureGroupByOrdinal:            SupportNative,
 		FeatureAlterRenameCombined:       SupportNone,
 	},
 	idOracle12: {
@@ -734,6 +739,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterAddColumnKeyword:     SupportEmulated,
 		FeatureAlterMultipleActions:      SupportNone,
 		FeatureRowValues:                 SupportNone,
+		FeatureGroupByOrdinal:            SupportNone,
 		FeatureAlterRenameCombined:       SupportNone,
 	},
 	idOracle11: {
@@ -847,6 +853,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureAlterAddColumnKeyword:     SupportEmulated,
 		FeatureAlterMultipleActions:      SupportNone,
 		FeatureRowValues:                 SupportNone,
+		FeatureGroupByOrdinal:            SupportNone,
 		FeatureAlterRenameCombined:       SupportNone,
 	},
 }

@@ -9,6 +9,9 @@ implemented and nothing is tagged until explicitly approved. Additive: no
 existing signature changes and no change to the `Statement` interface
 (`{ToSQL() (string, []any, error)}`).
 
+Progress on `main`: **2.1 (`Ordinal` + `FeatureGroupByOrdinal`) and 2.2
+(`Null[T]` + `Case.ElseNull()`) landed**; 2.3-2.6 open. See the per-item notes.
+
 Source: the `apimicro-testing-hub` BAU analytics port
 (`internal/integration/database/bau_analytics.go`, 12 queries on squill
 `v0.3.11`, verified against PostgreSQL 15.13). Read [`AGENTS.md`](../AGENTS.md)
@@ -61,7 +64,7 @@ Two transport-side workarounds also point at core gaps:
 
 ## 2. Scope (ordered)
 
-### 2.1 `squill.Ordinal(n)` - positional select references
+### 2.1 `squill.Ordinal(n)` - positional select references - **landed on `main`**
 
 ```go
 GroupBy(squill.Ordinal(1))              // GROUP BY 1
@@ -91,7 +94,7 @@ OrderBy(squill.Desc(squill.Ordinal(1))) // ORDER BY 1 DESC
   combination, feature matrix cell, real-engine conformance cases.
 - Hub impact: removes 7 of the 8 `Raw` sites.
 
-### 2.2 `squill.Null[T]()` - typed literal `NULL`
+### 2.2 `squill.Null[T]()` - typed literal `NULL` - **landed on `main`**
 
 ```go
 squill.NewCase[float64](nil).When(cond, secs).Else(squill.Null[float64]())

@@ -7,6 +7,29 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [Unreleased]
+
+`0.4.2` is in progress: port-feedback additions plus scoped fields for nested
+queries. Additive; no signature changes. See
+[`docs/handoff-port-feedback.md`](docs/handoff-port-feedback.md) and
+[`docs/handoff-scoped-fields.md`](docs/handoff-scoped-fields.md).
+
+### Added
+
+- `squill.Ordinal(n)` - a 1-based select-list position for `GROUP BY` /
+  `ORDER BY`: `GroupBy(Ordinal(1))` renders `GROUP BY 1`, `OrderBy(Desc(Ordinal(2)))`
+  renders `ORDER BY 2 DESC`. It renders the validated integer, never SQL text or
+  a bind, and `n < 1` fails at `ToSQL`. `GROUP BY` positions are not portable
+  (Oracle reads a numeric literal as a constant), so that use is the new
+  `FeatureGroupByOrdinal` cell: native on PostgreSQL/MySQL/SQLite, `SupportNone`
+  on Oracle 12c/11g where it returns `*UnsupportedError`. `ORDER BY` positions
+  work on all five.
+- `squill.Null[T]()` and `Case[T].ElseNull()` - a typed `NULL` **literal** with
+  no bound argument: `NewCase[float64](nil).When(cond, secs).ElseNull()` renders
+  `ELSE NULL END` and does not grow `ToSQL`'s argument count, unlike
+  `Else(nil)`/`Val[T](nil)`, which bind a NULL parameter. Use it where a bind is
+  rejected or an extra parameter is unwanted.
+
 ## [0.4.1] - 2026-12-23
 
 `0.4.1` is the patch slice of items that did not need a minor: a factory-level

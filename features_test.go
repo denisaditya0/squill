@@ -950,6 +950,14 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			emulated: func(string) bool { return true },
 		},
 		{
+			feature: squill.FeatureGroupByOrdinal,
+			build: func(f *squill.DB) query {
+				return f.Select(usersName, squill.CountStar()).From(users).GroupBy(squill.Ordinal(1))
+			},
+			native:   contains("GROUP BY 1"),
+			emulated: func(string) bool { return true },
+		},
+		{
 			feature: squill.FeatureAlterRenameCombined,
 			build: func(f *squill.DB) query {
 				return f.AlterTable("t").AddColumn("c", squill.Int32).RenameColumn("a", "b")

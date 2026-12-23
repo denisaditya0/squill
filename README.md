@@ -261,6 +261,7 @@ Levels: `native` = emitted as-is, `emulated` = deterministic rewrite, `unsupport
 | ADD COLUMN keyword | native | native | native | emulated | emulated |
 | multiple ALTER TABLE actions | native | native | unsupported | unsupported | unsupported |
 | row value comparisons | native | native | native | unsupported | unsupported |
+| GROUP BY column positions | native | native | native | unsupported | unsupported |
 | ALTER TABLE combined RENAME COLUMN | unsupported | native | unsupported | unsupported | unsupported |
 <!-- support-matrix:end -->
 
