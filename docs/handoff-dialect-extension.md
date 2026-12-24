@@ -1,9 +1,9 @@
-# Handoff - derived dialects, user-supplied function cells and factory-mixing errors (implemented on main, planned for `0.4.5`)
+# Handoff - derived dialects, user-supplied function cells and factory-mixing errors (released in `v0.4.5`)
 
-Status: **implemented on main** - planned for `0.4.5` (last `0.4.x` core slice
-unless a scope moves), additive, awaiting approval/tag. `ToSQL`, the
-`Statement` interface and the `Dialect` interface are unchanged; no global
-mutable registry is added.
+Status: **released in `v0.4.5`** - last `0.4.x` core slice, additive,
+implemented, approved, tagged and published. `ToSQL`, the `Statement`
+interface and the `Dialect` interface are unchanged; no global mutable
+registry is added.
 
 ## 1. Motivation
 

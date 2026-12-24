@@ -109,7 +109,7 @@ specs live in [`docs/handoff-*.md`](docs/roadmap.md).
 ## Install
 
 ```sh
-go get github.com/denisaditya0/squill@v0.4.4
+go get github.com/denisaditya0/squill@v0.4.5
 ```
 
 Core has zero third-party dependencies; `squill/exec` and `squill/gen` use only
@@ -148,9 +148,8 @@ tags, embedded structs, NULL fields) and `ExecBatch`. Runners are `*sql.DB`,
 Catalog constructs: **230/230 implemented (100%)** across PostgreSQL, MySQL,
 SQLite and Oracle 12c+/11g — see the live
 [catalog page](https://denisaditya0.github.io/squill/catalog.html). Released
-through `v0.4.4` (literal/raw SQL rendering `ToRawSQL`); `0.4.5` (derived
-dialects, user-supplied function cells, factory-mixing errors) is implemented
-on `main` awaiting release. Full history: [`CHANGELOG.md`](CHANGELOG.md);
+through `v0.4.5` (derived dialects, user-supplied function cells,
+factory-mixing errors). Full history: [`CHANGELOG.md`](CHANGELOG.md);
 ordered plan and candidate specs: [`docs/roadmap.md`](docs/roadmap.md).
 
 Run `go test ./...` from this directory.

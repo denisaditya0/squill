@@ -8,10 +8,10 @@ matrix) and is policy for any dialect package added in `0.7.0`+.
 Status: **shipped in `v0.4.3`** - `Owned`/`DialectMismatchError` in
 `owned.go`, a per-package `owned.go` wrapper, and all 47 helpers wrapped with
 `ownership_test.go` tables per package. §1 describes the problem as it was
-before the retrofit. `0.4.5` adds derived dialects (`DeriveDialect`): they keep
-the base built-in family for these helpers but get their own instance identity
-for user-owned helpers; nested statements from another dialect identity fail
-closed with the same error shape (`Helper: "nested statement"`).
+before the retrofit. Derived dialects (`v0.4.5`) keep the base built-in family
+for these helpers but get their own instance identity for user-owned helpers;
+nested statements from another dialect identity fail closed with the same error
+shape (`Helper: "nested statement"`).
 
 ## 1. Why: helpers had no dialect identity
 

@@ -11,10 +11,10 @@ the dialect's cell decides *how* it renders:
   gap entry carrying `Reason` and a valid `Alternate`. A similar name with
   different NULL/format/unit semantics is never mapped silently.
 
-Status: the matrix shipped in `v0.4.3`; derived dialects
-(`DeriveDialect`), user-supplied cells and `SemanticFunc[T]`, and the
-factory-mixing errors are implemented on `main` (planned for `0.4.5`).
-Operative spec: [`handoff-dialect-extension.md`](handoff-dialect-extension.md).
+Status: the matrix shipped in `v0.4.3`; derived dialects (`DeriveDialect`),
+user-supplied cells and `SemanticFunc[T]`, and the factory-mixing errors
+shipped in `v0.4.5`. Operative spec:
+[`handoff-dialect-extension.md`](handoff-dialect-extension.md).
 
 ## How a call resolves
 

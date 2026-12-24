@@ -117,11 +117,10 @@ change, not scheduled) would then be a no-op for your code.
 
 ## 4. Interpolation caveat (read before deleting the dependency)
 
-squill does not ship a general string interpolator, but `0.4.4` adds
-`stmt.ToRawSQL()` / `squill.ToRawSQL(stmt)` for the literal-SQL path (candidate
-implemented on main, security-gated; see
-[`handoff-literal-sql.md`](handoff-literal-sql.md)). Prefer it to a local
-helper or `go-sqlbuilder`'s interpolator once approved:
+squill does not ship a general string interpolator, but `0.4.4` added
+`stmt.ToRawSQL()` / `squill.ToRawSQL(stmt)` for the literal-SQL path
+(security-gated; see [`handoff-literal-sql.md`](handoff-literal-sql.md)).
+Prefer it to a local helper or `go-sqlbuilder`'s interpolator:
 
 ```go
 sql, err := q.ToRawSQL() // dialect-checked literal SQL, no args
@@ -138,8 +137,6 @@ hex) — shared binds are inlined at each occurrence; Oracle's 64 KB text cap
 applies. For a query carrying an unsupported value kind, keep the bound
 `ToSQL()` + params path; a text-only transport that cannot take binds needs a
 transport-side codec or one of the workarounds below, not a silent fallback.
-Until the `0.4.4` candidate is tagged, a local helper over `ToSQL()` or
-`go-sqlbuilder` remains valid for this path.
 
 ## 5. Known gaps (by design, not bugs)
 

@@ -7,12 +7,12 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
-## [Unreleased]
+## [0.4.5] - 2026-12-24
 
-`0.4.5` is in progress: derived dialects, user-supplied function cells and
-factory-mixing errors. Additive; `Statement`, `Dialect` and `ToSQL` are
-unchanged and no global registry is added. See
-[`docs/handoff-dialect-extension.md`](docs/handoff-dialect-extension.md).
+`0.4.5` is the dialect-extension slice: derived dialects, user-supplied
+function cells, `SemanticFunc[T]` and factory-mixing errors. Additive;
+`Statement`, `Dialect` and `ToSQL` are unchanged and no global registry is
+added. See [`docs/release-notes/v0.4.5.md`](docs/release-notes/v0.4.5.md).
 
 ### Added
 
@@ -1628,10 +1628,9 @@ missing benchmarks.
   budgets/chunking/conformance, `v0.4.1` `DB.Supports`/zero-value `ToSQL`,
   `v0.4.2` port-feedback additions/scoped fields/`Cast`/`Op`, `v0.4.3` typed
   output aliases, function matrix, typed DML assignments, checked columns and
-  dialect-helper ownership, `v0.4.4` literal/raw SQL rendering (`ToRawSQL`)).
-  Candidates: `0.4.5` derived dialects/user-supplied function cells (implemented
-  on main, awaiting approval/tag); static analysis (`squill-lint`) moves to the
-  `0.6.0` advisor; then `0.5.x` migrations,
-  `0.6.0` SQL-first import/advisor, `0.7.0` dialect expansion. `exec` cannot be
-  tagged independently: it is a package in the same module, so the module tag
-  versions both.
+  dialect-helper ownership, `v0.4.4` literal/raw SQL rendering (`ToRawSQL`),
+  `v0.4.5` derived dialects/user-supplied function cells/factory-mixing
+  errors). Next: `0.5.x` migrations, `0.6.0` SQL-first import/advisor
+  (including static analysis / `squill-lint`), `0.7.0` dialect expansion. `exec`
+  cannot be tagged independently: it is a package in the same module, so the
+  module tag versions both.

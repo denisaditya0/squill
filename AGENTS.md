@@ -6,7 +6,7 @@ Core renders SQL only; `squill/exec` is an optional `database/sql` runner.
 Deeper docs: [`docs/reference.md`](docs/reference.md) (public surface + taxonomy),
 [`docs/security.md`](docs/security.md) (trust boundaries + checklist),
 [`docs/dialect-ownership.md`](docs/dialect-ownership.md) (dialect-only helper ownership + policy),
-[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff; candidate handoffs: [`0.4.5` derived dialects](docs/handoff-dialect-extension.md), later [`squill-lint`](docs/handoff-lint.md) with the advisor), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
+[`docs/codegen.md`](docs/codegen.md) (codegen spec for `0.3.0`+), [`docs/handoff-0.4.0.md`](docs/handoff-0.4.0.md) (0.4.0 kickoff; released [`0.4.5` derived dialects](docs/handoff-dialect-extension.md), later [`squill-lint`](docs/handoff-lint.md) with the advisor), [`docs/audit-0.3.7.md`](docs/audit-0.3.7.md) (security/perf audit + dispositions),
 [`docs/adding-a-dialect.md`](docs/adding-a-dialect.md),
 [`docs/adding-a-node.md`](docs/adding-a-node.md), [`docs/templates/`](docs/templates/),
 [`docs/sql-corpus.md`](docs/sql-corpus.md) (raw corpus + local engine-corpus builder),

@@ -10,8 +10,8 @@ does not relax any rule there.
 
 | Item | State |
 |---|---|
-| Latest release | `v0.4.4` (tag + GitHub Release, body byte-identical); all `v0.3.0`-`v0.4.4` published |
-| In progress | `0.4.5` (derived dialects/user-supplied function cells - [`handoff-dialect-extension.md`](handoff-dialect-extension.md)). Static analysis (`squill-lint`, [`handoff-lint.md`](handoff-lint.md)) moved to the `0.6.0` advisor. `0.4.0`-`0.4.4` released |
+| Latest release | `v0.4.5` (tag + GitHub Release, body byte-identical); all `v0.3.0`-`v0.4.5` published |
+| Next | `0.5.x` migration tools, then `0.6.0` SQL-first import/advisor with static analysis (`squill-lint`, [`handoff-lint.md`](handoff-lint.md)). `0.4.0`-`0.4.5` released |
 | `0.3.x` codegen | complete: `-json`, `-ddl` (5 dialects), `-rows`, `harvest` (5 dialects), `-dsn`, public `squill/gen` |
 | Construct catalog | 230/230 implemented (100%) - the last planned row closed via `pg.AnyOf` |
 | Dependencies | **zero** in the main module (core, `exec`, `gen`); driver-based code lives outside it |
