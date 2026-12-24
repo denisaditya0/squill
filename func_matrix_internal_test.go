@@ -59,6 +59,63 @@ func TestFuncSupportMatrixComplete(t *testing.T) {
 	}
 }
 
+func TestFuncCallDefensiveCells(t *testing.T) {
+	d := &dialect{
+		name: "test",
+		functionCells: map[Function]FunctionCell{
+			FunctionLower: {Level: SupportNative},
+			FunctionUpper: {Level: SupportEmulated},
+			FunctionAbs:   {Level: SupportNone},
+		},
+	}
+	cases := []struct {
+		fn     Function
+		reason string
+	}{
+		{FunctionLower, "no native spelling"},
+		{FunctionUpper, "emulation is not available"},
+		{FunctionAbs, "not supported by dialect test"},
+	}
+	for _, tc := range cases {
+		_, _, err := render(d, funcCall{fn: tc.fn})
+		var ue *UnsupportedFunctionError
+		if !errors.As(err, &ue) {
+			t.Errorf("%s: err = %T %v, want *UnsupportedFunctionError", tc.fn, err, err)
+			continue
+		}
+		if ue.Function != tc.fn || ue.Dialect != "test" || ue.Reason != tc.reason {
+			t.Errorf("%s: error = %+v, want reason %q", tc.fn, ue, tc.reason)
+		}
+	}
+}
+
+func TestFuncCallEmulatedCellWriter(t *testing.T) {
+	const id dialectID = "test-emulated-cell"
+	funcSupport[id] = map[Function]funcCell{
+		FunctionLower: {
+			level: SupportEmulated,
+			write: func(c *ctx, e funcCall) {
+				c.write("EMULATED(")
+				writeExprList(c, e.args)
+				c.writeByte(')')
+			},
+		},
+	}
+	t.Cleanup(func() { delete(funcSupport, id) })
+
+	d := &dialect{name: "test-emulated", id: id, ph: placeholderDollar}
+	sql, args, err := render(d, funcCall{fn: FunctionLower, args: []Expr{bindVal{v: "x"}}})
+	if err != nil {
+		t.Fatalf("emulated cell render: %v", err)
+	}
+	if sql != "EMULATED($1)" {
+		t.Errorf("SQL = %q, want EMULATED($1)", sql)
+	}
+	if len(args) != 1 || args[0] != "x" {
+		t.Errorf("args = %#v, want [x]", args)
+	}
+}
+
 func TestFuncCallUnknownAndInvalid(t *testing.T) {
 	_, _, err := render(Postgres, funcCall{fn: Function("bogus")})
 	if err == nil {
