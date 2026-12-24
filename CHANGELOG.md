@@ -9,11 +9,9 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
-Custom-dialect authoring completion (`0.7.0` prerequisite): additive
-`DialectBuilder` hooks and fail-closed cell/data validation so a service can
-define MariaDB/SQL Server/DuckDB-like dialects without losing built-in
-capability data. See
-[`docs/handoff-dialect-authoring.md`](docs/handoff-dialect-authoring.md).
+## [0.4.6] - 2026-12-25
+
+`0.4.6` is an additive post-`0.4.5` patch: custom-dialect authoring hooks/fail-closed validation plus docs/site decision-flow and coverage-summary polish. See [`docs/release-notes/v0.4.6.md`](docs/release-notes/v0.4.6.md).
 
 ### Added
 
@@ -31,6 +29,14 @@ capability data. See
   inherits every base hook, not a Functions-only tool; custom `NewDialect`
   dialects remain fail-closed on `ToRawSQL`, while derived dialects inherit the
   base's verified literal writer.
+- **Fail-closed cell/data validation** - `SupportNone` is authoritative for
+  `FeatureILike`, `FeatureNullsOrdering` and `FeatureIsDistinctFrom/True/Unknown`
+  (no emulation/NULL-safe path when a cell is `None`); blank-name builders no
+  longer panic on chained setter calls; `Build` returns an independent dialect copy.
+- **Docs/site** - added Mermaid decision flows (function/expression choice, feature
+  support, new dialect) to docs and generated catalog/functions pages; catalog
+  coverage shows summary percentages (no statement line fractions) and templates use
+  sharp corners.
 
 ## [0.4.5] - 2026-12-24
 
