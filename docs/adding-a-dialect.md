@@ -170,37 +170,34 @@ d, err := squill.NewDialect("mssqllike").
 ```
 
 Required: `Quote`, `Placeholder`, `Pagination`, `Features` (complete; unknown
-features rejected) — `Build` fails with the missing cells listed. Optional
-setters mirror the built-in capability hooks: `PaginationTies`, `Name`,
-`ParamBudgets`, `Identity`, `Upsert`, `StringAgg`, `LockOfTables`/`LockOfColumns`,
-`IntervalStandard`/`IntervalMySQL`, `JSONAgg`, `BitXorOperator`,
-`TemporaryTable`, `GeneratedStored`, `IndexUsingAfterTable`/`AfterColumns`,
-`IndexExpressionParens`, `SequenceValueFunction`/`Dot`, `SequenceCycleNeedsMax`,
-`CycleRequiresUsing`, `AlterAsAlterColumn`/`ModifyColumn`/`ModifyParen`,
-`InsertModifiers`, `Cascade`, `LikeEscape`, `BackslashEscapes`,
-`RegexTilde`/`RegexFunc`, `NullSafeEq`, `DropIndexOnTable` and
-`LiteralBackslashUnsafe`. Anything left unset fails closed with
-`*UnsupportedError`; `Types` entries missing a logical kind also fail closed.
-`Build` also cross-checks cells that need data: native `FeatureFetchWithTies`
-requires `PaginationTies`, and native `FeatureRegexMatch` requires
-`RegexTilde`/`RegexFunc`. Built configurations copy the caller's maps, so later
-mutation cannot change a running dialect.
+features rejected) — `Build` fails with the missing cells listed.
 
-`DeriveDialect(base)` is the same builder over a copied base. It inherits every
-base hook (including ties pagination, budgets, regex style, null-safe equality,
-literal spellings and the base family used by owned helpers) and can override
-any setter, not only `Functions`. `Name` renames the copy for errors and
-diagnostics without changing the family:
+Optional setters mirror the built-in capability hooks. See
+[`handoff-dialect-authoring.md`](../handoff-dialect-authoring.md) for the
+complete list and rationale; `AGENTS.md` also documents the ground rules.
 
-```go
-mariadb, err := squill.DeriveDialect(squill.MySQL).
-    Name("mariadb").
-    Build()
+`DeriveDialect(base)` inherits every base hook (ties pagination, budgets,
+regex style, null-safe equality, literal spellings and the base family used by
+owned helpers) and can override any setter, not only `Functions`. `Name` renames
+the copy for errors and diagnostics without changing the family; see
+[`handoff-dialect-authoring.md`](../handoff-dialect-authoring.md) for the
+recommended MariaDB-from-MySQL pattern.
+
+## Decision flow
+
+```mermaid
+flowchart TD
+    A[Add dialect] --> B[Declare every Feature in AllFeatures]
+    B --> C{For each feature}
+    C --> D[Native: truly supported]
+    C --> E[Emulated: only if core emulation exists]
+    C --> F[None: unsupported/unknown = safe default]
+    A --> G[Set quote/placeholder/paginate/hooks]
+    A --> H{Need SemanticFunc ids?}
+    H -- No --> I[No function cells needed<br/>Func T still works]
+    H -- Yes --> J[Provide .Functions cells]
+    J --> K[Missing/None cell => unsupported]
 ```
-
-A `NewDialect` dialect fails closed on `ToRawSQL()` because literal spellings
-are verified built-in data; a derived dialect inherits the base's verified
-literal writer. There is no user-supplied literal writer hook.
 
 ## Checklist
 

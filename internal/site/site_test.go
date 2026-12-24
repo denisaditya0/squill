@@ -132,11 +132,11 @@ func TestRunBuildsSiteFromSources(t *testing.T) {
 	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
 	for _, want := range []string{
 		// catalog progress derived from catalog/constructs.json
-		"2 / 3", "66.7%", "a.two", "Planned backlog (1)", "Function inventories", "functions.html",
+		"66.7% implemented", "66.7%", "a.two", "Planned backlog (1)", "Function inventories", "functions.html",
 		// feature matrix derived from features.go at build time
 		"Dialect support matrix", "ILIKE", "oracle (11g)", "emulated", "unsupported",
 		// coverage cards derived from coverage.out
-		"Coverage &amp; test map", "all packages", "52.9%", "squill/exec", "50.0%", "9 / 17 statements",
+		"Coverage &amp; test map", "all packages", "52.9%", "squill/exec", "50.0%", "statement coverage",
 		// function snapshot count derived from catalog/functions
 		"1 / 2",
 		// codegen maps

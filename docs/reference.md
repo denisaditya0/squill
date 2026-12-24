@@ -67,6 +67,8 @@ replay; it is not a replacement for `ToSQL` on bind-capable transports:
   `Dialect` implementations have no writer and fail closed; a `DeriveDialect`
   copy inherits the base's verified writer. Built-in dialect data owns the
   per-dialect literal spelling; there is no user-supplied literal writer hook.
+  See [`security.md` §10](./security.md#10-literal-sql-rendering-torawsql) for
+  the complete literal-writer failure-closed per-value-kind rules.
 
 ```go
 sql, err := pg.Select(usersID).From(users).
@@ -466,6 +468,52 @@ plus `pg|mysql|sqlite|oracle/funcs.go` for dialect "now" wrappers.
 - Derived dialects copy base quoting/placeholder/pagination/features/types/pagination and built-in cells without mutating the base; resolution checks the derived `Functions` map first, then inherited base cells, then the fallback. Derived instances are independent, and chaining from an already-derived dialect is rejected.
 - Fallback for dialects without a cell: portable standard-name helpers keep their standard spelling; semantic functions (`least`, `date_trunc`) and unknown user ids fail closed with `*UnsupportedFunctionError`. `Func[T]` stays the escape hatch outside the matrix.
 - `SemanticFunc[T](fn, args...)` renders an id through the same `funcCall` path as `Least`/`DateTrunc`; `Expr` arguments render as expressions and other values stay bound. A typed user helper such as `Greatest[T]` can wrap it without a core release; missing cells fail closed with no partial SQL.
+
+### Decision flows
+
+#### Function / expression choice
+
+```mermaid
+flowchart TD
+    A[Need SQL function/expression?] --> B{Core typed helper exists?<br/>Coalesce Lower Count Filter StringAgg ...}
+    B -- Yes --> C[Use typed helper<br/>typed + dialect-aware<br/>native/emulated/unsupported]
+    B -- No --> D{Plain call name args?}
+    D -- No, special syntax --> E[Raw / expression composition<br/>json->>k ::cast arr 1 substring from]
+    D -- Yes --> F{Need dialect matrix / per-dialect cell?}
+    F -- No --> G[Func T name args<br/>global escape hatch<br/>emits name args<br/>no support check]
+    F -- Yes --> H[SemanticFunc T FunctionID args<br/>resolved by function cell]
+    H --> I{Cell exists & supported?}
+    I -- Yes --> J[Render native/emulated cell]
+    I -- No --> K[UnsupportedFunctionError / fail closed]
+```
+
+#### Feature support
+
+```mermaid
+flowchart TD
+    A[Feature used in node] --> B{Dialect feature cell}
+    B -- SupportNative --> C[Emit native SQL]
+    B -- SupportEmulated --> D{Core has deterministic emulation?}
+    D -- Yes --> E[Emit rewritten SQL]
+    D -- No --> F[Bug: do not mark emulated without implementation]
+    B -- SupportNone --> G[Fail closed<br/>*UnsupportedError]
+```
+
+#### New dialect
+
+```mermaid
+flowchart TD
+    A[Add dialect] --> B[Declare every Feature in AllFeatures]
+    B --> C{For each feature}
+    C --> D[Native: truly supported]
+    C --> E[Emulated: only if core emulation exists]
+    C --> F[None: unsupported/unknown = safe default]
+    A --> G[Set quote/placeholder/paginate/hooks]
+    A --> H{Need SemanticFunc ids?}
+    H -- No --> I[No function cells needed<br/>Func T still works]
+    H -- Yes --> J[Provide .Functions cells]
+    J --> K[Missing/None cell => unsupported]
+```
 - Dialect-only rows (`to_char`, `jsonb_array_elements_text`, `concat`, `gen_random_uuid`) record the owner package's helper in the matrix: native only for the owner dialect(s) (PG for all, Oracle too for `to_char`), gap entries elsewhere; there is no core callable helper and custom `SupportNative` is rejected.
 - Aggregate rows (`count`, `sum`, `avg`, `min`, `max`) are listed for introspection; `Agg` keeps its own rendering and feature cells.
 - Table below is generated; sync test: `TestFunctionMatrixDocsInSync`.
