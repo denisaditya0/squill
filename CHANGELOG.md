@@ -7,6 +7,31 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The core package (`squill`) and `squill/exec` live in the same Go module, so a
 tag versions both (see *Versioning* at the bottom).
 
+## [Unreleased]
+
+Custom-dialect authoring completion (`0.7.0` prerequisite): additive
+`DialectBuilder` hooks and fail-closed cell/data validation so a service can
+define MariaDB/SQL Server/DuckDB-like dialects without losing built-in
+capability data. See
+[`docs/handoff-dialect-authoring.md`](docs/handoff-dialect-authoring.md).
+
+### Added
+
+- **Dialect-builder hooks** - `PaginationTies`, `Name`, `ParamBudgets`,
+  `RegexTilde`/`RegexFunc`, `NullSafeEq`, `DropIndexOnTable` and
+  `LiteralBackslashUnsafe` on `NewDialect`/`DeriveDialect`; native
+  `FeatureFetchWithTies` requires `PaginationTies` and native
+  `FeatureRegexMatch` requires a regex style at `Build`.
+- **DeriveDialect rename** - `Name` renames a derived dialect for errors and
+  diagnostics without changing its built-in family or owned-helper identity.
+
+### Changed
+
+- **DeriveDialect positioning** - documented as a general override builder that
+  inherits every base hook, not a Functions-only tool; custom `NewDialect`
+  dialects remain fail-closed on `ToRawSQL`, while derived dialects inherit the
+  base's verified literal writer.
+
 ## [0.4.5] - 2026-12-24
 
 `0.4.5` is the dialect-extension slice: derived dialects, user-supplied

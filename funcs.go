@@ -294,6 +294,10 @@ func (a *Agg[T]) writeSQL(c *ctx) {
 		c.unsupported(FeatureWithinGroup)
 		return
 	}
+	if a.filter != nil && c.d.Support(FeatureFilterClause) == SupportNone {
+		c.unsupported(FeatureFilterClause)
+		return
+	}
 	emulateFilter := a.filter != nil && !c.d.Supports(FeatureFilterClause)
 
 	c.write(name)

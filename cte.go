@@ -206,8 +206,14 @@ func writeWith(c *ctx, ctes []*CTE) {
 		}
 	}
 	c.write("WITH ")
-	if recursive && c.d.Supports(FeatureRecursiveKW) {
-		c.write("RECURSIVE ")
+	if recursive {
+		if c.d.Support(FeatureRecursiveKW) == SupportNone {
+			c.unsupported(FeatureRecursiveKW)
+			return
+		}
+		if c.d.Supports(FeatureRecursiveKW) {
+			c.write("RECURSIVE ")
+		}
 	}
 	for i, cte := range ctes {
 		if i > 0 {

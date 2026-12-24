@@ -171,16 +171,36 @@ d, err := squill.NewDialect("mssqllike").
 
 Required: `Quote`, `Placeholder`, `Pagination`, `Features` (complete; unknown
 features rejected) — `Build` fails with the missing cells listed. Optional
-setters mirror the built-in capability hooks: `Identity`, `Upsert`,
-`StringAgg`, `LockOfTables`/`LockOfColumns`, `IntervalStandard`/`IntervalMySQL`,
-`JSONAgg`, `BitXorOperator`, `TemporaryTable`, `GeneratedStored`,
-`IndexUsingAfterTable`/`AfterColumns`, `IndexExpressionParens`,
-`SequenceValueFunction`/`Dot`, `SequenceCycleNeedsMax`, `CycleRequiresUsing`,
-`AlterAsAlterColumn`/`ModifyColumn`/`ModifyParen`, `InsertModifiers`,
-`Cascade`, `LikeEscape`, `BackslashEscapes`. Anything left unset fails closed
-with `*UnsupportedError`; `Types` entries missing a logical kind also fail
-closed. Built configurations copy the caller's maps, so later mutation cannot
-change a running dialect.
+setters mirror the built-in capability hooks: `PaginationTies`, `Name`,
+`ParamBudgets`, `Identity`, `Upsert`, `StringAgg`, `LockOfTables`/`LockOfColumns`,
+`IntervalStandard`/`IntervalMySQL`, `JSONAgg`, `BitXorOperator`,
+`TemporaryTable`, `GeneratedStored`, `IndexUsingAfterTable`/`AfterColumns`,
+`IndexExpressionParens`, `SequenceValueFunction`/`Dot`, `SequenceCycleNeedsMax`,
+`CycleRequiresUsing`, `AlterAsAlterColumn`/`ModifyColumn`/`ModifyParen`,
+`InsertModifiers`, `Cascade`, `LikeEscape`, `BackslashEscapes`,
+`RegexTilde`/`RegexFunc`, `NullSafeEq`, `DropIndexOnTable` and
+`LiteralBackslashUnsafe`. Anything left unset fails closed with
+`*UnsupportedError`; `Types` entries missing a logical kind also fail closed.
+`Build` also cross-checks cells that need data: native `FeatureFetchWithTies`
+requires `PaginationTies`, and native `FeatureRegexMatch` requires
+`RegexTilde`/`RegexFunc`. Built configurations copy the caller's maps, so later
+mutation cannot change a running dialect.
+
+`DeriveDialect(base)` is the same builder over a copied base. It inherits every
+base hook (including ties pagination, budgets, regex style, null-safe equality,
+literal spellings and the base family used by owned helpers) and can override
+any setter, not only `Functions`. `Name` renames the copy for errors and
+diagnostics without changing the family:
+
+```go
+mariadb, err := squill.DeriveDialect(squill.MySQL).
+    Name("mariadb").
+    Build()
+```
+
+A `NewDialect` dialect fails closed on `ToRawSQL()` because literal spellings
+are verified built-in data; a derived dialect inherits the base's verified
+literal writer. There is no user-supplied literal writer hook.
 
 ## Checklist
 

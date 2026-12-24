@@ -301,6 +301,10 @@ func (b *AlterTableBuilder) writeAlterAction(c *ctx, a alterAction) {
 	style := alterStyleOf(c)
 	switch a.kind {
 	case alterAddColumn:
+		if c.d.Support(FeatureAlterAddColumnKeyword) == SupportNone {
+			c.unsupported(FeatureAlterAddColumnKeyword)
+			return
+		}
 		col := a.col
 		if col == nil {
 			col = &columnDef{name: a.name, typ: a.typ}

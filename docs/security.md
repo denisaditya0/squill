@@ -313,8 +313,9 @@ string passed to `Raw`/`RawSQL` is code and must stay a constant — never
 concatenate request data into it.
 
 The literal writer is dialect data (built-in dialects only; `NewDialect` and
-external `Dialect` implementations fail closed) and **fails closed per value
-kind**:
+external `Dialect` implementations fail closed; a `DeriveDialect` copy inherits
+the base's verified writer). There is no user-supplied literal writer hook. The
+writer **fails closed per value kind**:
 
 - `nil` -> `NULL`; bool -> `TRUE`/`FALSE` on native `FeatureBoolLiteral`
   dialects (Oracle fails closed); integers -> decimal; floats -> shortest

@@ -87,6 +87,10 @@ func writeQualifiedIdent(c *ctx, name string) {
 func (t *Table) writeSQL(c *ctx) {
 	writeTableName(c, t.schema, t.name)
 	if t.alias != "" {
+		if c.d.Support(FeatureTableAliasAS) == SupportNone {
+			c.unsupported(FeatureTableAliasAS)
+			return
+		}
 		if c.d.Supports(FeatureTableAliasAS) {
 			c.write(" AS ")
 		} else {
@@ -304,6 +308,10 @@ func (s subqueryExpr) writeSQL(c *ctx) {
 	}
 	c.writeByte(')')
 	if s.alias != "" {
+		if c.d.Support(FeatureTableAliasAS) == SupportNone {
+			c.unsupported(FeatureTableAliasAS)
+			return
+		}
 		if c.d.Supports(FeatureTableAliasAS) {
 			c.write(" AS ")
 		} else {
@@ -430,6 +438,10 @@ type ilikeExpr struct {
 }
 
 func (e ilikeExpr) writeSQL(c *ctx) {
+	if c.d.Support(FeatureILike) == SupportNone {
+		c.unsupported(FeatureILike)
+		return
+	}
 	if c.d.Supports(FeatureILike) {
 		e.lhs.writeSQL(c)
 		if e.not {
@@ -710,19 +722,25 @@ func (o *OrderTerm) NullsFirst() *OrderTerm { o.nulls = nullsFirst; return o }
 func (o *OrderTerm) NullsLast() *OrderTerm { o.nulls = nullsLast; return o }
 
 func (o *OrderTerm) writeSQL(c *ctx) {
-	if o.nulls != nullsDefault && !c.d.Supports(FeatureNullsOrdering) {
-		// Emulate NULLS placement with a leading boolean sort key.
-		c.writeByte('(')
-		o.expr.writeSQL(c)
-		c.writeByte(')')
-		if o.nulls == nullsLast {
-			c.write(" IS NULL, ")
-		} else {
-			c.write(" IS NOT NULL, ")
+	if o.nulls != nullsDefault {
+		if c.d.Support(FeatureNullsOrdering) == SupportNone {
+			c.unsupported(FeatureNullsOrdering)
+			return
 		}
-		o.expr.writeSQL(c)
-		writeDir(c, o.desc)
-		return
+		if !c.d.Supports(FeatureNullsOrdering) {
+			// Emulate NULLS placement with a leading boolean sort key.
+			c.writeByte('(')
+			o.expr.writeSQL(c)
+			c.writeByte(')')
+			if o.nulls == nullsLast {
+				c.write(" IS NULL, ")
+			} else {
+				c.write(" IS NOT NULL, ")
+			}
+			o.expr.writeSQL(c)
+			writeDir(c, o.desc)
+			return
+		}
 	}
 	o.expr.writeSQL(c)
 	writeDir(c, o.desc)

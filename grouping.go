@@ -112,6 +112,10 @@ func (l lateralExpr) writeSQL(c *ctx) {
 	}
 	c.writeByte(')')
 	if l.alias != "" {
+		if c.d.Support(FeatureTableAliasAS) == SupportNone {
+			c.unsupported(FeatureTableAliasAS)
+			return
+		}
 		if c.d.Supports(FeatureTableAliasAS) {
 			c.write(" AS ")
 		} else {

@@ -370,7 +370,7 @@ func (d *dialect) checkStringLiteral(s string) error {
 		// "\'" escaping the closing quote on legacy settings.
 		for i := 0; i < len(s); i++ {
 			if s[i] == '\\' {
-				return errors.New("PostgreSQL string literals cannot contain a backslash (standard_conforming_strings may be off); use a bound value")
+				return fmt.Errorf("%s dialect: string literals cannot contain a backslash (standard_conforming_strings may be off); use a bound value", d.name)
 			}
 		}
 	}

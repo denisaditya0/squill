@@ -28,18 +28,21 @@ type DialectBuilder struct {
 
 // NewDialect starts a custom dialect builder.
 func NewDialect(name string) *DialectBuilder {
-	if strings.TrimSpace(name) == "" {
-		return &DialectBuilder{err: errors.New("squill: custom dialect requires a name")}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return &DialectBuilder{d: &dialect{}, err: errors.New("squill: custom dialect requires a name")}
 	}
 	return &DialectBuilder{d: &dialect{name: name}}
 }
 
 // DeriveDialect starts a builder for an extended copy of base. The copied
-// dialect inherits base's quoting, placeholder, pagination, features, types
-// and built-in function cells for its built-in owning family, and can declare
-// additional or overridden function cells with Functions. The base dialect is
-// never mutated. Deriving from an already-derived dialect is rejected; declare
-// all cells in one Functions map.
+// dialect inherits base's quoting, placeholder, pagination, features, types,
+// built-in function cells for its built-in owning family and every optional
+// capability hook (ties pagination, param budgets, regex style,
+// null-safe equality, DROP INDEX ... ON table, literal posture). Any
+// DialectBuilder setter can be applied to the copy, not only Functions.
+// The base dialect is never mutated. Deriving from an already-derived
+// dialect is rejected; declare all cells in one Functions map.
 //
 // A derived dialect keeps the base's built-in family for existing owned helpers
 // (pg.*, mysql.*, sqlite.*, oracle.*) but gets its own instance identity for
@@ -82,10 +85,17 @@ func (b *DialectBuilder) fail(err error) *DialectBuilder {
 	return b
 }
 
+func (b *DialectBuilder) label() string {
+	if b.derived {
+		return "derived dialect"
+	}
+	return "custom dialect"
+}
+
 // Quote sets identifier quoting (required).
 func (b *DialectBuilder) Quote(fn func(string) string) *DialectBuilder {
 	if fn == nil {
-		return b.fail(errors.New("squill: custom dialect Quote function is nil"))
+		return b.fail(fmt.Errorf("squill: %s Quote function is nil", b.label()))
 	}
 	b.d.quote = fn
 	return b
@@ -94,7 +104,7 @@ func (b *DialectBuilder) Quote(fn func(string) string) *DialectBuilder {
 // Placeholder sets the bind marker for the n-th argument (required, 1-based).
 func (b *DialectBuilder) Placeholder(fn func(int) string) *DialectBuilder {
 	if fn == nil {
-		return b.fail(errors.New("squill: custom dialect Placeholder function is nil"))
+		return b.fail(fmt.Errorf("squill: %s Placeholder function is nil", b.label()))
 	}
 	b.d.placeholder = fn
 	b.d.useFuncPlaceholder = true
@@ -105,16 +115,42 @@ func (b *DialectBuilder) Placeholder(fn func(int) string) *DialectBuilder {
 // (required). limit/offset are uint64 and must be emitted as numeric literals.
 func (b *DialectBuilder) Pagination(fn func(stmt string, limit, offset *uint64) (string, error)) *DialectBuilder {
 	if fn == nil {
-		return b.fail(errors.New("squill: custom dialect Pagination function is nil"))
+		return b.fail(fmt.Errorf("squill: %s Pagination function is nil", b.label()))
 	}
 	b.d.paginate = paginateFunc(fn)
+	return b
+}
+
+// PaginationTies sets the WITH TIES paginator (optional). It is required when
+// FeatureFetchWithTies is SupportNative; Build rejects that combination without
+// the hook instead of failing only at ToSQL. The same uint64 numeric-literal
+// contract as Pagination applies: limit/offset are type-safe and must not be
+// interpolated from caller text.
+func (b *DialectBuilder) PaginationTies(fn func(stmt string, limit, offset *uint64) (string, error)) *DialectBuilder {
+	if fn == nil {
+		return b.fail(fmt.Errorf("squill: %s PaginationTies function is nil", b.label()))
+	}
+	b.d.paginateTies = paginateFunc(fn)
+	return b
+}
+
+// Name overrides the dialect name used in errors and diagnostics. It is mainly
+// useful with DeriveDialect (for example MariaDB derived from MySQL): the
+// rename is display-only and does not change the base family used by Owned or
+// the pg/mysql/sqlite/oracle helper rules. An empty name is rejected.
+func (b *DialectBuilder) Name(name string) *DialectBuilder {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return b.fail(fmt.Errorf("squill: %s requires a non-empty name", b.label()))
+	}
+	b.d.name = name
 	return b
 }
 
 // Features sets the capability matrix (required, one cell per AllFeatures).
 func (b *DialectBuilder) Features(m map[Feature]SupportLevel) *DialectBuilder {
 	if m == nil {
-		return b.fail(errors.New("squill: custom dialect Features map is nil"))
+		return b.fail(fmt.Errorf("squill: %s Features map is nil", b.label()))
 	}
 	b.d.features = m
 	return b
@@ -131,11 +167,7 @@ func (b *DialectBuilder) Features(m map[Feature]SupportLevel) *DialectBuilder {
 // standard spelling, semantic functions fail closed.
 func (b *DialectBuilder) Functions(m map[Function]FunctionCell) *DialectBuilder {
 	if m == nil {
-		label := "custom"
-		if b.derived {
-			label = "derived"
-		}
-		return b.fail(fmt.Errorf("squill: %s dialect Functions map is nil", label))
+		return b.fail(fmt.Errorf("squill: %s Functions map is nil", b.label()))
 	}
 	b.d.functionCells = m
 	return b
@@ -146,7 +178,7 @@ func (b *DialectBuilder) Functions(m map[Function]FunctionCell) *DialectBuilder 
 // precision/scale, matching the built-in table.
 func (b *DialectBuilder) Types(m map[Type]string) *DialectBuilder {
 	if m == nil {
-		return b.fail(errors.New("squill: custom dialect Types map is nil"))
+		return b.fail(fmt.Errorf("squill: %s Types map is nil", b.label()))
 	}
 	b.d.typeMap = make(map[typeKind]string, len(m))
 	for t, name := range m {
@@ -155,6 +187,21 @@ func (b *DialectBuilder) Types(m map[Type]string) *DialectBuilder {
 		}
 		b.d.typeMap[t.kind] = name
 	}
+	return b
+}
+
+// ParamBudgets declares server-side bind and IN-list limits (optional). Zero
+// means no cap, matching the built-in paramBudget semantics; negative values are
+// rejected. The caps are enforced fail-closed at render and enable
+// InsertBuilder.Chunked / InChunked for the custom dialect. On a derived
+// dialect this sets both caps explicitly, so restate an inherited cap there if
+// it should remain.
+func (b *DialectBuilder) ParamBudgets(maxParams, maxInList int) *DialectBuilder {
+	if maxParams < 0 || maxInList < 0 {
+		return b.fail(fmt.Errorf("squill: %s ParamBudgets values must be >= 0 (0 means no cap)", b.label()))
+	}
+	b.d.maxParamsCap = maxParams
+	b.d.maxInListCap = maxInList
 	return b
 }
 
@@ -311,15 +358,52 @@ func (b *DialectBuilder) BackslashEscapes() *DialectBuilder {
 	return b
 }
 
+// RegexTilde renders RegexMatch as the PostgreSQL operator form (lhs ~ pat).
+// It is required when FeatureRegexMatch is SupportNative.
+func (b *DialectBuilder) RegexTilde() *DialectBuilder {
+	b.d.rxStyle = regexTilde
+	return b
+}
+
+// RegexFunc renders RegexMatch as REGEXP_LIKE(lhs, pat) (MySQL/Oracle form).
+// It is required when FeatureRegexMatch is SupportNative.
+func (b *DialectBuilder) RegexFunc() *DialectBuilder {
+	b.d.rxStyle = regexFunc
+	return b
+}
+
+// NullSafeEq enables the null-safe equality operator form for
+// IsDistinctFrom/IsNotDistinctFrom when the dialect does not render those
+// keywords natively (MySQL-style <=> instead of the explicit NULL emulation).
+func (b *DialectBuilder) NullSafeEq() *DialectBuilder {
+	b.d.nullSafeEq = true
+	return b
+}
+
+// DropIndexOnTable enables DROP INDEX name ON table instead of DROP INDEX name.
+func (b *DialectBuilder) DropIndexOnTable() *DialectBuilder {
+	b.d.dropIndexOn = true
+	return b
+}
+
+// LiteralBackslashUnsafe rejects backslashes in inline string literals (DDL
+// defaults and StringAgg separators), matching PostgreSQL's unknown
+// standard_conforming_strings posture. It only adds a rejection; it never
+// enables a new literal spelling.
+func (b *DialectBuilder) LiteralBackslashUnsafe() *DialectBuilder {
+	b.d.literalBackslashUnsafe = true
+	return b
+}
+
 // Build validates the configuration and returns the Dialect.
 func (b *DialectBuilder) Build() (Dialect, error) {
 	if b.err != nil {
 		return nil, b.err
 	}
 	d := b.d
-	label := "custom dialect"
-	if b.derived {
-		label = "derived dialect"
+	label := b.label()
+	if strings.TrimSpace(d.name) == "" {
+		return nil, fmt.Errorf("squill: %s requires a non-empty name", label)
 	}
 	if d.quote == nil {
 		return nil, fmt.Errorf("squill: %s requires Quote()", label)
@@ -345,9 +429,14 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 		sort.Strings(missing)
 		return nil, fmt.Errorf("squill: %s %s is missing feature cells: %s", label, d.name, strings.Join(missing, ", "))
 	}
-	for f := range d.features {
+	for f, lvl := range d.features {
 		if !known[f] {
 			return nil, fmt.Errorf("squill: %s %s declares unknown feature %q (add it to AllFeatures)", label, d.name, f)
+		}
+		switch lvl {
+		case SupportNone, SupportEmulated, SupportNative:
+		default:
+			return nil, fmt.Errorf("squill: %s %s: feature %q has invalid support level %d", label, d.name, f, lvl)
 		}
 	}
 	// Copy the caller's maps so later mutation cannot change a built dialect.
@@ -356,6 +445,15 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 		features[f] = lvl
 	}
 	d.features = features
+	// Native cells must not depend on data the builder cannot supply: fail at
+	// Build instead of rendering *UnsupportedError only when a query uses the
+	// feature.
+	if d.features[FeatureFetchWithTies] == SupportNative && d.paginateTies == nil {
+		return nil, fmt.Errorf("squill: %s %s: %s is SupportNative but PaginationTies() is not set", label, d.name, FeatureFetchWithTies)
+	}
+	if d.features[FeatureRegexMatch] == SupportNative && d.rxStyle == regexNone {
+		return nil, fmt.Errorf("squill: %s %s: %s is SupportNative but RegexTilde() or RegexFunc() is not set", label, d.name, FeatureRegexMatch)
+	}
 	if d.typeMap != nil {
 		types := make(map[typeKind]string, len(d.typeMap))
 		for k, v := range d.typeMap {
@@ -370,7 +468,10 @@ func (b *DialectBuilder) Build() (Dialect, error) {
 		}
 		d.functionCells = cells
 	}
-	return d, nil
+	// Return a copy so later builder mutation cannot change an already-built
+	// dialect. Maps were copied above; the struct copy isolates scalar hooks.
+	built := *d
+	return &built, nil
 }
 
 // validateFunctionCells checks and copies user-supplied function cells. Cell

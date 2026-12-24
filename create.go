@@ -640,6 +640,10 @@ func writeSQLStringLiteral(c *ctx, s string) {
 func writeDefaultValue(c *ctx, v any) {
 	switch x := v.(type) {
 	case bool:
+		if c.d.Support(FeatureBoolLiteral) == SupportNone {
+			c.unsupported(FeatureBoolLiteral)
+			return
+		}
 		if c.d.Supports(FeatureBoolLiteral) {
 			if x {
 				c.write("TRUE")

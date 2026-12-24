@@ -262,9 +262,9 @@ func (v Value[T]) NotInQuery(q Expr) Expr { return inQueryExpr{lhs: v, q: q, not
 // ---------- null-safe comparisons and boolean tests ----------
 
 // IsDistinctFrom renders a NULL-safe inequality: value IS DISTINCT FROM x.
-// Native on PostgreSQL and SQLite; emulated with explicit NULL checks on
-// MySQL and Oracle (note: the emulation renders x several times, so bound
-// arguments are repeated).
+// Native on PostgreSQL and SQLite; MySQL renders the null-safe equality
+// operator (<=>) when available, and Oracle emulates with explicit NULL checks
+// (the explicit emulation renders x several times, so bound arguments repeat).
 func (v Value[T]) IsDistinctFrom(x T) Expr {
 	return distinctExpr{lhs: v, rhs: bindVal{any(x)}}
 }
@@ -292,6 +292,10 @@ type distinctExpr struct {
 }
 
 func (d distinctExpr) writeSQL(c *ctx) {
+	if c.d.Support(FeatureIsDistinctFrom) == SupportNone {
+		c.unsupported(FeatureIsDistinctFrom)
+		return
+	}
 	if bv, ok := d.rhs.(bindVal); ok && !validateCheckedValue(c, d.lhs, bv.v) {
 		return
 	}
@@ -379,6 +383,10 @@ type unknownTestExpr struct {
 }
 
 func (e unknownTestExpr) writeSQL(c *ctx) {
+	if c.d.Support(FeatureIsUnknown) == SupportNone {
+		c.unsupported(FeatureIsUnknown)
+		return
+	}
 	e.x.writeSQL(c)
 	if c.d.Supports(FeatureIsUnknown) {
 		if e.not {
@@ -396,6 +404,10 @@ func (e unknownTestExpr) writeSQL(c *ctx) {
 }
 
 func (e boolTestExpr) writeSQL(c *ctx) {
+	if c.d.Support(FeatureIsTrue) == SupportNone {
+		c.unsupported(FeatureIsTrue)
+		return
+	}
 	e.x.writeSQL(c)
 	if c.d.Supports(FeatureIsTrue) {
 		if e.wantTrue {

@@ -27,8 +27,8 @@ Legend: ✅ available today · 🧭 planned / designed, not implemented.
 | Per-dialect shortcuts: `pg.Default`, `mysql.Default`, `sqlite.Default`, `oracle.Default`/`V12`, `oracle.V11` + package-level `Select/SelectFrom/InsertInto/Update/DeleteFrom/Union/UnionAll/With/WithRecursive/RawSQL` | `squill/pg`, `/mysql`, `/sqlite`, `/oracle` | ✅ |
 | Dialect introspection: `d.Name()`, `d.Quote`, `d.Placeholder`, `d.Support(f)`, `d.Supports(f)`, `d.CompilePagination` | `Dialect` interface | ✅ |
 | Factory introspection: `db.Dialect()`, `db.Supports(f)` (native only, same as `Dialect.Supports`; use `db.Dialect().Support(f)` for native/emulated/unsupported) | `select.go` | ✅ |
-| Custom dialect builder: `NewDialect(name).Quote/Placeholder/Pagination/Features/Types/...`.Build() | `custom.go` | ✅ | validated configuration; missing feature cells or unmapped types fail closed; optional capability setters mirror the built-in hooks |
-| Derived dialect builder: `DeriveDialect(base).Functions(...)`.Build() | `custom.go` | ? | copies a built-in or `NewDialect` base into a new instance (base never mutated), accepts user-defined function cells, rejects re-derivation; see *Function matrix* below |
+| Custom dialect builder: `NewDialect(name).Quote/Placeholder/Pagination/Features/Types/...`.Build() | `custom.go` | ✅ | validated configuration; missing feature cells or unmapped types fail closed; optional capability setters mirror the built-in hooks, including `PaginationTies`, `ParamBudgets`, regex style, null-safe equality, `DROP INDEX ... ON table` and backslash-unsafe literals; native ties/regex cells require their hooks at `Build` |
+| Derived dialect builder: `DeriveDialect(base).Name(...).Functions(...).Build()` | `custom.go` | ✅ | copies a built-in or `NewDialect` base into a new instance (base never mutated), inherits every base hook, accepts user-defined function cells and overrides, renames display-only via `Name`, rejects re-derivation; see *Function matrix* below |
 | Literal SQL rendering: `stmt.ToRawSQL()`, `squill.ToRawSQL(stmt)`, `squill.RawSQLer` | `statement.go`, `dialect.go` | ✅ | inlines bound values as dialect literals for text-only transports/logging/replay; `Statement` unchanged (optional interface; custom statements fail closed); fail closed per value kind; see *Literal SQL rendering* below |
 | Capability matrix: `squill.SupportMatrix()`, `SupportMatrixMarkdown()`, `AllFeatures` | `features.go` | ✅ |
 
@@ -64,8 +64,9 @@ replay; it is not a replacement for `ToSQL` on bind-capable transports:
   budget is not applied; the IN-list expression cap still applies, and Oracle's
   64 KB statement-text limit is enforced with an error naming
   `InsertBuilder.Chunked` / `InChunked`. `NewDialect` dialects and external
-  `Dialect` implementations have no writer and fail closed; built-in dialect
-  data owns the per-dialect literal spelling.
+  `Dialect` implementations have no writer and fail closed; a `DeriveDialect`
+  copy inherits the base's verified writer. Built-in dialect data owns the
+  per-dialect literal spelling; there is no user-supplied literal writer hook.
 
 ```go
 sql, err := pg.Select(usersID).From(users).
@@ -156,8 +157,9 @@ A server rejects an over-budget statement *after* a successful build, which is
 the worst moment to find out. Every built-in dialect declares its limits through
 the optional `paramBudget` interface in `dialect.go`: PostgreSQL and MySQL
 65,535 bound parameters, SQLite 32,766, Oracle 65,535 plus **1,000 expressions
-per `IN` list**. A dialect built with `NewDialect` declares none, so nothing is
-blocked.
+per `IN` list**. A custom dialect declares the same optional caps with
+`NewDialect(...).ParamBudgets(maxParams, maxInList)`, or inherits them through
+`DeriveDialect`; without a cap, nothing is blocked.
 
 - `ToSQL` checks the finished statement and fails closed with the limit, the
   actual count and the remedy. It never splits or rewrites a statement: silent

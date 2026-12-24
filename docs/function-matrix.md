@@ -13,8 +13,11 @@ the dialect's cell decides *how* it renders:
 
 Status: the matrix shipped in `v0.4.3`; derived dialects (`DeriveDialect`),
 user-supplied cells and `SemanticFunc[T]`, and the factory-mixing errors
-shipped in `v0.4.5`. Operative spec:
-[`handoff-dialect-extension.md`](handoff-dialect-extension.md).
+shipped in `v0.4.5`. Custom-dialect authoring completion is implemented on
+`main` as a `0.7.0` prerequisite
+([`handoff-dialect-authoring.md`](handoff-dialect-authoring.md)). Operative
+specs: [`handoff-dialect-extension.md`](handoff-dialect-extension.md),
+[`handoff-dialect-authoring.md`](handoff-dialect-authoring.md).
 
 ## How a call resolves
 
@@ -78,8 +81,12 @@ _ = myPG.Select(squill.SemanticFunc[int64]("greatest", score, 0)) // GREATEST("s
 Rules:
 
 - `DeriveDialect` copies a built-in or `NewDialect` base (quoting, placeholder,
-  pagination, features, types, built-in function cells) into a new instance;
-  the base is never mutated and user maps are validated and copied.
+  pagination, features, types, built-in function cells and every optional
+  capability hook) into a new instance; the base is never mutated and user maps
+  are validated and copied. It is a general override builder, not a
+  Functions-only tool: any `DialectBuilder` setter can be applied to the copy.
+  `Name` renames the copy for errors/diagnostics without changing the base
+  family (for example `DeriveDialect(squill.MySQL).Name("mariadb")`).
 - No chaining: deriving from an already-derived dialect is rejected — declare
   all cells in one `Functions` map. Two derived instances never share added
   cells.
