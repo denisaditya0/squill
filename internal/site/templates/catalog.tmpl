@@ -39,6 +39,8 @@
   progress { accent-color: var(--accent); width: 110px; height: 12px; vertical-align: middle; }
   .ok { color: var(--accent); }
   .todo { color: var(--warn); }
+  .yes { color: var(--accent); } .no { color: var(--warn); } .emul { color: var(--accent2); }
+  .roadmap li { margin-bottom: 6px; color: var(--muted); }
   footer { padding: 28px 0 56px; color: var(--muted); font-size: 14px; }
   .back { font-size: 14px; }
 </style>
@@ -49,7 +51,7 @@
     <div class="brand"><span class="dot"></span> squill &nbsp;·&nbsp; catalog &amp; progress</div>
     <h1>What's <span>in</span>, what's <span>next</span>.</h1>
     <p class="tag">Progress dashboard generated from <code>catalog/constructs.json</code> + harvested function inventories in <code>catalog/functions/</code>. Implementation status lives here; dialect behavior (native / emulated / unsupported) lives in <code>features.go</code>.</p>
-    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="functions.html">functions &amp; matrix</a> &nbsp;·&nbsp; <a href="examples.html">examples</a> &nbsp;·&nbsp; <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">surface reference</a></p>
+    <p class="back"><a href="index.html">&larr; back to squill</a> &nbsp;·&nbsp; <a href="functions.html">functions &amp; matrix</a> &nbsp;·&nbsp; <a href="examples.html">examples</a> &nbsp;·&nbsp; <a href="coverage.html">coverage</a> &nbsp;·&nbsp; <a href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">surface reference</a></p>
   </div>
 </header>
 
@@ -60,7 +62,7 @@
       <div class="card"><h3>Constructs</h3><div class="big">{{.Implemented}} / {{.Total}}</div><div class="sub">{{printf "%.1f" .Percent}}% implemented</div></div>
       <div class="card"><h3>Planned</h3><div class="big">{{.Planned}}</div><div class="sub">constructs still open</div></div>
       <div class="card"><h3>Dialects</h3><div class="big">{{.DialectCount}}</div><div class="sub">tracked dialect variants</div></div>
-      <div class="card"><h3>Function snapshots</h3><div class="big">{{len .Functions}}</div><div class="sub">per-dialect inventories below</div></div>
+      <div class="card"><h3>Function snapshots</h3><div class="big">{{.HarvestedCount}} / {{.Report.DialectCount}}</div><div class="sub">dialects with harvested inventories</div></div>
     </div>
     <p style="margin-top:14px">Each construct is counted once overall; the per-dialect rows only count constructs applicable to that dialect (for example <code>RETURNING</code> is tracked for PostgreSQL and SQLite only).</p>
     <div class="table-wrap" style="margin-top:12px">
@@ -105,6 +107,72 @@
   </div>
 </section>
 
+<section id="dialects">
+  <div class="wrap">
+    <h2>Dialect support matrix ({{.FeatureCount}} features × {{.DialectCount}} dialects)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Feature</th>{{range .DialectNames}}<th>{{.}}</th>{{end}}</tr></thead>
+        <tbody>
+        {{range .Matrix}}
+          <tr><td>{{.Feature}}</td>{{range .Cells}}<td class="{{.Class}}">{{.Label}}</td>{{end}}</tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:10px">Generated from <code>featureSupport</code> in <code>features.go</code> (also <code>squill.SupportMatrix()</code>; the test-enforced copy lives in <a href="https://github.com/denisaditya0/squill/blob/main/docs/dialect-support.md">docs/dialect-support.md</a>). <strong>native</strong> = emitted as-is, <strong>emulated</strong> = deterministic rewrite, <strong>unsupported</strong> = <code>*UnsupportedError</code>; tests verify every cell's behaviour matches its declared level. Placeholders: PG <code>$1</code>, MySQL/SQLite <code>?</code>, Oracle <code>:1</code>; pagination numbers are inlined <code>uint64</code> literals.</p>
+  </div>
+</section>
+
+<section id="coverage">
+  <div class="wrap">
+    <h2>Coverage &amp; test map</h2>
+    <p>The <a href="coverage.html">live coverage report</a> and <a href="coverage.txt">function table</a> are regenerated on every push to <code>main</code> by the Pages workflow running <code>go test ./... -coverprofile=coverage.out</code>.</p>
+    {{if .Coverage}}
+    <div class="grid">
+      {{range .Coverage.Cards}}
+      <div class="card"><h3>{{.Name}}</h3><div class="big">{{printf "%.1f" .Percent}}%</div><div class="sub">{{.Covered}} / {{.Total}} statements</div></div>
+      {{end}}
+      <div class="card"><h3>{{.FeatureCount}} × {{.DialectCount}} feature matrix</h3><p>Every dialect × feature cell is checked against its declared level: native, emulated, or <code>UnsupportedError</code>.</p></div>
+    </div>
+    {{else}}
+    <p>Coverage profile not provided for this build. Run <code>go test ./... -coverprofile=coverage.out</code> and rebuild the site to populate coverage cards.</p>
+    {{end}}
+    <p style="margin-top:12px">Statement coverage of implemented code is backed by golden SQL per dialect, matrix completeness + behaviour tests, docs sync, exec driver-log tests, fuzz targets and real-engine conformance scripts.</p>
+    <div class="table-wrap" style="margin-top:12px">
+      <table>
+        <thead><tr><th>Test layer</th><th>What it proves</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>Golden SQL per dialect</td><td>Expected SQL + args for each node / statement</td><td><code>squill_test.go</code>, <code>rawsql_test.go</code>, <code>funcs_test.go</code>, <code>nested_test.go</code>, <code>create_test.go</code>, ...</td></tr>
+          <tr><td>Security regression</td><td>Literal escaping (MySQL backslash breakout, NUL, non-finite floats), quote-embedded identifiers, custom dialect fallback, Raw placeholder mismatch</td><td><code>security_test.go</code>, <code>rawsql_fuzz_test.go</code></td></tr>
+          <tr><td>Matrix completeness + behaviour</td><td>Every dialect declares every feature/function cell and renders its declared level</td><td><code>features_internal_test.go</code>, <code>features_test.go</code>, <code>func_matrix_test.go</code></td></tr>
+          <tr><td>Real-engine conformance</td><td>Generated scripts assert semantics on PostgreSQL, MySQL and SQLite</td><td><code>internal/conformance</code></td></tr>
+          <tr><td>Docs sync</td><td><code>docs/dialect-support.md</code> matrix equals <code>SupportMatrixMarkdown()</code></td><td><code>TestREADMESupportMatrixInSync</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="codegen">
+  <div class="wrap">
+    <h2>Code generation (<code>squill/gen</code>)</h2>
+    <p><code>cmd/squill-gen</code> writes typed <code>Table</code>/<code>Field</code> constants and optional row structs from <code>squill-schema/1</code> JSON, <code>squill-harvest/1</code> TSV, the documented DDL subset, or <code>-dsn</code> live introspection. Output is deterministic and <code>gofmt</code>-clean; the generator imports no driver.</p>
+    <p>{{.CodegenTypes}} SQL types are mapped across {{.CodegenDialect}} dialects (<code>catalog/codegen</code>):</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Dialect</th><th>Types mapped</th><th>Harvest client</th></tr></thead>
+        <tbody>
+        {{range .Codegen}}
+          <tr><td><code>{{.Dialect}}</code></td><td>{{if .Defined}}{{.Count}}{{else}}not defined{{end}}</td><td>{{if eq .Dialect "postgresql"}}psql -At{{else if eq .Dialect "mysql"}}mysql -N -B -r{{else if eq .Dialect "sqlite"}}sqlite3{{else}}sqlplus{{end}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:10px">Runnable codegen examples: <a href="examples.html">examples.html</a>. Design: <a href="https://github.com/denisaditya0/squill/blob/main/docs/codegen.md">docs/codegen.md</a>.</p>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <h2>Planned backlog ({{len .PlannedItems}})</h2>
@@ -123,12 +191,13 @@
         </tbody>
       </table>
     </div>
+    <p style="margin-top:10px">Released through <code>v0.4.5</code> (derived dialects, user-supplied function cells, factory-mixing errors). Next: <code>0.5.x</code> migration tools, then the <code>0.6.0</code> SQL-first import/advisor — the ordered plan lives in the repository's <a href="https://github.com/denisaditya0/squill/blob/main/docs/roadmap.md">docs/roadmap.md</a>.</p>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    Generated automatically on every push to <code>main</code> by <code>cmd/site</code> from <code>catalog/constructs.json</code> + <code>catalog/functions/*.json</code> &mdash; do not edit this file by hand.
+    Generated automatically on every push to <code>main</code> by <code>cmd/site</code> from <code>catalog/constructs.json</code>, <code>catalog/functions/*.json</code>, <code>features.go</code> and the coverage profile &mdash; do not edit this file by hand.
   </div>
 </footer>
 </body>

@@ -1,9 +1,10 @@
 // Package site builds the GitHub Pages site from live sources so the published
 // HTML never has to be edited by hand:
 //
-//   - index.html    - landing page: snippets + feature cards, then the
-//     generated support matrix, construct progress, coverage cards and codegen
-//   - catalog.html  - per-construct progress, area/dialect tables and backlog
+//   - index.html    - landing hub: hero, snippet + feature cards and button
+//     links to the sub pages (kept short; generated detail lives on sub pages)
+//   - catalog.html  - per-construct progress, area/dialect tables, the dialect
+//     support matrix, coverage cards, codegen maps and the backlog
 //   - functions.html - function matrix cells from func_matrix.go, snippets and
 //     harvested function inventories from catalog/functions/*.json
 //   - examples.html - every runnable godoc example, extracted from the
@@ -192,19 +193,25 @@ type matrixRow struct {
 }
 
 type indexData struct {
-	Report         catalog.Report
-	Coverage       *coverageSummary
+	Report       catalog.Report
+	FeatureCount int
+	DialectCount int
+}
+
+type catalogData struct {
+	catalog.Report
 	DialectNames   []string
 	Matrix         []matrixRow
 	FeatureCount   int
 	DialectCount   int
 	HarvestedCount int
+	Coverage       *coverageSummary
 	Codegen        []catalog.CodegenMapSummary
 	CodegenTypes   int
 	CodegenDialect int
 }
 
-// buildMatrix derives the landing-page dialect matrix from the runtime dialect
+// buildMatrix derives the dialect support matrix from the runtime dialect
 // definitions (features.go), so it can never go stale.
 func buildMatrix() (dialects []string, rows []matrixRow) {
 	builtins := squill.BuiltinDialects()
@@ -368,13 +375,18 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 		codegenTypes += m.Count
 	}
 	data := indexData{
+		Report:       rep,
+		FeatureCount: len(squill.AllFeatures),
+		DialectCount: len(dialects),
+	}
+	catData := catalogData{
 		Report:         rep,
-		Coverage:       cov,
 		DialectNames:   dialects,
 		Matrix:         matrix,
 		FeatureCount:   len(squill.AllFeatures),
 		DialectCount:   len(dialects),
 		HarvestedCount: harvested,
+		Coverage:       cov,
 		Codegen:        maps,
 		CodegenTypes:   codegenTypes,
 		CodegenDialect: len(maps),
@@ -392,7 +404,7 @@ func Run(root, outDir, covPath string, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("render index.html: %w", err)
 	}
-	catalogHTML, err := render(catalogTmpl, "catalog.tmpl", rep)
+	catalogHTML, err := render(catalogTmpl, "catalog.tmpl", catData)
 	if err != nil {
 		return fmt.Errorf("render catalog.html: %w", err)
 	}

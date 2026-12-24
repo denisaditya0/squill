@@ -114,17 +114,10 @@ func TestRunBuildsSiteFromSources(t *testing.T) {
 
 	index := readFile(t, filepath.Join(out, "index.html"))
 	for _, want := range []string{
-		// snippet + feature-first landing
-		"Snippets", "Features", "ToRawSQL", "Function matrix",
-		"Runnable examples", "fail-closed matrices",
-		// catalog progress derived from catalog/constructs.json
-		"<strong>2 / 3</strong>", "66.7%", "1 planned",
-		// feature matrix derived from features.go at build time
-		"Dialect support matrix", "ILIKE", "oracle (11g)", "emulated", "unsupported",
-		// coverage cards derived from coverage.out
-		"Coverage &amp; test map", "all packages", "52.9%", "squill/exec", "50.0%", "9 / 17 statements",
-		// function snapshot count derived from catalog/functions
-		"1 / 2",
+		// snippet + feature-first hub with buttons to the sub pages
+		"Snippets", "Features", "Explore", "ToRawSQL", "Function matrix",
+		"Runnable examples", "fail-closed matrices", "Derived dialects",
+		"catalog.html", "functions.html", "examples.html", "coverage.html",
 	} {
 		if !strings.Contains(index, want) {
 			t.Errorf("index.html missing %q", want)
@@ -137,7 +130,18 @@ func TestRunBuildsSiteFromSources(t *testing.T) {
 	}
 
 	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
-	for _, want := range []string{"2 / 3", "66.7%", "a.two", "Planned backlog (1)", "Function inventories", "functions.html"} {
+	for _, want := range []string{
+		// catalog progress derived from catalog/constructs.json
+		"2 / 3", "66.7%", "a.two", "Planned backlog (1)", "Function inventories", "functions.html",
+		// feature matrix derived from features.go at build time
+		"Dialect support matrix", "ILIKE", "oracle (11g)", "emulated", "unsupported",
+		// coverage cards derived from coverage.out
+		"Coverage &amp; test map", "all packages", "52.9%", "squill/exec", "50.0%", "9 / 17 statements",
+		// function snapshot count derived from catalog/functions
+		"1 / 2",
+		// codegen maps
+		"Code generation", "catalog/codegen",
+	} {
 		if !strings.Contains(catalogPage, want) {
 			t.Errorf("catalog.html missing %q", want)
 		}
@@ -168,9 +172,9 @@ func TestRunWithoutCoverage(t *testing.T) {
 	if err := Run(root, out, "coverage.out", &log); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	index := readFile(t, filepath.Join(out, "index.html"))
-	if !strings.Contains(index, "Coverage profile not provided") {
-		t.Error("index.html should explain missing coverage profile")
+	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
+	if !strings.Contains(catalogPage, "Coverage profile not provided") {
+		t.Error("catalog.html should explain missing coverage profile")
 	}
 	if !strings.Contains(log.String(), "not found") {
 		t.Errorf("log should note missing coverage: %s", log.String())
@@ -192,13 +196,17 @@ func TestRunRepo(t *testing.T) {
 		t.Fatalf("Run(repo): %v", err)
 	}
 	index := readFile(t, filepath.Join(out, "index.html"))
-	for _, want := range []string{"Dialect support matrix", "Surface progress", "What's inside today", "Backlog", "Coverage profile not provided", "Code generation", "catalog/codegen"} {
+	for _, want := range []string{"Snippets", "Features", "Explore", "catalog.html", "functions.html", "examples.html", "coverage.html"} {
 		if !strings.Contains(index, want) {
 			t.Errorf("repo index.html missing %q", want)
 		}
 	}
 	catalogPage := readFile(t, filepath.Join(out, "catalog.html"))
-	for _, want := range []string{"Construct coverage", "Function inventories", "Planned backlog", "examples.html", "functions.html"} {
+	for _, want := range []string{
+		"Construct coverage", "Function inventories", "Planned backlog",
+		"Dialect support matrix", "Coverage profile not provided",
+		"Code generation", "catalog/codegen", "examples.html", "functions.html",
+	} {
 		if !strings.Contains(catalogPage, want) {
 			t.Errorf("repo catalog.html missing %q", want)
 		}
