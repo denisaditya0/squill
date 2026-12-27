@@ -53,7 +53,7 @@ func Val[T any](v T) Value[T] {
 // and composed like any other value. Same rules as Raw: ? placeholders are
 // rewritten per dialect, ?? is a literal ?, and args are bound.
 func RawValue[T any](sql string, args ...any) Value[T] {
-	return NewValue[T](rawExpr{s: sql, args: args})
+	return NewValue[T](rawExpr{s: sql, args: args, unchecked: true, label: "RawValue"})
 }
 
 // ---------- comparison predicates ----------

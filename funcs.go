@@ -30,6 +30,7 @@ func (e funcExpr) writeSQL(c *ctx) {
 		c.fail(fmt.Errorf("squill: Func: invalid function name %q", e.name))
 		return
 	}
+	c.noteUnknownFunction(e.name)
 	c.write(e.name)
 	c.writeByte('(')
 	for i, a := range e.args {
@@ -41,10 +42,15 @@ func (e funcExpr) writeSQL(c *ctx) {
 	c.writeByte(')')
 }
 
-// Func builds a typed function call expression:
+// Func builds a typed global function-call expression:
 //
 //	Func[int64]("length", usersName)     // LENGTH("users"."name")
 //	Func[time.Time]("pg_catalog.now")    // pg_catalog.now()
+//
+// Func is a plain call escape hatch: it emits name(args...) and does NOT check
+// dialect function-matrix/support cells (the target DB must support the name).
+// For dialect-aware/core helpers use typed helpers (Coalesce, Lower, aggregates,
+// ...). For matrix-resolved per-dialect functions use SemanticFunc.
 //
 // The name must be an identifier or dotted path (validated at render time).
 // Arguments that are Expr are rendered as expressions; any other value is bound

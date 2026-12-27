@@ -1,0 +1,17 @@
+ok  	github.com/denisaditya0/squill	1.380s
+ok  	github.com/denisaditya0/squill/cmd/catalog	3.084s
+ok  	github.com/denisaditya0/squill/cmd/conformance	2.270s
+?   	github.com/denisaditya0/squill/cmd/site	[no test files]
+ok  	github.com/denisaditya0/squill/cmd/sqlcorpus	3.972s
+ok  	github.com/denisaditya0/squill/cmd/squill-gen	3.350s
+ok  	github.com/denisaditya0/squill/exec	1.542s
+ok  	github.com/denisaditya0/squill/gen	9.323s
+ok  	github.com/denisaditya0/squill/internal/catalog	2.930s
+ok  	github.com/denisaditya0/squill/internal/conformance	2.080s
+?   	github.com/denisaditya0/squill/internal/fakedriver	[no test files]
+ok  	github.com/denisaditya0/squill/internal/site	4.217s
+ok  	github.com/denisaditya0/squill/internal/sqlcorpus	3.660s
+ok  	github.com/denisaditya0/squill/mysql	0.847s
+ok  	github.com/denisaditya0/squill/oracle	0.800s
+ok  	github.com/denisaditya0/squill/pg	1.473s
+ok  	github.com/denisaditya0/squill/sqlite	1.851s

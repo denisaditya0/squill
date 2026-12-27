@@ -47,6 +47,14 @@ func (c *ColumnBuilder) ToRawSQL() (string, error) {
 	return c.owner.ToRawSQL()
 }
 
+func (c *ColumnBuilder) writeSQL(ctx *ctx) {
+	if c == nil || c.owner == nil {
+		ctx.fail(errNoDialect)
+		return
+	}
+	c.owner.writeSQL(ctx)
+}
+
 // Table returns the owning CREATE TABLE builder so table-level constraints
 // (PrimaryKey, Unique, ForeignKey, Check) can be chained after a column:
 //
@@ -189,6 +197,14 @@ func (f *ForeignKeyBuilder) ToSQL() (string, []any, error) { return f.owner.ToSQ
 
 // ToRawSQL renders the owning CREATE TABLE with values inlined as literals.
 func (f *ForeignKeyBuilder) ToRawSQL() (string, error) { return f.owner.ToRawSQL() }
+
+func (f *ForeignKeyBuilder) writeSQL(ctx *ctx) {
+	if f == nil || f.owner == nil {
+		ctx.fail(errNoDialect)
+		return
+	}
+	f.owner.writeSQL(ctx)
+}
 
 // CreateTableBuilder builds a basic CREATE TABLE statement: columns with logical
 // Types, inline NOT NULL / PRIMARY KEY / UNIQUE, DEFAULT, identity columns, and

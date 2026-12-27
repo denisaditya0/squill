@@ -1,0 +1,48 @@
+=== RUN   TestREADMESupportMatrixInSync
+--- PASS: TestREADMESupportMatrixInSync (0.01s)
+PASS
+ok  	github.com/denisaditya0/squill	1.086s
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/cmd/catalog	1.956s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/cmd/conformance	1.616s [no tests to run]
+?   	github.com/denisaditya0/squill/cmd/site	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/cmd/sqlcorpus	3.699s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/cmd/squill-gen	1.779s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/exec	1.491s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/gen	1.946s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/internal/catalog	0.878s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/internal/conformance	0.775s [no tests to run]
+?   	github.com/denisaditya0/squill/internal/fakedriver	[no test files]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/internal/site	2.209s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/internal/sqlcorpus	3.537s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/mysql	1.006s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/oracle	0.705s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/pg	1.498s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/denisaditya0/squill/sqlite	1.366s [no tests to run]

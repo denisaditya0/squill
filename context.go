@@ -38,6 +38,15 @@ type ctx struct {
 	// literalPos numbers attempted literal arguments for error messages.
 	literal    bool
 	literalPos int
+	// retargetFrom is the source dialect of the statement when rendering for a
+	// different target dialect (RenderTo/RenderLiteralTo/CheckPortability). It
+	// lets the statement-origin check accept builders from the source factory
+	// while still rejecting statements mixed from another factory.
+	retargetFrom Dialect
+	// report collects non-fatal portability findings when CheckPortability
+	// renders. It is a shared collector so pagination sub-contexts report into
+	// the same report.
+	report *portabilityCollector
 }
 
 func (c *ctx) write(s string)   { c.buf = append(c.buf, s...) }
@@ -212,6 +221,9 @@ func (c *ctx) checkStatementOrigin(db *DB) bool {
 	if sameDialectIdentity(db.d, c.d) {
 		return true
 	}
+	if c.retargetFrom != nil && sameDialectIdentity(db.d, c.retargetFrom) {
+		return true
+	}
 	c.fail(&DialectMismatchError{
 		Helper:  "nested statement",
 		Owner:   dialectDisplayName(db.d),
@@ -275,8 +287,14 @@ func renderLiteralWith(db *DB, n Expr) (string, error) {
 }
 
 func renderLiteral(d Dialect, n Expr) (string, error) {
+	return renderLiteralDialect(d, nil, nil, n)
+}
+
+func renderLiteralDialect(d, from Dialect, report *portabilityCollector, n Expr) (string, error) {
 	c := newCtx(d, 256)
 	c.literal = true
+	c.retargetFrom = from
+	c.report = report
 	n.writeSQL(c)
 	if c.err != nil {
 		return "", c.err
@@ -292,7 +310,13 @@ func renderLiteral(d Dialect, n Expr) (string, error) {
 }
 
 func render(d Dialect, n Expr) (string, []any, error) {
+	return renderDialect(d, nil, nil, n)
+}
+
+func renderDialect(d, from Dialect, report *portabilityCollector, n Expr) (string, []any, error) {
 	c := newCtx(d, 256)
+	c.retargetFrom = from
+	c.report = report
 	n.writeSQL(c)
 	if c.err != nil {
 		return "", nil, c.err
@@ -353,6 +377,8 @@ func (c *ctx) compilePagination(limit, offset *uint64, writeCore func(*ctx), com
 	sub.shared = c.shared
 	sub.literal = c.literal
 	sub.literalPos = c.literalPos
+	sub.retargetFrom = c.retargetFrom
+	sub.report = c.report
 	writeCore(sub)
 	if sub.err != nil {
 		c.fail(sub.err)

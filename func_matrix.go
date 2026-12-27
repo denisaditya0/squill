@@ -488,9 +488,13 @@ func semanticCall[T any](fn Function, args ...any) Value[T] {
 }
 
 // SemanticFunc wraps fn(args...) as a typed value resolved through the
-// function matrix at render time. It is the exported constructor for functions
-// whose id a derived or custom dialect supplies with Functions, so a user
-// package can build a typed helper without a core release:
+// dialect function matrix at render time (dialect-specific support/spelling).
+// Unlike Func[T] (global plain call, no support check), SemanticFunc requires a
+// usable function cell for the target dialect.
+//
+// It is the exported constructor for functions whose id a derived or custom
+// dialect supplies with Functions, so a user package can build a typed helper
+// without a core release:
 //
 //	func Greatest[T any](vals ...squill.Value[T]) squill.Value[T] {
 //	    return squill.SemanticFunc[T]("greatest", vals...)

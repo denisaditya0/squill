@@ -57,12 +57,19 @@ type rawStatement struct {
 }
 
 func (s *rawStatement) ToSQL() (string, []any, error) {
-	return renderWith(s.db, rawExpr{s: s.query, args: s.args})
+	return renderWith(s.db, s)
 }
 
 // ToRawSQL renders the raw SQL with its arguments inlined as dialect literals.
 func (s *rawStatement) ToRawSQL() (string, error) {
-	return renderLiteralWith(s.db, rawExpr{s: s.query, args: s.args})
+	return renderLiteralWith(s.db, s)
+}
+
+func (s *rawStatement) writeSQL(c *ctx) {
+	if !c.checkStatementOrigin(s.db) {
+		return
+	}
+	rawExpr{s: s.query, args: s.args, unchecked: true, label: "RawSQL"}.writeSQL(c)
 }
 
 // RawSQL returns a standalone raw SQL statement for commands that are not

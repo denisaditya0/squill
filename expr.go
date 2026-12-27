@@ -187,14 +187,23 @@ func (b bindVal) writeSQL(c *ctx) { c.bind(b.v) }
 
 // rawExpr is raw SQL. A single '?' in the SQL is replaced with the dialect
 // placeholder and consumes the next arg; '??' renders a literal '?'.
+//
+// unchecked marks user-authored raw SQL (Raw, RawValue, RawSQL, raw string
+// positions) so CheckPortability can report unknown portability. Core-generated
+// raw fragments (for example the empty IN predicate 1 = 0) leave it false.
 type rawExpr struct {
-	s    string
-	args []any
+	s         string
+	args      []any
+	unchecked bool
+	label     string
 }
 
 // Raw embeds raw SQL. Use ? for placeholders, ?? for a literal question mark.
 // It is the explicit escape hatch and can appear anywhere an Expr is accepted.
-func Raw(sql string, args ...any) Expr { return rawExpr{s: sql, args: args} }
+// Raw SQL has unknown cross-dialect portability.
+func Raw(sql string, args ...any) Expr {
+	return rawExpr{s: sql, args: args, unchecked: true, label: "Raw"}
+}
 
 // errExpr fails rendering with a fixed error. Dialect helper packages use it to
 // fail closed on invalid code-constant input (an unknown interval unit, a format
@@ -209,6 +218,13 @@ func (e errExpr) writeSQL(c *ctx) { c.fail(e.err) }
 func Err(err error) Expr { return errExpr{err: err} }
 
 func (r rawExpr) writeSQL(c *ctx) {
+	if r.unchecked {
+		label := r.label
+		if label == "" {
+			label = "Raw"
+		}
+		c.noteRaw(label)
+	}
 	if strings.IndexByte(r.s, '?') < 0 {
 		if len(r.args) > 0 {
 			c.fail(fmt.Errorf("squill: Raw: %d arg(s) provided but only 0 placeholder(s) used", len(r.args)))
@@ -260,7 +276,7 @@ func toExpr(v any) Expr {
 	case Expr:
 		return x
 	case string:
-		return rawExpr{s: x}
+		return rawExpr{s: x, unchecked: true, label: "raw SQL"}
 	default:
 		return invalidExpr{v}
 	}

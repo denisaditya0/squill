@@ -1,0 +1,2 @@
+sqlcorpus: unknown dialect "oracle12" (want one of postgresql, sqlite, mysql)
+exit status 1

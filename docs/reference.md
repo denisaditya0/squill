@@ -412,6 +412,8 @@ db.CreateTable("users").
 
 ## 5. Functions, aggregates and window functions
 
+**Layers (don't mix them):** (1) query structure = builders/clauses (`Select/Where/Join/GroupBy...`), not functions. (2) typed expression helpers (`Coalesce`, `Lower`, aggregates, window funcs) = Expr/Value nodes with dialect-aware rendering. (3) `Func[T]` = global plain function-call Expr (no matrix/support check). (4) `SemanticFunc[T]` = Function-id Expr resolved by dialect function cell. (5) dialect-package owned helper (`pg.X`/`oracle.X`) = dialect-specific Expr guarded by `Owned(...)`. (6) `Raw` = trusted raw SQL fragment for special syntax.
+
 | Kind | API | Status | Notes |
 |---|---|---|---|
 | Generic function | `Func[T](name, args...)` | ✅ | name validated (identifier / dotted path); non-Expr args bound; strings are values |
