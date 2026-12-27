@@ -58,4 +58,3 @@ func FuzzParseDDL(f *testing.F) {
 		}
 	})
 }
-

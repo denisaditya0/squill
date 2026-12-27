@@ -1146,5 +1146,6 @@ func (p *ddlParser) parseDrop() error {
 	}
 	return nil
 }
+
 // collapseSpace trims collapsed whitespace runs to a single space.
 func collapseSpace(s string) string { return strings.Join(strings.Fields(s), " ") }

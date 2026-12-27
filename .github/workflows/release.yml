@@ -1,0 +1,88 @@
+name: Release
+
+# Releases are manual and reviewed (docs/release-notes/TEMPLATE.md): prepare the
+# notes on main, tag, then dispatch this workflow with that tag. Publication is
+# gated on the exact CI checks, so a tag that does not build can never become a
+# GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Reviewed tag to publish (e.g. v0.5.0)'
+        required: true
+        type: string
+      publish:
+        description: 'Create the GitHub release (unchecked = validate only)'
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          # Pinned, not parsed from go.mod: setup-go reads the `go` directive,
+          # which would float to the newest 1.27.x and shift the coverage floors.
+          go-version: "1.27.5"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ hashFiles('go.mod') }}
+          restore-keys: go-build-${{ runner.os }}-
+      - name: Check tag and release notes
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-list -n 1 "$TAG")"
+          notes="docs/release-notes/${TAG}.md"
+          test -f "$notes"
+          # Notes are byte-identical to the published body: LF-only, trailing newline.
+          if grep -q $'\r' "$notes"; then
+            echo "$notes must be LF-only" >&2
+            exit 1
+          fi
+          last=$(tail -c 1 "$notes" | od -An -tx1 | tr -d ' \n')
+          test "$last" = "0a" || { echo "$notes needs a trailing newline" >&2; exit 1; }
+      - run: gofmt -l . | (! grep .)
+      - run: go vet ./...
+      - run: go run ./cmd/catalog
+      - run: go test ./... -count=1 -race -covermode=atomic -coverprofile=coverage.out
+      - run: go test . -run TestCoverageFloors -count=1
+        env:
+          SQUILL_COVERAGE_FLOOR: "1"
+
+  publish:
+    needs: verify
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create release from notes file
+        # --notes-file keeps the published body byte-identical to docs/release-notes/<tag>.md.
+        run: gh release create "$TAG" --title "$TAG" --notes-file "docs/release-notes/${TAG}.md" --verify-tag

@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    # Tag pushes get the same checks as main: a broken tag stays visible in CI
+    # instead of shipping silently as a release.
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -33,6 +36,17 @@ jobs:
           path: ~/.cache/go-build
           key: go-build-${{ runner.os }}-${{ hashFiles('go.mod') }}
           restore-keys: go-build-${{ runner.os }}-
+      - name: Check release notes on tag pushes
+        if: github.ref_type == 'tag'
+        run: |
+          notes="docs/release-notes/${GITHUB_REF_NAME}.md"
+          test -f "$notes" || { echo "missing $notes" >&2; exit 1; }
+          if grep -q $'\r' "$notes"; then
+            echo "$notes must be LF-only" >&2
+            exit 1
+          fi
+          last=$(tail -c 1 "$notes" | od -An -tx1 | tr -d ' \n')
+          test "$last" = "0a" || { echo "$notes needs a trailing newline" >&2; exit 1; }
       - run: gofmt -l . | (! grep .)
       - run: go vet ./...
       - run: go run ./cmd/catalog
