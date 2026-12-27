@@ -1,0 +1,21 @@
+{
+  "format": "squill-schema/1",
+  "dialect": "postgresql",
+  "namespaces": [
+    {
+      "name": "public",
+      "tables": [
+        {
+          "name": "users",
+          "columns": [
+            { "name": "id", "type": "bigint", "nullable": false, "identity": true },
+            { "name": "email", "type": "varchar(255)", "nullable": false },
+            { "name": "is_active", "type": "boolean", "nullable": true }
+          ],
+          "primary_key": ["id"],
+          "unique": [["email"]]
+        }
+      ]
+    }
+  ]
+}
