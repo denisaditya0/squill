@@ -173,6 +173,29 @@
   </div>
 </section>
 
+<section id="migration">
+  <div class="wrap">
+    <h2>Schema migration (<code>cmd/squill-migrate</code>)</h2>
+    <p><code>cmd/squill-migrate</code> converts schemas between PostgreSQL, MySQL, SQLite and Oracle with automatic type mapping and validation. Uses the shared <code>squill/schema</code> parser for consistent schema handling across the project.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Feature</th><th>Status</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>DDL parsing</td><td class="ok">✓</td><td>Same parser as <code>squill-gen -ddl</code></td></tr>
+          <tr><td>JSON/TSV input</td><td class="ok">✓</td><td><code>squill-schema/1</code> and <code>squill-harvest/1</code></td></tr>
+          <tr><td>Type mapping</td><td class="ok">✓</td><td>Uses core <code>squill.Dialect.RenderType</code></td></tr>
+          <tr><td>Identity/auto-inc</td><td class="ok">✓</td><td>Respects dialect capability cells</td></tr>
+          <tr><td>Constraints</td><td class="ok">✓</td><td>Primary keys, foreign keys, unique</td></tr>
+          <tr><td>Validation</td><td class="ok">✓</td><td>Safety checks and versioning</td></tr>
+          <tr><td>Data migration</td><td class="todo">○</td><td>Planned for future release</td></tr>
+          <tr><td>Advanced constraints</td><td class="todo">○</td><td>Partial support</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:10px">Usage: <code>go run ./cmd/squill-migrate -input schema.sql -output ./migrations/ -source postgresql -target mysql</code>. Documentation: <a href="https://github.com/denisaditya0/squill/blob/main/cmd/squill-migrate/README.md">README</a>.</p>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <h2>Planned backlog ({{len .PlannedItems}})</h2>

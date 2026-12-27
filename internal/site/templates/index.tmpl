@@ -65,6 +65,7 @@
       <span class="chip">derived dialects 0.4.5</span>
       <span class="chip"><code>ToRawSQL</code> literals</span>
       <span class="chip">schema + row codegen</span>
+      <span class="chip">cross-dialect migration 0.5.1</span>
     </div>
     <div class="cta">
       <a class="btn primary" href="https://github.com/denisaditya0/squill">GitHub</a>
@@ -156,6 +157,7 @@ myPG.Select(squill.SemanticFunc[int64](<span class="tok-s">"greatest"</span>, Sc
       <div class="card"><h3>Zero-dependency core</h3><p>Core, <code>exec</code> and <code>gen</code> use only the standard library. Drivers are linked by your application, never by squill.</p></div>
       <div class="card"><h3>Optional execution &amp; scanning</h3><p><code>squill/exec</code> runs any <code>Statement</code>: transactions, prepare/StmtCache, <code>StructScan</code>/<code>StructAll</code>, batch helpers.</p></div>
       <div class="card"><h3>Schema &amp; row codegen</h3><p><code>squill/gen</code> + <code>cmd/squill-gen</code> generate typed <code>Table</code>/<code>Field</code> constants and <code>db</code>-tagged rows from JSON, DDL, harvest or DSN.</p></div>
+      <div class="card"><h3>Cross-dialect migration</h3><p><code>cmd/squill-migrate</code> converts schemas between PostgreSQL, MySQL, SQLite and Oracle with automatic type mapping and validation.</p></div>
     </div>
   </div>
 </section>
@@ -169,6 +171,7 @@ myPG.Select(squill.SemanticFunc[int64](<span class="tok-s">"greatest"</span>, Sc
       <div class="card"><h3>Runnable examples</h3><p>Every godoc example with asserted output, filterable per package.</p><a class="btn" href="examples.html">Open examples</a></div>
       <div class="card"><h3>Coverage</h3><p>Live statement coverage regenerated on every push to <code>main</code>.</p><a class="btn" href="coverage.html">Open report</a></div>
       <div class="card"><h3>Surface reference</h3><p>Public API map: statements → clauses → expressions → functions.</p><a class="btn" href="https://github.com/denisaditya0/squill/blob/main/docs/reference.md">docs/reference.md</a></div>
+      <div class="card"><h3>Migration tool</h3><p>Schema migration between dialects with squill-migrate.</p><a class="btn" href="https://github.com/denisaditya0/squill/blob/main/cmd/squill-migrate/README.md">squill-migrate</a></div>
       <div class="card"><h3>Source &amp; docs</h3><p>Roadmap, security model, ownership policy and contribution rules.</p><a class="btn" href="https://github.com/denisaditya0/squill">GitHub</a></div>
     </div>
   </div>

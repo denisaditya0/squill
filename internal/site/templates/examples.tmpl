@@ -100,6 +100,93 @@
     <p>Add a <code>func Example...</code> to an <code>example_test.go</code> file and this page picks it up automatically.</p>
   </div>
 </section>
+
+<section id="migration-examples">
+  <div class="wrap">
+    <h2>Migration tool examples</h2>
+    <p>Examples using <code>cmd/squill-migrate</code> to convert schemas between dialects.</p>
+    
+    <h3>PostgreSQL to MySQL</h3>
+    <div class="example-item">
+      <div class="label">
+        <span>PostgreSQL DDL → MySQL migration</span>
+        <button class="copy" data-copy>Copy</button>
+      </div>
+      <pre class="code"><span class="tok-c"># Input: schema.sql</span>
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE
+);
+
+<span class="tok-c"># Command</span>
+go run ./cmd/squill-migrate -input schema.sql -output ./migrations/ -source postgresql -target mysql
+
+<span class="tok-c"># Output: mysql/001_create_users.up.sql</span>
+CREATE TABLE `users` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `username` VARCHAR(50) NOT NULL,
+  `email` VARCHAR(255) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE (`email`)
+);</pre>
+    </div>
+
+    <h3>PostgreSQL to SQLite</h3>
+    <div class="example-item">
+      <div class="label">
+        <span>PostgreSQL DDL → SQLite migration</span>
+        <button class="copy" data-copy>Copy</button>
+      </div>
+      <pre class="code"><span class="tok-c"># Input: schema.sql</span>
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) NOT NULL
+);
+
+<span class="tok-c"># Command</span>
+go run ./cmd/squill-migrate -input schema.sql -output ./migrations/ -source postgresql -target sqlite
+
+<span class="tok-c"># Output: sqlite/001_create_users.up.sql</span>
+CREATE TABLE "users" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "username" TEXT NOT NULL
+);</pre>
+    </div>
+
+    <h3>JSON Schema Input</h3>
+    <div class="example-item">
+      <div class="label">
+        <span>Using squill-schema/1 JSON</span>
+        <button class="copy" data-copy>Copy</button>
+      </div>
+      <pre class="code"><span class="tok-c"># Input: schema.json</span>
+{
+  "format": "squill-schema/1",
+  "dialect": "postgresql",
+  "namespaces": [
+    {
+      "name": "public",
+      "tables": [
+        {
+          "name": "users",
+          "columns": [
+            { "name": "id", "type": "bigint", "nullable": false, "identity": true },
+            { "name": "email", "type": "varchar(255)", "nullable": false }
+          ],
+          "primary_key": ["id"]
+        }
+      ]
+    }
+  ]
+}
+
+<span class="tok-c"># Command</span>
+go run ./cmd/squill-migrate -input schema.json -output ./migrations/ -source postgresql -target mysql</pre>
+    </div>
+  </div>
+</section>
+
 {{end}}
 
 <footer>
