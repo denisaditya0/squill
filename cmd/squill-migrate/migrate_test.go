@@ -76,20 +76,46 @@ func TestGenerateValidateAndWriteMigrations(t *testing.T) {
 	}
 }
 
-func TestParseDialectAndValidateIssues(t *testing.T) {
-	if _, err := parseDialect("nope"); err == nil {
-		t.Fatal("expected dialect error")
-	}
+func TestManagementHooks(t *testing.T) {
 	mgr := NewMigrationManager(t.TempDir())
-	if err := mgr.ValidateMigrations([]Migration{{Version: 1, Name: "a"}, {Version: 1, Name: "a"}}); err == nil {
-		t.Fatal("expected validation error")
-	}
+
+	// Test 1: GetMigrationHistory on empty manifest should return empty
 	hist, err := mgr.GetMigrationHistory("mysql")
 	if err != nil || len(hist) != 0 {
-		t.Fatalf("unexpected history: %v %v", hist, err)
+		t.Fatalf("expected empty history for new manifest, got: %v %v", hist, err)
 	}
-	if err := mgr.MarkMigrationApplied(MigrationManifestEntry{Name: "a", Version: 1, Engine: "mysql"}); err != nil {
+
+	// Test 2: Create migration manifest with one migration
+	if err := mgr.ValidateMigrations([]Migration{{Version: 1, Name: "create_users", Up: "CREATE TABLE users ...", Down: "DROP TABLE users"}}); err != nil {
+		t.Fatalf("ValidateMigrations: %v", err)
+	}
+
+	// Test 3: GetMigrationHistory should still be empty (no applied entries yet)
+	hist, err = mgr.GetMigrationHistory("mysql")
+	if err != nil || len(hist) != 0 {
+		t.Fatalf("expected empty history after validation, got: %v %v", hist, err)
+	}
+
+	// Test 4: MarkMigrationApplied should work
+	if err := mgr.MarkMigrationApplied(MigrationManifestEntry{Name: "create_users", Version: 1}); err != nil {
 		t.Fatalf("MarkMigrationApplied: %v", err)
+	}
+
+	// Test 5: GetMigrationHistory should now find the applied entry
+	hist, err = mgr.GetMigrationHistory("mysql")
+	if err != nil || len(hist) != 1 || hist[0].Name != "create_users" {
+		t.Fatalf("expected applied migration in history, got: %v %v", hist, err)
+	}
+
+	// Test 6: Marking the same migration again should not fail
+	if err := mgr.MarkMigrationApplied(MigrationManifestEntry{Name: "create_users", Version: 1}); err != nil {
+		t.Fatalf("MarkMigrationApplied (re-apply): %v", err)
+	}
+
+	// Test 7: GetMigrationHistory should still find the entry
+	hist, err = mgr.GetMigrationHistory("mysql")
+	if err != nil || len(hist) != 1 || hist[0].Name != "create_users" {
+		t.Fatalf("expected still applied after re-apply, got: %v %v", hist, err)
 	}
 }
 

@@ -4,58 +4,91 @@ import (
 	"flag"
 	"fmt"
 	"os"
+
+	"github.com/denisaditya0/squill/schema"
 )
 
 func main() {
 	var (
 		inputSchema   = flag.String("input", "", "Path to input schema (.sql/.ddl, squill-schema/1 JSON, or squill-harvest/1 TSV)")
 		ddlText       = flag.String("ddl", "", "Inline DDL text to parse instead of -input")
+		fromSchema    = flag.String("from", "", "Path to current schema for diff mode (.sql/.ddl, squill-schema/1 JSON, or squill-harvest/1 TSV)")
+		toSchema      = flag.String("to", "", "Path to desired schema for diff mode (.sql/.ddl, squill-schema/1 JSON, or squill-harvest/1 TSV)")
 		outputDir     = flag.String("output", "", "Path to output directory for migration files")
 		sourceDialect = flag.String("source", "postgresql", "Source dialect (postgresql, mysql, sqlite, oracle12, oracle11)")
 		targetDialect = flag.String("target", "mysql", "Target dialect (postgresql, mysql, sqlite, oracle12, oracle11)")
 		dryRun        = flag.Bool("dry-run", false, "Generate migrations but don't apply them")
 		validateOnly  = flag.Bool("validate", false, "Only validate the generated migrations")
+		allowRisky    = flag.Bool("allow-risky", false, "Allow risky changes (narrowing, drops on populated tables)")
 	)
 
 	flag.Parse()
 
-	if (*inputSchema == "" && *ddlText == "") || *outputDir == "" {
-		fmt.Println("Error: --input (or --ddl) and --output are required")
+	// Either -input/-ddl (single schema) or -from/-to (diff mode)
+	diffMode := *fromSchema != "" && *toSchema != ""
+	if !diffMode && (*inputSchema == "" && *ddlText == "") || *outputDir == "" {
+		fmt.Println("Error: --input (or --ddl) and --output are required (or use --from/--to for diff mode)")
 		flag.Usage()
 		os.Exit(1)
 	}
 
-	fmt.Printf("Starting schema migration from %s to %s\n", *sourceDialect, *targetDialect)
-	if *inputSchema != "" {
-		fmt.Printf("Input: %s\n", *inputSchema)
+	modeStr := "greenfield"
+	if diffMode {
+		modeStr = "diff"
+	}
+	fmt.Printf("Starting schema migration from %s to %s (%s mode)\n", *sourceDialect, *targetDialect, modeStr)
+
+	// Parse input schema(s)
+	var schemaModel schema.Schema
+	if diffMode {
+		fromSchemaModel, err := loadSchema(*fromSchema, *sourceDialect, "")
+		if err != nil {
+			fmt.Printf("Error parsing from-schema: %v\n", err)
+			os.Exit(1)
+		}
+		toSchemaModel, err := loadSchema(*toSchema, *sourceDialect, "")
+		if err != nil {
+			fmt.Printf("Error parsing to-schema: %v\n", err)
+			os.Exit(1)
+		}
+		diff, err := fromSchemaModel.Diff(toSchemaModel)
+		if err != nil {
+			fmt.Printf("Error computing schema diff: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Schema diff computed: %d changes\n", len(diff))
+		for _, change := range diff {
+			fmt.Printf("  - %s %s.%s\n", changeTypeName(change.Type), change.NS, change.Table)
+		}
+		schemaModel = toSchemaModel
 	} else {
-		fmt.Println("Input: inline DDL")
-	}
-	fmt.Printf("Output: %s\n", *outputDir)
-
-	// Initialize migration tool
-	migrationTool, err := NewSchemaMigrationTool(*sourceDialect, *targetDialect, *outputDir)
-	if err != nil {
-		fmt.Printf("Error initializing migration tool: %v\n", err)
-		os.Exit(1)
-	}
-
-	// Parse input schema through the shared codegen parsers
-	schema, err := loadSchema(*inputSchema, *sourceDialect, *ddlText)
-	if err != nil {
-		fmt.Printf("Error parsing schema: %v\n", err)
-		os.Exit(1)
+		if *inputSchema != "" {
+			fmt.Printf("Input: %s\n", *inputSchema)
+		} else {
+			fmt.Println("Input: inline DDL")
+		}
+		var err error
+		schemaModel, err = loadSchema(*inputSchema, *sourceDialect, *ddlText)
+		if err != nil {
+			fmt.Printf("Error parsing schema: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	tableCount := 0
-	for _, ns := range schema.Names {
+	for _, ns := range schemaModel.Names {
 		tableCount += len(ns.Tables)
 	}
 	fmt.Printf("Parsed schema with %d tables\n", tableCount)
 
 	// Generate DDL using the target core dialect
+	migrationTool, err := NewSchemaMigrationTool(*sourceDialect, *targetDialect, *outputDir)
+	if err != nil {
+		fmt.Printf("Error initializing migration tool: %v\n", err)
+		os.Exit(1)
+	}
 	ddlGenerator := NewDDLGenerator(migrationTool.targetDialect)
-	migrations, err := ddlGenerator.GenerateDDL(schema)
+	migrations, err := ddlGenerator.GenerateDDL(schemaModel)
 	if err != nil {
 		fmt.Printf("Error generating migrations: %v\n", err)
 		os.Exit(1)
@@ -70,7 +103,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := manager.CheckMigrations(migrations); err != nil {
+	if err := manager.CheckMigrations(migrations, *allowRisky); err != nil {
 		fmt.Printf("Error checking migrations: %v\n", err)
 		os.Exit(1)
 	}
@@ -82,7 +115,7 @@ func main() {
 			os.Exit(1)
 		}
 
-		// Create migration manifest
+		// Create migration manifest (preserves existing applied state)
 		if err := manager.CreateMigrationManifest(*sourceDialect, *targetDialect, migrations); err != nil {
 			fmt.Printf("Error creating migration manifest: %v\n", err)
 			os.Exit(1)
