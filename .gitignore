@@ -29,3 +29,6 @@ testdata/sql/corpus/
 # generated conformance scripts (cmd/conformance): regenerated in CI; only the
 # expected marker lists under testdata/conformance/ are committed
 _conformance/
+
+# local dump / temp text files (not part of the repository)
+*.txt
