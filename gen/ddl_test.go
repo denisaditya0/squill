@@ -189,7 +189,7 @@ func TestParseDDLErrors(t *testing.T) {
 		{"missing default expr", `CREATE TABLE t (c int DEFAULT );`, "missing DEFAULT expression"},
 		{"missing close paren", `CREATE TABLE t (c int`, "expected ',' or ')'"},
 		{"empty table", `CREATE TABLE t ();`, "no columns"},
-		{"unknown alter action", `CREATE TABLE t (c int); ALTER TABLE t DROP COLUMN c;`, "unsupported ALTER TABLE"},
+		{"unknown alter action", `CREATE TABLE t (c int); ALTER TABLE t TRUNCATE COLUMN c;`, "unsupported ALTER TABLE"},
 		{"unknown alter table", `ALTER TABLE nope ADD COLUMN c int;`, "unknown table"},
 		{"unknown drop", `DROP VIEW v;`, "unsupported DDL statement DROP VIEW"},
 		{"unknown statement", `INSERT INTO t VALUES (1);`, "unsupported DDL statement"},

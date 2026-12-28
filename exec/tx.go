@@ -89,3 +89,74 @@ func (tx *Tx) RollbackTo(ctx context.Context, name string) error {
 	_, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+name)
 	return err
 }
+
+// WithConnTx runs fn inside a transaction on a dedicated *sql.Conn, which is
+// required for sessions, temp tables, SET LOCAL and advisory locks. It commits
+// when fn returns nil; on error or panic it rolls back. A panic is re-raised
+// after rollback.
+func WithConnTx(ctx context.Context, conn *sql.Conn, opts *sql.TxOptions, fn func(tx *Tx) error) (err error) {
+	sqlTx, err := conn.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+	finished := false
+	defer func() {
+		if p := recover(); p != nil {
+			_ = sqlTx.Rollback()
+			panic(p)
+		}
+		if finished {
+			return
+		}
+		if rbErr := sqlTx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && err == nil {
+			err = rbErr
+		}
+	}()
+	if err = fn(&Tx{Tx: sqlTx}); err != nil {
+		return err
+	}
+	if err = sqlTx.Commit(); err != nil {
+		return err
+	}
+	finished = true
+	return nil
+}
+
+// WithSavepoint runs fn inside a savepoint within the existing transaction.
+// The savepoint is created before fn and rolled back on error/panic, then
+// released after fn returns. If fn returns nil, the savepoint is released
+// (committed into the transaction). A panic is re-raised after rollback.
+func (tx *Tx) WithSavepoint(ctx context.Context, name string, fn func(tx *Tx) error) (err error) {
+	if !savepointName.MatchString(name) {
+		return fmt.Errorf("exec: invalid savepoint name %q", name)
+	}
+	if err := tx.Savepoint(ctx, name); err != nil {
+		return err
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			_ = tx.RollbackTo(ctx, name)
+			panic(p)
+		}
+		if err != nil {
+			_ = tx.RollbackTo(ctx, name)
+			return
+		}
+		// Release the savepoint on success.
+		_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+name)
+	}()
+	if err = fn(tx); err != nil {
+		return err
+	}
+	return nil
+}
+
+// Release releases a savepoint created with Savepoint, committing its changes
+// into the enclosing transaction.
+func (tx *Tx) Release(ctx context.Context, name string) error {
+	if !savepointName.MatchString(name) {
+		return fmt.Errorf("exec: invalid savepoint name %q", name)
+	}
+	_, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT "+name)
+	return err
+}

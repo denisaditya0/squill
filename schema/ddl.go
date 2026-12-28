@@ -1107,10 +1107,6 @@ func (p *ddlParser) parseAlter() error {
 	if err != nil {
 		return err
 	}
-	if !p.acceptWord("add") {
-		return p.errf(p.cur(), "unsupported ALTER TABLE %s (only ADD COLUMN is supported)", p.cur().describe())
-	}
-	p.acceptWord("column")
 	nsIdx, ok := p.nsIndex[ns]
 	if !ok {
 		return p.errf(at, "ALTER TABLE %q: unknown table", table)
@@ -1119,7 +1115,135 @@ func (p *ddlParser) parseAlter() error {
 	if !ok {
 		return p.errf(at, "ALTER TABLE %q: unknown table", table)
 	}
-	return p.parseColumn(&p.schema.Names[nsIdx].Tables[tIdx])
+	tbl := &p.schema.Names[nsIdx].Tables[tIdx]
+
+	switch {
+	case p.acceptWord("add"):
+		p.acceptWord("column")
+		return p.parseColumn(tbl)
+	case p.acceptWord("drop"):
+		p.acceptWord("column")
+		name, err := p.ident()
+		if err != nil {
+			return err
+		}
+		// Remove the column from the table if it exists.
+		for i, c := range tbl.Columns {
+			if c.Name == name {
+				tbl.Columns = append(tbl.Columns[:i], tbl.Columns[i+1:]...)
+				break
+			}
+		}
+		// Consume optional CASCADE/RESTRICT.
+		p.acceptOne("cascade", "restrict")
+		return nil
+	case p.acceptWord("alter"):
+		p.acceptWord("column")
+		name, err := p.ident()
+		if err != nil {
+			return err
+		}
+		// Find the column index.
+		colIdx := -1
+		for i, c := range tbl.Columns {
+			if c.Name == name {
+				colIdx = i
+				break
+			}
+		}
+		if colIdx < 0 {
+			return p.errf(at, "ALTER TABLE %q: unknown column %q", table, name)
+		}
+		switch {
+		case p.acceptWord("type"):
+			sqlType, err := p.captureType(fmt.Sprintf("column %q", name))
+			if err != nil {
+				return err
+			}
+			tbl.Columns[colIdx].SQLType = sqlType
+		case p.acceptWord("set"):
+			if p.acceptWord("default") {
+				def, err := p.captureExpr()
+				if err != nil {
+					return err
+				}
+				tbl.Columns[colIdx].Default = def
+			} else if p.acceptWord("not") {
+				if _, err := p.expectWord("null"); err != nil {
+					return err
+				}
+				tbl.Columns[colIdx].Nullable = false
+			} else {
+				return p.errf(p.cur(), "unsupported ALTER COLUMN SET %s", p.cur().describe())
+			}
+		case p.acceptWord("drop"):
+			if p.acceptWord("default") {
+				tbl.Columns[colIdx].Default = ""
+			} else if p.acceptWord("not") {
+				if _, err := p.expectWord("null"); err != nil {
+					return err
+				}
+				tbl.Columns[colIdx].Nullable = true
+			} else {
+				return p.errf(p.cur(), "unsupported ALTER COLUMN DROP %s", p.cur().describe())
+			}
+		default:
+			return p.errf(p.cur(), "unsupported ALTER COLUMN %s", p.cur().describe())
+		}
+		return nil
+	case p.acceptWord("rename"):
+		if p.acceptWord("column") {
+			oldName, err := p.ident()
+			if err != nil {
+				return err
+			}
+			if !p.acceptWord("to") {
+				return p.errf(p.cur(), "expected TO after RENAME COLUMN")
+			}
+			newName, err := p.ident()
+			if err != nil {
+				return err
+			}
+			for i, c := range tbl.Columns {
+				if c.Name == oldName {
+					tbl.Columns[i].Name = newName
+					break
+				}
+			}
+			// Update PK/Unique/FK references too.
+			for i, pk := range tbl.PrimaryKey {
+				if pk == oldName {
+					tbl.PrimaryKey[i] = newName
+				}
+			}
+			for _, group := range tbl.Unique {
+				for i, col := range group {
+					if col == oldName {
+						group[i] = newName
+					}
+				}
+			}
+			for i := range tbl.ForeignKeys {
+				for j := range tbl.ForeignKeys[i].Columns {
+					if tbl.ForeignKeys[i].Columns[j] == oldName {
+						tbl.ForeignKeys[i].Columns[j] = newName
+					}
+				}
+			}
+			return nil
+		}
+		if p.acceptWord("to") {
+			newName, err := p.ident()
+			if err != nil {
+				return err
+			}
+			tbl.Name = newName
+			return nil
+		}
+		return p.errf(p.cur(), "expected COLUMN or TO after RENAME")
+	default:
+		return p.errf(p.cur(), "unsupported ALTER TABLE %s", p.cur().describe())
+	}
 }
 
 func (p *ddlParser) parseDrop() error {

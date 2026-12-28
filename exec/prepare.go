@@ -7,9 +7,31 @@ import (
 	"github.com/denisaditya0/squill"
 )
 
-// Preparer is the subset of *sql.DB, *sql.Conn and *sql.Tx needed by Prepare.
+// Preparer is the subset of *sql.DB and *sql.Conn needed by Prepare. It uses
+// PrepareContext, which *sql.Tx does not support (it only has Prepare).
 type Preparer interface {
 	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
+}
+
+// TxPreparer is satisfied by *sql.Tx and allows prepared statements inside
+// a transaction. *sql.Tx only has Prepare (not PrepareContext), so preparing
+// inside a transaction uses the context-free path.
+type TxPreparer interface {
+	Prepare(query string) (*sql.Stmt, error)
+}
+
+// PrepareTx renders stmt for its dialect once and prepares it on a *sql.Tx.
+// A rendering error is returned before touching the database.
+func PrepareTx(tx *sql.Tx, stmt squill.Statement) (*Stmt, error) {
+	query, args, err := stmt.ToSQL()
+	if err != nil {
+		return nil, err
+	}
+	ps, err := tx.Prepare(query)
+	if err != nil {
+		return nil, err
+	}
+	return &Stmt{stmt: ps, sql: query, args: append([]any(nil), args...)}, nil
 }
 
 // Stmt is a prepared statement rendered and prepared once from a

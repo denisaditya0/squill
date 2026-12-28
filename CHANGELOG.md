@@ -9,6 +9,53 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-28
+
+`0.5.2` is the schema migration diffing slice: `squill-migrate` gains `-from`/`-to` schema diffing, real migration safety checks, parser ALTER breadth, and `squill/exec` runner gaps are closed. Additive; no squill API changes; core rendering untouched. See [`docs/release-notes/v0.5.2.md`](docs/release-notes/v0.5.2.md).
+
+### Added
+
+- **Schema diffing (`-from` / `-to`)** - `squill/schema.Schema.Diff(other Schema) ([]Change, error)` computes typed changes between two schemas.
+- **Migration safety checks** - `CheckMigrations` is now a real validation pass: duplicate names/versions, per-dialect type-compatibility matrix, dependency ordering, NOT NULL-on-populated-column guards.
+- **`-allow-risky` gate** - risky changes are reported and never applied silently unless `-allow-risky` is explicitly passed.
+- **Parser ALTER breadth** - `parseAlter()` now supports `DROP COLUMN`, `ALTER COLUMN ... TYPE`, `SET/DROP DEFAULT`, `SET/DROP NOT NULL`, `RENAME COLUMN ... TO ...`, and `RENAME TO ...`.
+- **SQL runner prepared statements for `*sql.Tx`** - new `TxPreparer` interface and `PrepareTx()` function.
+- **Connection-scoped transactions** - `WithConnTx()` helper for `*sql.Conn`.
+- **Savepoint helpers** - `WithSavepoint()` and `Release()` methods on `*Tx`.
+
+### Internal
+
+- **Schema diff tests** - `schema/schema_test.go` covers every change kind and per-dialect type mapping.
+- **Parser ALTER tests** - `gen/ddl_test.go` updated for new ALTER operations.
+- **SQL runner tests** - `exec/prepare_scan_test.go` and `exec/exec_test.go` cover `PrepareTx`, `WithConnTx`, `WithSavepoint`, `Release`.
+- **Diff** - [`v0.5.1...v0.5.2`](https://github.com/denisaditya0/squill/compare/v0.5.1...v0.5.2) (2 commits).
+
+## [0.5.1] - 2026-12-27
+
+`0.5.1` is the schema migration tooling slice: cross-dialect migration CLI,
+schema parsing and type mapping. Additive; no squill API changes; codegen
+behavior unchanged. See [`docs/release-notes/v0.5.1.md`](docs/release-notes/v0.5.1.md).
+
+### Added
+
+- **Schema migration CLI** (`squill-migrate`) - cross-dialect schema migration
+  CLI (`-input`, `-ddl`, `-source`, `-target`, `-output`, `-dry-run`, `-validate`)
+  that reads DDL/JSON/harvest schema input and generates target-dialect up/down
+  migration SQL, a `migrations.json` manifest and a migration report.
+- **Migration generation** - automatic type mapping through core `squill.Dialect`
+  rendering, per-table up/down scripts, validation (duplicate names/versions)
+  and organized per-engine output directories.
+- **Shared `squill/schema` parser** - DDL/schema/harvest parsing moved from
+  `gen` into `squill/schema` so codegen and migration tooling use the same
+  parser; `gen` keeps backward-compatible aliases.
+
+### Internal
+
+- Migration tool tests cover DDL/JSON/TSV input, generation, validation,
+  manifest/report output and multi-dialect rendering; parser fuzz tests
+  remain in the shared schema package.
+- Docs updated for `squill-migrate` usage and input/output formats.
+
 ## [0.4.6] - 2026-12-25
 
 `0.4.6` is an additive post-`0.4.5` patch: custom-dialect authoring hooks/fail-closed validation plus docs/site decision-flow and coverage-summary polish. See [`docs/release-notes/v0.4.6.md`](docs/release-notes/v0.4.6.md).
