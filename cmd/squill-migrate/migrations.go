@@ -49,23 +49,29 @@ func (m *MigrationManager) CreateMigrationManifest(sourceDialect string, targetD
 		Migrations:    []MigrationManifestEntry{},
 	}
 
-	// Load existing applied state if a manifest already exists.
+	// Load existing applied state if a manifest already exists. A corrupt
+	// manifest is an error: proceeding would reset every `applied` flag and
+	// re-run migrations that already executed.
 	applied := map[int]bool{}
-	if existing, err := m.readManifest(); err == nil {
-		for _, entry := range existing.Migrations {
-			if entry.Applied {
-				applied[entry.Version] = true
-			}
+	existing, err := m.readManifest()
+	if err != nil {
+		return fmt.Errorf("read existing manifest: %v", err)
+	}
+	for _, entry := range existing.Migrations {
+		if entry.Applied {
+			applied[entry.Version] = true
 		}
 	}
 
-	// Sort migrations by version
-	sort.Slice(migrations, func(i, j int) bool {
-		return migrations[i].Version < migrations[j].Version
+	// Sort a copy by version: the caller owns its slice order.
+	ordered := make([]Migration, len(migrations))
+	copy(ordered, migrations)
+	sort.Slice(ordered, func(i, j int) bool {
+		return ordered[i].Version < ordered[j].Version
 	})
 
 	// Create manifest entries, preserving applied state.
-	for _, mig := range migrations {
+	for _, mig := range ordered {
 		entry := MigrationManifestEntry{
 			Name:    mig.Name,
 			Version: mig.Version,

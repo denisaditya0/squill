@@ -45,6 +45,7 @@ type Table struct {
 	PrimaryKey  []string
 	Unique      [][]string
 	ForeignKeys []ForeignKey
+	Checks      []string // CHECK constraint expressions (dialect-verbatim text)
 }
 
 // Column describes one column. SQLType is the verbatim source type text

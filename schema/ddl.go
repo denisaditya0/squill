@@ -530,9 +530,11 @@ loop:
 			}
 			t.ForeignKeys = append(t.ForeignKeys, fk)
 		case p.acceptWord("check"):
-			if err := p.skipBalancedParens(); err != nil {
+			expr, err := p.captureBalancedExpr()
+			if err != nil {
 				return err
 			}
+			t.Checks = append(t.Checks, expr)
 		case p.acceptWord("generated"):
 			if err := p.parseGenerated(&col); err != nil {
 				return err
@@ -564,12 +566,10 @@ loop:
 			"order", "noorder", "novalidate", "deferrable"):
 			// Oracle constraint/storage modifiers
 		case p.dialect == "oracle12" || p.dialect == "oracle11":
-			if p.acceptWord("not") {
-				if _, err := p.expectWord("deferrable"); err != nil {
-					return err
-				}
-				break loop
-			}
+			// NOT DEFERRABLE in column position is consumed by the generic
+			// `not` case above (and fails there unless followed by NULL);
+			// constraint-position NOT DEFERRABLE is handled by
+			// parseConstraintModifiers. Here only INITIALLY <x> can appear.
 			if p.acceptWord("initially") {
 				if _, err := p.ident(); err != nil {
 					return err
@@ -721,7 +721,11 @@ func (p *ddlParser) parseTableConstraint(t *Table) error {
 		}
 		t.ForeignKeys = append(t.ForeignKeys, fk)
 	case p.acceptWord("check"):
-		return p.skipBalancedParens()
+		expr, err := p.captureBalancedExpr()
+		if err != nil {
+			return err
+		}
+		t.Checks = append(t.Checks, expr)
 	case p.atWord("exclude"):
 		return p.errf(p.cur(), "EXCLUDE constraints are not supported")
 	default:
@@ -942,11 +946,11 @@ func (p *ddlParser) parseOracleTableOption() error {
 		_, err := p.ident()
 		return err
 	case p.acceptWord("organization"):
-		if !p.acceptOne("index", "heap") {
-			return p.errf(p.cur(), "expected INDEX or HEAP after ORGANIZATION")
-		}
 		if p.atWord("external") {
 			return p.errf(p.cur(), "ORGANIZATION EXTERNAL is not supported")
+		}
+		if !p.acceptOne("index", "heap") {
+			return p.errf(p.cur(), "expected INDEX or HEAP after ORGANIZATION")
 		}
 		return nil
 	default:
@@ -955,7 +959,7 @@ func (p *ddlParser) parseOracleTableOption() error {
 }
 
 // captureType returns the verbatim type text (collapsed whitespace) up to the
-// first top-level constraint starter, comma or closing paren.
+// first top-level constraint starter, comma, closing paren or statement end.
 func (p *ddlParser) captureType(context string) (string, error) {
 	start := p.pos
 	depth := 0
@@ -966,7 +970,7 @@ func (p *ddlParser) captureType(context string) (string, error) {
 			break
 		}
 		if depth == 0 {
-			if t.kind == ddlTokPunct && (t.text == "," || t.text == ")") {
+			if t.kind == ddlTokPunct && (t.text == "," || t.text == ")" || t.text == ";") {
 				break
 			}
 			if t.kind == ddlTokWord && p.starters[strings.ToLower(t.text)] {
@@ -992,7 +996,7 @@ func (p *ddlParser) captureType(context string) (string, error) {
 }
 
 // captureExpr returns a DEFAULT expression's source text up to the next
-// top-level constraint starter, comma or closing paren.
+// top-level constraint starter, comma, closing paren or statement end.
 func (p *ddlParser) captureExpr() (string, error) {
 	start := p.pos
 	depth := 0
@@ -1003,7 +1007,7 @@ func (p *ddlParser) captureExpr() (string, error) {
 			break
 		}
 		if depth == 0 {
-			if t.kind == ddlTokPunct && (t.text == "," || t.text == ")") {
+			if t.kind == ddlTokPunct && (t.text == "," || t.text == ")" || t.text == ";") {
 				break
 			}
 			if t.kind == ddlTokWord && p.starters[strings.ToLower(t.text)] {
@@ -1052,6 +1056,38 @@ func (p *ddlParser) skipBalancedParens() error {
 		p.pos++
 	}
 	return nil
+}
+
+// captureBalancedExpr returns the verbatim source text of a parenthesized
+// expression, including the surrounding parens, from the current `(` through
+// the matching `)`. Used for CHECK constraint expressions.
+func (p *ddlParser) captureBalancedExpr() (string, error) {
+	start := p.cur()
+	if start.kind != ddlTokPunct || start.text != "(" {
+		return "", p.errf(start, "expected (")
+	}
+	startIdx := p.pos
+	depth := 1
+	p.pos++
+	lastIdx := startIdx
+	for depth > 0 {
+		t := p.cur()
+		if t.kind == ddlTokEOF {
+			return "", p.errf(t, "unbalanced parentheses")
+		}
+		if t.kind == ddlTokPunct {
+			switch t.text {
+			case "(":
+				depth++
+			case ")":
+				depth--
+			}
+		}
+		lastIdx = p.pos
+		p.pos++
+	}
+	raw := string(p.src[p.toks[startIdx].start:p.toks[lastIdx].end])
+	return collapseSpace(raw), nil
 }
 
 func (p *ddlParser) ident() (string, error) {
@@ -1237,6 +1273,14 @@ func (p *ddlParser) parseAlter() error {
 			if err != nil {
 				return err
 			}
+			if _, dup := p.tableIndex[ns][newName]; dup {
+				return p.errf(at, "duplicate table %q in namespace %q", newName, ns)
+			}
+			// Keep the table index in sync, or later statements that use the
+			// new name fail with "unknown table" (and the old name keeps
+			// shadowing CREATE TABLE as a phantom duplicate).
+			delete(p.tableIndex[ns], table)
+			p.tableIndex[ns][newName] = tIdx
 			tbl.Name = newName
 			return nil
 		}

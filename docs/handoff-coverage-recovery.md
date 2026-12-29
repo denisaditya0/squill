@@ -1,6 +1,6 @@
 # Handoff - Coverage Recovery for 0.5.4
 
-Status: **planned** - This slice is the immediate follow-up to `v0.5.3` and focuses on restoring the test coverage floors that were lowered to unblock the release.
+Status: **done (v0.5.4)** - Floors restored with real tests: `schema` 56.3% → 83.4% (floor 65), `exec` 78.0% → 91.2% (floor 85), `cmd/squill-migrate` 60.5% → 78.3% (floor 65); module total 85.8% (floor 81). New tests: `schema/diff_test.go`, `schema/ddl_more_test.go` (parser breadth + ~50 fail-closed error cases + `MergeSchemas`), `exec/tx_more_test.go` (`PrepareTx`, `WithConnTx`, `WithSavepoint`/`Release`, prepared-statement error paths), `cmd/squill-migrate/migrate_more_test.go` (manifest lifecycle + validation failures). Logic review completed in [`docs/audit-0.5.4.md`](docs/audit-0.5.4.md) fixing critical `schema.Diff` and `squill-migrate` bugs. One bug surfaced and fixed: `captureType`/`captureExpr` in `schema/ddl.go` did not stop at `;`, so `ALTER COLUMN x TYPE bigint;` captured type `bigint;` and the capture could swallow the following statement.
 
 ## 1. Motivation
 
