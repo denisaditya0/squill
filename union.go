@@ -138,7 +138,9 @@ func (u *UnionBuilder) Limit(n uint64) *UnionBuilder {
 	return u
 }
 
-// Offset sets OFFSET for the combined result.
+// Offset sets OFFSET for the combined result. Without Limit() the render
+// depends on FeatureOffsetOnly: native, emulated (MySQL/SQLite pin a LIMIT
+// sentinel, Oracle 11g wraps in ROWNUM) or *UnsupportedError on SupportNone.
 func (u *UnionBuilder) Offset(n uint64) *UnionBuilder {
 	u.offset = &n
 	return u

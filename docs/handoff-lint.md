@@ -108,6 +108,17 @@ module:
      not provably constant (non-constant arguments or concatenation).
    - `IN` over the dialect's list/bind budget where `InChunked` applies (static
      literal lists only; dynamic lists documented instead).
+    - `Offset(n)` without a `Limit(n)` on the same builder, where the factory's
+      dialect is statically known: report `FeatureOffsetOnly`'s level at lint
+      time instead of waiting for `ToSQL`/`*UnsupportedError` - `SupportNone`
+      is an error, `SupportEmulated` is a warning naming the rewrite (MySQL
+      `LIMIT 18446744073709551615`, SQLite `LIMIT -1`, Oracle 11g `ROWNUM`
+      wrap) so the author can decide whether to keep it. `Limit` + `Offset`
+      together is native on every built-in dialect and never flagged. The
+      README example (`Limit(10).Offset(20)`) is the reference shape: both set,
+      so no finding. Chain order does not matter - scan the whole builder
+      chain, not the next call. `UnionBuilder.Offset` without `Limit` is the
+      same rule.
 3. **Typed DML / API alternatives**
    - `Set(f.Name(), v)` / `Assign(f.Name(), v)` where typed `f.Assign(v)` /
      `AssignExpr` exists; string column literals in `Columns`/`OnConflict`/

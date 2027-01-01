@@ -107,6 +107,7 @@ test-enforced copy (`TestREADMESupportMatrixInSync`).
 | FOR UPDATE OF | native | native | unsupported | native | native |
 | FOR UPDATE WAIT n | unsupported | unsupported | unsupported | native | native |
 | FETCH FIRST ... WITH TIES | native | unsupported | unsupported | native | unsupported |
+| OFFSET without LIMIT | native | emulated | emulated | native | emulated |
 | GROUP BY ROLLUP | native | native | unsupported | native | native |
 | GROUP BY CUBE | native | unsupported | unsupported | native | native |
 | GROUP BY GROUPING SETS | native | unsupported | unsupported | native | native |

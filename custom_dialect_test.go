@@ -85,6 +85,23 @@ func TestCustomDialectRendering(t *testing.T) {
 	if d.Support(squill.FeatureForUpdate) != squill.SupportNone || d.Supports(squill.FeatureForUpdate) {
 		t.Errorf("custom dialect should report unsupported FOR UPDATE")
 	}
+
+	// Offset without Limit is gated by FeatureOffsetOnly, not by the
+	// Pagination hook: a SupportNone cell fails closed even though
+	// simplePagination would render a bare OFFSET.
+	checkErr(t, "custom offset-only unsupported",
+		db.Select(usersID).From(users).Offset(5), squill.FeatureOffsetOnly)
+	check(t, "custom offset with limit",
+		db.Select(usersID).From(users).Limit(5).Offset(3),
+		`SELECT [users].[id] FROM [users] LIMIT 5 OFFSET 3`, nil)
+
+	// A dialect declaring SupportNative renders offset-only via its hook.
+	off := customDialect(t, map[squill.Feature]squill.SupportLevel{
+		squill.FeatureOffsetOnly: squill.SupportNative,
+	})
+	check(t, "custom offset-only native",
+		squill.New(off).Select(usersID).From(users).Offset(5),
+		`SELECT [users].[id] FROM [users] OFFSET 5`, nil)
 }
 
 func TestCustomDialectOptionalCapabilities(t *testing.T) {

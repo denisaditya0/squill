@@ -287,7 +287,11 @@ func (s *SelectBuilder) Limit(n uint64) *SelectBuilder {
 	return s
 }
 
-// Offset sets OFFSET.
+// Offset sets OFFSET. Without Limit(), whether the render succeeds is a
+// capability question, not a syntax one: dialects with FeatureOffsetOnly
+// SupportNative render a bare OFFSET, emulated dialects rewrite it (MySQL
+// pins LIMIT to the max uint64, SQLite to -1, Oracle 11g wraps in a ROWNUM
+// subquery), and SupportNone dialects fail closed with *UnsupportedError.
 func (s *SelectBuilder) Offset(n uint64) *SelectBuilder {
 	s.offset = &n
 	return s

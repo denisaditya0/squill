@@ -445,6 +445,24 @@ func TestSupportLevelsMatchBehavior(t *testing.T) {
 			native: contains("FETCH FIRST 2 ROWS WITH TIES"),
 		},
 		{
+			feature: squill.FeatureOffsetOnly,
+			build: func(f *squill.DB) query {
+				return f.Select(usersID).From(users).Offset(5)
+			},
+			// Native: a bare OFFSET with no LIMIT sentinel or wrapper.
+			native: func(sql string) bool {
+				return strings.Contains(sql, " OFFSET 5") &&
+					!strings.Contains(sql, "LIMIT") && !strings.Contains(sql, "ROWNUM")
+			},
+			// Emulated: MySQL pins LIMIT to the max uint64, SQLite to -1,
+			// Oracle 11g wraps the statement in a ROWNUM subquery.
+			emulated: func(sql string) bool {
+				return strings.Contains(sql, "LIMIT 18446744073709551615 OFFSET 5") ||
+					strings.Contains(sql, "LIMIT -1 OFFSET 5") ||
+					strings.Contains(sql, "ROWNUM")
+			},
+		},
+		{
 			feature: squill.FeatureNamedWindow,
 			build: func(f *squill.DB) query {
 				w := squill.Window("w", squill.PartitionBy(usersActive))

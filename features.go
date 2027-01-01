@@ -110,6 +110,12 @@ const (
 	FeatureLockOf                   Feature = "FOR UPDATE OF"
 	FeatureLockWait                 Feature = "FOR UPDATE WAIT n"
 	FeatureFetchWithTies            Feature = "FETCH FIRST ... WITH TIES"
+	// FeatureOffsetOnly is OFFSET without LIMIT (Offset(n) with no Limit()).
+	// Dialects without a bare OFFSET form emulate it in the paginate hook:
+	// MySQL pins LIMIT to the max uint64, SQLite to -1, Oracle 11g wraps the
+	// statement in a ROWNUM subquery. SupportNone fails closed at ToSQL
+	// instead of emitting an OFFSET the server rejects.
+	FeatureOffsetOnly Feature = "OFFSET without LIMIT"
 
 	FeatureRollup                Feature = "GROUP BY ROLLUP"
 	FeatureCube                  Feature = "GROUP BY CUBE"
@@ -228,6 +234,7 @@ var AllFeatures = []Feature{
 	FeatureLockOf,
 	FeatureLockWait,
 	FeatureFetchWithTies,
+	FeatureOffsetOnly,
 	FeatureRollup,
 	FeatureCube,
 	FeatureGroupingSets,
@@ -380,6 +387,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureLockOf:                    SupportNative,
 		FeatureLockWait:                  SupportNone,
 		FeatureFetchWithTies:             SupportNative,
+		FeatureOffsetOnly:                SupportNative,
 		FeatureForUpdate:                 SupportNative,
 		FeatureForShare:                  SupportNative,
 		FeatureSkipLocked:                SupportNative,
@@ -503,6 +511,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureLockOf:                    SupportNative,
 		FeatureLockWait:                  SupportNone,
 		FeatureFetchWithTies:             SupportNone,
+		FeatureOffsetOnly:                SupportEmulated,
 		FeatureParenthesizedSetOps:       SupportNative,
 		FeatureExcept:                    SupportNative,
 		FeatureSetOpAll:                  SupportNative,
@@ -612,6 +621,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureLockOf:                    SupportNone,
 		FeatureLockWait:                  SupportNone,
 		FeatureFetchWithTies:             SupportNone,
+		FeatureOffsetOnly:                SupportEmulated,
 		FeatureRollup:                    SupportNone,
 		FeatureCube:                      SupportNone,
 		FeatureGroupingSets:              SupportNone,
@@ -700,6 +710,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureLockOf:                    SupportNative,
 		FeatureLockWait:                  SupportNative,
 		FeatureFetchWithTies:             SupportNative,
+		FeatureOffsetOnly:                SupportNative,
 		FeatureUpsert:                    SupportEmulated,
 		FeatureUpsertDoNothing:           SupportNone,
 		FeatureUpsertUpdateWhere:         SupportNative,
@@ -812,6 +823,7 @@ var featureSupport = map[dialectID]map[Feature]SupportLevel{
 		FeatureLockOf:                    SupportNative,
 		FeatureLockWait:                  SupportNative,
 		FeatureFetchWithTies:             SupportNone,
+		FeatureOffsetOnly:                SupportEmulated,
 		FeatureCreateIfNotExists:         SupportNone,
 		FeatureBoolLiteral:               SupportEmulated,
 		FeatureUpsert:                    SupportEmulated,

@@ -29,6 +29,7 @@ encoding it as a `Feature` (native/emulated) over a name check.
 | `FeatureILike` | `SupportEmulated` | no ILIKE; `LOWER(a) LIKE LOWER(b)` |
 | `FeatureReturning` | `SupportNone` | uses `OUTPUT`, not `RETURNING` (don't fake it) |
 | `FeatureNullsOrdering` | `SupportEmulated` | no `NULLS FIRST/LAST`; leading `CASE WHEN x IS NULL THEN 1 ELSE 0 END` sort key |
+| `FeatureOffsetOnly` | `SupportEmulated` | no bare `OFFSET`; pin `LIMIT` to the max uint64 / `-1`, or wrap in a `ROWNUM` subquery. `SupportNone` fails closed at `ToSQL` instead of emitting an `OFFSET` the server rejects. |
 | `FeatureRightJoin` | `SupportNative` | yes |
 | `FeatureFullJoin` | `SupportNative` | yes |
 | `FeatureTableAliasAS` | `SupportNative` | `FROM t AS a` valid |

@@ -9,6 +9,60 @@ tag versions both (see *Versioning* at the bottom).
 
 ## [Unreleased]
 
+### Added
+
+- **`FeatureOffsetOnly` ("OFFSET without LIMIT")** - `Offset(n)` with no
+  `Limit()` is now a typed capability cell instead of an invisible
+  `paginate` detail: native on PostgreSQL and Oracle 12c+ (bare `OFFSET`),
+  emulated on MySQL (`LIMIT 18446744073709551615 OFFSET n`), SQLite
+  (`LIMIT -1 OFFSET n`) and Oracle 11g (ROWNUM subquery wrap). The render
+  gate in `writePaginated` fails closed with `*UnsupportedError` when a
+  dialect declares `SupportNone`, so a custom dialect's `Pagination` hook
+  can no longer emit an `OFFSET` the server rejects. `Limit` + `Offset`
+  together is unchanged (native everywhere). The `squill-lint` handoff
+  gains the matching static rule: `Offset` without `Limit` on a statically
+  known factory reports the cell's level (error for `SupportNone`,
+  warning naming the rewrite for `SupportEmulated`).
+
+## [0.6.0] - 2027-01-01
+
+`0.6.0` is the first pillar of the SQL-first import line: a statement-level SQL parser in `squill/schema` (`ParseSQL` → typed AST, positioned fail-closed diagnostics). See [`docs/release-notes/v0.6.0.md`](docs/release-notes/v0.6.0.md).
+
+### Added
+
+- **`schema.ParseSQL`** - statement-level parser for the safe subset (SELECT, INSERT, UPDATE, DELETE, VALUES, WITH/CTE) returning a typed AST (`SelectStmt`/`InsertStmt`/`UpdateStmt`/`DeleteStmt`/`ValuesStmt` with a Pratt-style expression tree); anything outside the subset fails closed with a `line:col` diagnostic.
+- **`schema.lexSQL`** - statement tokenizer with positions, `$n`/`?` bind-parameter tokens, doubled-quote escapes only, comment skipping.
+
+## [0.5.4] - 2026-12-29
+
+`0.5.4` is the coverage-recovery and logic-fix slice: CI floors restored with real tests, and `schema.Diff`/`squill-migrate` bugs fixed. See [`docs/release-notes/v0.5.4.md`](docs/release-notes/v0.5.4.md).
+
+### Fixed
+
+- **`schema.ParseDDL` captured the statement terminator** - `captureType`/`captureExpr` now stop at the first top-level `;`, so types and DEFAULT expressions are captured verbatim up to statement end.
+- **`schema.Diff` logic errors** - missing-namespace panic, phantom changes on namespace reorder, cross-namespace table matching, and `RenameColumn` emission.
+- **Constraint diffing** - PK/UNIQUE/FK/CHECK matched by shape, not name, emitting `AddConstraint`/`DropConstraint` with `Change.ConstraintType`; `schema.Table.Checks` captured.
+- **`ALTER TABLE ... RENAME TO` index sync** - subsequent ALTERs on the new name no longer fail.
+- **`squill-migrate` manifest corruption** - `CreateMigrationManifest` fails on a corrupt manifest instead of silently resetting `applied`.
+- **Oracle parser dead code** - restored the `ORGANIZATION EXTERNAL` error path.
+
+### Internal
+
+- Coverage floors restored with real tests: `schema` 65, `exec` 85, `cmd/squill-migrate` 65; module total 85.8%. Audit in [`docs/audit-0.5.4.md`](docs/audit-0.5.4.md).
+
+## [0.5.3] - 2026-12-28
+
+`0.5.3` is the migration-completion slice: schema diffing, migration safety checks, management hooks, Oracle schema story, and the shared parser/codegen foundation for the `0.6.0` SQL-first import. See [`docs/release-notes/v0.5.3.md`](docs/release-notes/v0.5.3.md).
+
+### Added
+
+- **Schema diffing (`-from`/`-to`)** - `schema.Diff()` returns typed changes; `-allow-risky` gate; report with dependency graph and risky operations.
+- **Management hooks** - `GetMigrationHistory`, `MarkMigrationApplied`, real `CheckMigrations` validation (duplicates, type compatibility, dependency ordering, NOT NULL guards).
+- **Parser: CHECK and index capture** - `schema.Table` model extended; parse → render → parse round-trips deterministic per dialect.
+- **Codegen: enriched emission** - constraints, indexes, CHECKs as generated constants; regeneration byte-identical.
+- **Oracle schema story** - schemas are users; `CreateSchema`/`DropSchema` stay fail-closed; documented.
+- **SQL runner gaps** - `PrepareTx`, `WithConnTx`, `WithSavepoint`/`Release`; nested-tx-via-savepoint documented.
+
 ## [0.5.2] - 2026-12-28
 
 `0.5.2` is the schema migration diffing slice: `squill-migrate` gains `-from`/`-to` schema diffing, real migration safety checks, parser ALTER breadth, and `squill/exec` runner gaps are closed. Additive; no squill API changes; core rendering untouched. See [`docs/release-notes/v0.5.2.md`](docs/release-notes/v0.5.2.md).

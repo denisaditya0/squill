@@ -342,7 +342,16 @@ func newCtx(d Dialect, capHint int) *ctx {
 // dialect can wrap or append pagination to the finished SQL. The temporary
 // context is pre-seeded with the current arg count so placeholder numbering
 // stays continuous when the statement is nested inside another query.
+//
+// OFFSET without LIMIT is a capability of its own (FeatureOffsetOnly): a
+// dialect whose paginate hook cannot express it declares SupportNone and the
+// render fails closed before any SQL is emitted, instead of reaching the
+// server with an OFFSET the dialect rejects.
 func (c *ctx) writePaginated(limit, offset *uint64, writeCore func(*ctx)) {
+	if limit == nil && offset != nil && c.d.Support(FeatureOffsetOnly) == SupportNone {
+		c.unsupported(FeatureOffsetOnly)
+		return
+	}
 	c.compilePagination(limit, offset, writeCore, c.d.CompilePagination)
 }
 
