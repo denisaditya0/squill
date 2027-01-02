@@ -34,6 +34,7 @@ type SelectStmt struct {
 	DistinctOn  []Expr
 	Projections []Projection
 	From        []FromItem
+	Joins       []JoinClause
 	Where       Expr
 	GroupBy     []Expr
 	Having      Expr
@@ -47,10 +48,20 @@ type SelectStmt struct {
 
 func (s *SelectStmt) Kind() StmtKind { return StmtSelect }
 
+// JoinClause is one JOIN between FROM sources.
+type JoinClause struct {
+	Kind   string // "INNER"/"LEFT"/"RIGHT"/"FULL"/"CROSS"/"NATURAL"
+	Target FromItem
+	On     Expr
+	Using  []string
+}
+
 // Projection is one SELECT-list entry.
 type Projection struct {
 	Expr  Expr
 	Alias string
+	Star  bool   // bare * (Expr nil)
+	Table string // t.* (Star true, Table non-empty)
 }
 
 // FromItem is one table or derived-table source.
@@ -70,16 +81,28 @@ type OrderTerm struct {
 
 // InsertStmt is a parsed INSERT (or INSERT ... SELECT).
 type InsertStmt struct {
-	With      []WithClause
-	Table     string
-	Columns   []string
-	Rows      [][]Expr // VALUES rows (nil when Select is set)
-	Select    SQLStmt  // INSERT ... SELECT
-	Returning []Expr
-	Conflict  string // "DO NOTHING"/"DO UPDATE" raw text, if present
+	With       []WithClause
+	Table      string
+	Columns    []string
+	Rows       [][]Expr // VALUES rows (nil when Select is set)
+	Select     SQLStmt  // INSERT ... SELECT
+	Returning  []Expr
+	Conflict   *ConflictClause
+	Ignore     bool   // INSERT IGNORE / INSERT OR IGNORE
+	OrReplace  bool   // INSERT OR REPLACE / REPLACE INTO
+	OrConflict string // SQLite OR keyword: "REPLACE"/"IGNORE"/...
 }
 
 func (s InsertStmt) Kind() StmtKind { return StmtInsert }
+
+// ConflictClause is ON CONFLICT (...) / ON DUPLICATE KEY UPDATE tail.
+type ConflictClause struct {
+	Target      []string
+	Action      string // "DO NOTHING"/"DO UPDATE"/"DUPLICATE KEY"
+	Assignments []AssignPair
+	Where       Expr
+	MySQL       bool // ON DUPLICATE KEY UPDATE
+}
 
 // UpdateStmt is a parsed UPDATE.
 type UpdateStmt struct {
@@ -122,87 +145,94 @@ func (s ValuesStmt) Kind() StmtKind { return StmtValues }
 // Expr is a parsed expression. Concrete types below.
 type Expr interface{ expr() }
 
-type literalExpr struct{ Kind, Text string } // null/true/false/number/string/param/identifier
-func (literalExpr) expr()                    {}
+type LiteralExpr struct{ Kind, Text string } // null/true/false/number/string/param/identifier
+func (LiteralExpr) expr()                    {}
 
-type paramExpr struct {
+type ParamExpr struct {
 	Index int
 	Style string
 }
 
-func (paramExpr) expr() {}
+func (ParamExpr) expr() {}
 
-type columnExpr struct{ Table, Name string }
+type ColumnExpr struct{ Table, Name string }
 
-func (columnExpr) expr() {}
+func (ColumnExpr) expr() {}
 
-type binaryExpr struct {
+type BinaryExpr struct {
 	Op          string
 	Left, Right Expr
 }
 
-func (binaryExpr) expr() {}
+func (BinaryExpr) expr() {}
 
-type unaryExpr struct {
+type UnaryExpr struct {
 	Op      string
 	Operand Expr
 }
 
-func (unaryExpr) expr() {}
+func (UnaryExpr) expr() {}
 
-type funcExpr struct {
+type FuncExpr struct {
 	Name     string
 	Args     []Expr
 	Distinct bool
 	Star     bool
 }
 
-func (funcExpr) expr() {}
+func (FuncExpr) expr() {}
 
-type caseExpr struct {
+type CaseExpr struct {
 	Whens []caseWhen
 	Else  Expr
 }
 
-func (caseExpr) expr() {}
+func (CaseExpr) expr() {}
 
 type caseWhen struct{ Cond, Val Expr }
 
-type castExpr struct {
+type CastExpr struct {
 	Type     string
 	Val      Expr
 	Postgres bool
 }
 
-func (castExpr) expr() {}
+func (CastExpr) expr() {}
 
-type subqueryExpr struct{ Query SQLStmt }
+type SubqueryExpr struct{ Query SQLStmt }
 
-func (subqueryExpr) expr() {}
+func (SubqueryExpr) expr() {}
 
-type inExpr struct {
+type InExpr struct {
 	Left     Expr
 	Right    []Expr // list form
 	Subquery SQLStmt
 	Negated  bool
 }
 
-func (inExpr) expr() {}
+func (InExpr) expr() {}
 
-type betweenExpr struct {
+type BetweenExpr struct {
 	Left, Low, High Expr
 	Negated         bool
 }
 
-func (betweenExpr) expr() {}
+func (BetweenExpr) expr() {}
 
-type isExpr struct {
+type IsExpr struct {
 	Left    Expr
 	Negated bool
 	What    string
 }                    // "NULL"/"TRUE"/"FALSE"
-func (isExpr) expr() {}
+func (IsExpr) expr() {}
 
-type arrayExpr struct{ Items []Expr }
+type ArrayExpr struct{ Items []Expr }
 
-func (arrayExpr) expr() {}
+func (ArrayExpr) expr() {}
+
+type ExtractExpr struct {
+	Field string
+	Val   Expr
+}
+
+func (ExtractExpr) expr() {}

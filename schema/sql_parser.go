@@ -194,6 +194,9 @@ func (p *SQLParser) parseStmtCore() (SQLStmt, error) {
 	if p.acceptWord("values") {
 		return p.parseValues()
 	}
+	if p.acceptWord("replace") {
+		return p.parseInsert()
+	}
 	if p.acceptWord("insert") {
 		return p.parseInsert()
 	}
@@ -254,6 +257,27 @@ func (p *SQLParser) parseSelectRest(distinct bool, distinctOn []Expr) (SQLStmt, 
 			}
 			break
 		}
+		// Bare * or t.* projections.
+		if p.acceptPunct("*") {
+			projections = append(projections, Projection{Star: true})
+			if !p.acceptPunct(",") {
+				break
+			}
+			continue
+		}
+		if p.cur().kind == sqlTokWord || p.cur().kind == sqlTokIdent {
+			// Lookahead: word '.' '*' => table-star.
+			if p.pos+2 < len(p.toks) && p.toks[p.pos+1].kind == sqlTokPunct && p.toks[p.pos+1].text == "." &&
+				p.toks[p.pos+2].kind == sqlTokPunct && p.toks[p.pos+2].text == "*" {
+				tbl := p.next().text
+				p.pos += 2 // consume '.' and '*'
+				projections = append(projections, Projection{Star: true, Table: tbl})
+				if !p.acceptPunct(",") {
+					break
+				}
+				continue
+			}
+		}
 		e, err := p.parseExpr()
 		if err != nil {
 			return nil, err
@@ -286,6 +310,73 @@ func (p *SQLParser) parseSelectRest(distinct bool, distinctOn []Expr) (SQLStmt, 
 				break
 			}
 		}
+	}
+
+	// JOIN clauses (INNER/LEFT/RIGHT/FULL/CROSS, LATERAL, ON/USING).
+	var joins []JoinClause
+	for {
+		var kind string
+		if p.acceptWord("inner") {
+			kind = "INNER"
+		} else if p.acceptWord("left") {
+			p.acceptWord("outer")
+			kind = "LEFT"
+		} else if p.acceptWord("right") {
+			p.acceptWord("outer")
+			kind = "RIGHT"
+		} else if p.acceptWord("full") {
+			p.acceptWord("outer")
+			kind = "FULL"
+		} else if p.acceptWord("cross") {
+			kind = "CROSS"
+		} else if p.acceptWord("natural") {
+			if p.acceptWord("left") {
+				kind = "NATURAL LEFT"
+			} else if p.acceptWord("right") {
+				kind = "NATURAL RIGHT"
+			} else if p.acceptWord("full") {
+				kind = "NATURAL FULL"
+			} else {
+				kind = "NATURAL"
+			}
+		} else if p.atWord("join") {
+			kind = "INNER"
+		} else {
+			break
+		}
+		if _, err := p.expectWord("join"); err != nil {
+			return nil, err
+		}
+		target, err := p.parseFromItem()
+		if err != nil {
+			return nil, err
+		}
+		jc := JoinClause{Kind: kind, Target: target}
+		if p.acceptWord("on") {
+			cond, err := p.parseExpr()
+			if err != nil {
+				return nil, err
+			}
+			jc.On = cond
+		} else if p.acceptWord("using") {
+			if err := p.expectPunct("("); err != nil {
+				return nil, err
+			}
+			for {
+				c, err := p.ident()
+				if err != nil {
+					return nil, err
+				}
+				jc.Using = append(jc.Using, c)
+				if p.acceptPunct(")") {
+					break
+				}
+				if err := p.expectPunct(","); err != nil {
+					return nil, err
+				}
+			}
+		}
+		joins = append(joins, jc)
 	}
 
 	var where Expr
@@ -418,6 +509,7 @@ func (p *SQLParser) parseSelectRest(distinct bool, distinctOn []Expr) (SQLStmt, 
 		DistinctOn:  distinctOn,
 		Projections: projections,
 		From:        from,
+		Joins:       joins,
 		Where:       where,
 		GroupBy:     groupBy,
 		Having:      having,
@@ -481,6 +573,27 @@ func (p *SQLParser) parseFromItem() (FromItem, error) {
 // INSERT parser
 // ---------------------------------------------------------
 func (p *SQLParser) parseInsert() (InsertStmt, error) {
+	orWord := ""
+	ignore := false
+	if p.atWord("replace") {
+		p.next()
+		orWord = "REPLACE"
+	} else {
+		// INSERT [IGNORE] [OR IGNORE|REPLACE] INTO
+		if p.acceptWord("ignore") {
+			ignore = true
+		}
+		if p.acceptWord("or") {
+			if p.acceptWord("replace") {
+				orWord = "REPLACE"
+			} else if p.acceptWord("ignore") {
+				ignore = true
+				orWord = "IGNORE"
+			} else {
+				return InsertStmt{}, p.errf(p.cur(), "unsupported INSERT OR %s", strings.ToUpper(p.cur().text))
+			}
+		}
+	}
 	if _, err := p.expectWord("into"); err != nil {
 		return InsertStmt{}, err
 	}
@@ -564,18 +677,115 @@ func (p *SQLParser) parseInsert() (InsertStmt, error) {
 		}
 	}
 
+	// Upsert tail: ON CONFLICT / ON DUPLICATE KEY UPDATE.
+	var conflict *ConflictClause
+	if p.acceptWord("on") {
+		if p.acceptWord("conflict") {
+			cc := &ConflictClause{Action: "DO NOTHING"}
+			if p.acceptPunct("(") {
+				for {
+					c, err := p.ident()
+					if err != nil {
+						return InsertStmt{}, err
+					}
+					cc.Target = append(cc.Target, c)
+					if p.acceptPunct(")") {
+						break
+					}
+					if err := p.expectPunct(","); err != nil {
+						return InsertStmt{}, err
+					}
+				}
+			}
+			if p.acceptWord("where") {
+				cond, err := p.parseExpr()
+				if err != nil {
+					return InsertStmt{}, err
+				}
+				cc.Where = cond
+			}
+			if p.acceptWord("do") {
+				if p.acceptWord("nothing") {
+					cc.Action = "DO NOTHING"
+				} else if p.acceptWord("update") {
+					cc.Action = "DO UPDATE"
+					if _, err := p.expectWord("set"); err != nil {
+						return InsertStmt{}, err
+					}
+					sets, err := p.parseAssignList("where")
+					if err != nil {
+						return InsertStmt{}, err
+					}
+					cc.Assignments = sets
+					if p.acceptWord("where") {
+						cond, err := p.parseExpr()
+						if err != nil {
+							return InsertStmt{}, err
+						}
+						cc.Where = cond
+					}
+				} else {
+					return InsertStmt{}, p.errf(p.cur(), "expected NOTHING or UPDATE after DO")
+				}
+			}
+			conflict = cc
+		} else if p.acceptWord("duplicate") {
+			if _, err := p.expectWord("key"); err != nil {
+				return InsertStmt{}, err
+			}
+			if _, err := p.expectWord("update"); err != nil {
+				return InsertStmt{}, err
+			}
+			sets, err := p.parseAssignList("")
+			if err != nil {
+				return InsertStmt{}, err
+			}
+			conflict = &ConflictClause{Action: "DUPLICATE KEY", Assignments: sets, MySQL: true}
+		} else {
+			return InsertStmt{}, p.errf(p.cur(), "expected CONFLICT or DUPLICATE after ON")
+		}
+	}
+
 	return InsertStmt{
-		Table:     tbl,
-		Columns:   cols,
-		Rows:      rows,
-		Select:    sel,
-		Returning: returning,
+		Table:      tbl,
+		Columns:    cols,
+		Rows:       rows,
+		Select:     sel,
+		Returning:  returning,
+		Conflict:   conflict,
+		Ignore:     ignore,
+		OrReplace:  orWord == "REPLACE",
+		OrConflict: orWord,
 	}, nil
 }
 
 // ---------------------------------------------------------
 // UPDATE parser
 // ---------------------------------------------------------
+// parseAssignList parses `col = expr, col = expr ...` stopping at stopWord
+// (e.g. "where") or statement end.
+func (p *SQLParser) parseAssignList(stopWord string) ([]AssignPair, error) {
+	var sets []AssignPair
+	for {
+		c, err := p.ident()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expectPunct("="); err != nil {
+			return nil, err
+		}
+		val, err := p.parseExpr()
+		if err != nil {
+			return nil, err
+		}
+		sets = append(sets, AssignPair{Column: c, Value: val})
+		if !p.acceptPunct(",") {
+			break
+		}
+	}
+	return sets, nil
+}
+
 func (p *SQLParser) parseUpdate() (UpdateStmt, error) {
 	tbl, err := p.ident()
 	if err != nil {
@@ -603,23 +813,9 @@ func (p *SQLParser) parseUpdate() (UpdateStmt, error) {
 		return UpdateStmt{}, err
 	}
 
-	var sets []AssignPair
-	for {
-		c, err := p.ident()
-		if err != nil {
-			return UpdateStmt{}, err
-		}
-		if err := p.expectPunct("="); err != nil {
-			return UpdateStmt{}, err
-		}
-		val, err := p.parseExpr()
-		if err != nil {
-			return UpdateStmt{}, err
-		}
-		sets = append(sets, AssignPair{Column: c, Value: val})
-		if !p.acceptPunct(",") {
-			break
-		}
+	sets, err := p.parseAssignList("where")
+	if err != nil {
+		return UpdateStmt{}, err
 	}
 
 	var where Expr
@@ -629,6 +825,20 @@ func (p *SQLParser) parseUpdate() (UpdateStmt, error) {
 			return UpdateStmt{}, err
 		}
 		where = e
+	}
+
+	var from []FromItem
+	if p.acceptWord("from") {
+		for {
+			item, err := p.parseFromItem()
+			if err != nil {
+				return UpdateStmt{}, err
+			}
+			from = append(from, item)
+			if !p.acceptPunct(",") {
+				break
+			}
+		}
 	}
 
 	var returning []Expr
@@ -649,6 +859,7 @@ func (p *SQLParser) parseUpdate() (UpdateStmt, error) {
 		Table:     tbl,
 		Alias:     alias,
 		Sets:      sets,
+		From:      from,
 		Where:     where,
 		Returning: returning,
 	}, nil
@@ -760,7 +971,7 @@ func (p *SQLParser) parseOrExpr() (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		left = binaryExpr{Op: "OR", Left: left, Right: right}
+		left = BinaryExpr{Op: "OR", Left: left, Right: right}
 	}
 	return left, nil
 }
@@ -775,7 +986,7 @@ func (p *SQLParser) parseAndExpr() (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		left = binaryExpr{Op: "AND", Left: left, Right: right}
+		left = BinaryExpr{Op: "AND", Left: left, Right: right}
 	}
 	return left, nil
 }
@@ -786,7 +997,7 @@ func (p *SQLParser) parseNotExpr() (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		return unaryExpr{Op: "NOT", Operand: sub}, nil
+		return UnaryExpr{Op: "NOT", Operand: sub}, nil
 	}
 	return p.parseCompExpr()
 }
@@ -806,7 +1017,7 @@ func (p *SQLParser) parseCompExpr() (Expr, error) {
 			if err != nil {
 				return nil, err
 			}
-			return binaryExpr{Op: op, Left: left, Right: right}, nil
+			return BinaryExpr{Op: op, Left: left, Right: right}, nil
 		}
 		if op == "IS" {
 			p.next()
@@ -815,7 +1026,7 @@ func (p *SQLParser) parseCompExpr() (Expr, error) {
 			if err != nil {
 				return nil, err
 			}
-			return isExpr{Left: left, Negated: neg, What: strings.ToUpper(what)}, nil
+			return IsExpr{Left: left, Negated: neg, What: strings.ToUpper(what)}, nil
 		}
 		if op == "IN" || op == "NOT" {
 			neg := op == "NOT"
@@ -839,7 +1050,7 @@ func (p *SQLParser) parseCompExpr() (Expr, error) {
 					if err := p.expectPunct(")"); err != nil {
 						return nil, err
 					}
-					return inExpr{Left: left, Subquery: s, Negated: neg}, nil
+					return InExpr{Left: left, Subquery: s, Negated: neg}, nil
 				}
 				var list []Expr
 				for {
@@ -855,7 +1066,7 @@ func (p *SQLParser) parseCompExpr() (Expr, error) {
 						return nil, err
 					}
 				}
-				return inExpr{Left: left, Right: list, Negated: neg}, nil
+				return InExpr{Left: left, Right: list, Negated: neg}, nil
 			}
 		}
 	}
@@ -873,7 +1084,7 @@ func (p *SQLParser) parseAdditiveExpr() (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		left = binaryExpr{Op: op, Left: left, Right: right}
+		left = BinaryExpr{Op: op, Left: left, Right: right}
 	}
 	return left, nil
 }
@@ -889,7 +1100,7 @@ func (p *SQLParser) parseMultiplicativeExpr() (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		left = binaryExpr{Op: op, Left: left, Right: right}
+		left = BinaryExpr{Op: op, Left: left, Right: right}
 	}
 	return left, nil
 }
@@ -901,7 +1112,7 @@ func (p *SQLParser) parseUnaryExpr() (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		return unaryExpr{Op: op, Operand: operand}, nil
+		return UnaryExpr{Op: op, Operand: operand}, nil
 	}
 	return p.parsePostfixExpr()
 }
@@ -918,10 +1129,10 @@ func (p *SQLParser) parsePostfixExpr() (Expr, error) {
 			if err != nil {
 				return nil, err
 			}
-			if le, ok := expr.(columnExpr); ok {
-				expr = columnExpr{Table: le.Name, Name: col}
-			} else if le, ok := expr.(literalExpr); ok && le.Kind == "identifier" {
-				expr = columnExpr{Table: le.Text, Name: col}
+			if le, ok := expr.(ColumnExpr); ok {
+				expr = ColumnExpr{Table: le.Name, Name: col}
+			} else if le, ok := expr.(LiteralExpr); ok && le.Kind == "identifier" {
+				expr = ColumnExpr{Table: le.Text, Name: col}
 			} else {
 				return nil, p.errf(p.cur(), "invalid qualification")
 			}
@@ -934,7 +1145,7 @@ func (p *SQLParser) parsePostfixExpr() (Expr, error) {
 			if err := p.expectPunct("]"); err != nil {
 				return nil, err
 			}
-			expr = funcExpr{Name: "INDEX", Args: []Expr{expr, idx}}
+			expr = FuncExpr{Name: "INDEX", Args: []Expr{expr, idx}}
 		} else if p.acceptWord("::") || p.atPunct("::") {
 			p.acceptWord("::")
 			p.acceptPunct("::")
@@ -942,7 +1153,7 @@ func (p *SQLParser) parsePostfixExpr() (Expr, error) {
 			if err != nil {
 				return nil, err
 			}
-			expr = castExpr{Type: typ, Val: expr, Postgres: true}
+			expr = CastExpr{Type: typ, Val: expr, Postgres: true}
 		} else {
 			break
 		}
@@ -955,21 +1166,57 @@ func (p *SQLParser) parsePrimaryExpr() (Expr, error) {
 	switch t.kind {
 	case sqlTokParam:
 		p.next()
-		return paramExpr{Index: 1, Style: t.text}, nil
+		return ParamExpr{Index: 1, Style: t.text}, nil
 	case sqlTokNumber:
 		p.next()
-		return literalExpr{Kind: "number", Text: t.text}, nil
+		return LiteralExpr{Kind: "number", Text: t.text}, nil
 	case sqlTokString:
 		p.next()
-		return literalExpr{Kind: "string", Text: t.text}, nil
+		return LiteralExpr{Kind: "string", Text: t.text}, nil
 	case sqlTokWord, sqlTokIdent:
 		name := t.text
 		p.next()
 		if strings.EqualFold(name, "null") {
-			return literalExpr{Kind: "null", Text: "null"}, nil
+			return LiteralExpr{Kind: "null", Text: "null"}, nil
 		}
 		if strings.EqualFold(name, "true") || strings.EqualFold(name, "false") {
-			return literalExpr{Kind: "bool", Text: strings.ToLower(name)}, nil
+			return LiteralExpr{Kind: "bool", Text: strings.ToLower(name)}, nil
+		}
+		// EXTRACT(field FROM expr)
+		if strings.EqualFold(name, "extract") && p.acceptPunct("(") {
+			field, err := p.ident()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := p.expectWord("from"); err != nil {
+				return nil, err
+			}
+			val, err := p.parseExpr()
+			if err != nil {
+				return nil, err
+			}
+			if err := p.expectPunct(")"); err != nil {
+				return nil, err
+			}
+			return ExtractExpr{Field: strings.ToUpper(field), Val: val}, nil
+		}
+		// CAST(expr AS type)
+		if strings.EqualFold(name, "cast") && p.acceptPunct("(") {
+			val, err := p.parseExpr()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := p.expectWord("as"); err != nil {
+				return nil, err
+			}
+			typ, err := p.captureTypeText()
+			if err != nil {
+				return nil, err
+			}
+			if err := p.expectPunct(")"); err != nil {
+				return nil, err
+			}
+			return CastExpr{Type: typ, Val: val}, nil
 		}
 		// check if function call
 		if p.acceptPunct("(") {
@@ -1010,9 +1257,9 @@ func (p *SQLParser) parsePrimaryExpr() (Expr, error) {
 				}
 				args = append(args, cond) // attach filter condition as last arg for now
 			}
-			return funcExpr{Name: name, Args: args, Distinct: distinct, Star: star}, nil
+			return FuncExpr{Name: name, Args: args, Distinct: distinct, Star: star}, nil
 		}
-		return literalExpr{Kind: "identifier", Text: name}, nil
+		return LiteralExpr{Kind: "identifier", Text: name}, nil
 	case sqlTokPunct:
 		if t.text == "(" {
 			p.next()
@@ -1026,7 +1273,7 @@ func (p *SQLParser) parsePrimaryExpr() (Expr, error) {
 				if err := p.expectPunct(")"); err != nil {
 					return nil, err
 				}
-				return subqueryExpr{Query: s}, nil
+				return SubqueryExpr{Query: s}, nil
 			}
 			e, err := p.parseExpr()
 			if err != nil {
@@ -1047,4 +1294,52 @@ func isKeyword(w string) bool {
 		return true
 	}
 	return false
+}
+
+// captureTypeText captures a type name (optionally multi-word, e.g. double
+// precision) after CAST(... AS. Stops at the matching close paren.
+func (p *SQLParser) captureTypeText() (string, error) {
+	var parts []string
+	for {
+		t := p.cur()
+		if t.kind == sqlTokEOF {
+			return "", p.errf(t, "unterminated CAST type")
+		}
+		if p.atPunct(")") {
+			break
+		}
+		if t.kind == sqlTokWord || t.kind == sqlTokIdent {
+			parts = append(parts, t.text)
+			p.next()
+			continue
+		}
+		if p.atPunct("(") {
+			// type modifiers: numeric(12,2)
+			depth := 0
+			for {
+				tt := p.cur()
+				if tt.kind == sqlTokEOF {
+					return "", p.errf(tt, "unbalanced parentheses in CAST type")
+				}
+				if p.atPunct("(") {
+					depth++
+				}
+				if p.atPunct(")") {
+					depth--
+				}
+				parts = append(parts, tt.text)
+				p.next()
+				if depth == 0 {
+					break
+				}
+			}
+			continue
+		}
+		parts = append(parts, t.text)
+		p.next()
+	}
+	if len(parts) == 0 {
+		return "", p.errf(p.cur(), "missing type in CAST")
+	}
+	return strings.Join(parts, " "), nil
 }

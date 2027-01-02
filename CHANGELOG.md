@@ -24,6 +24,16 @@ tag versions both (see *Versioning* at the bottom).
   known factory reports the cell's level (error for `SupportNone`,
   warning naming the rewrite for `SupportEmulated`).
 
+## [0.6.1] - 2027-01-01
+
+`0.6.1` is the second pillar of the SQL-first import line: the AST-to-builder converter (`sqimport.Import`) turns a parsed statement into a `squill` builder, plus a Go-source emitter (`sqimport.Emit`). Additive; no squill API breakage; core rendering untouched.
+
+### Added
+
+- **`sqimport.Import`** - SELECT/INSERT/UPDATE/DELETE/VALUES conversion with projections, FROM, JOINs, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT/OFFSET, locking, WITH/CTE, RETURNING, ON CONFLICT/DUPLICATE KEY, INSERT IGNORE/OR REPLACE; expressions map onto typed squill helpers.
+- **`sqimport.Emit`** - renders a parsed statement as gofmt-clean, deterministic Go source rebuilding it with squill builders.
+- **`sqimport.SQLDialect`** - PostgreSQL/MySQL/SQLite/Oracle12/Oracle11 selectors binding to the matching factory.
+
 ## [0.6.0] - 2027-01-01
 
 `0.6.0` is the first pillar of the SQL-first import line: a statement-level SQL parser in `squill/schema` (`ParseSQL` → typed AST, positioned fail-closed diagnostics). See [`docs/release-notes/v0.6.0.md`](docs/release-notes/v0.6.0.md).
