@@ -223,7 +223,62 @@ func (p *SQLParser) ident() (string, error) {
 // ---------------------------------------------------------
 // SELECT parser
 // ---------------------------------------------------------
+// parseSelectRest parses the tail of a SELECT (after WITH/SELECT handling).
 func (p *SQLParser) parseSelectRest(distinct bool, distinctOn []Expr) (SQLStmt, error) {
+	first, err := p.parseSelectOne(distinct, distinctOn)
+	if err != nil {
+		return nil, err
+	}
+	// Set operations: UNION [ALL] / INTERSECT / EXCEPT chain into UnionStmt.
+	for {
+		var op string
+		switch {
+		case p.atWord("union"):
+			op = "UNION"
+		case p.atWord("intersect"):
+			op = "INTERSECT"
+		case p.atWord("except"):
+			op = "EXCEPT"
+		default:
+			return first, nil
+		}
+		p.next()
+		all := p.acceptWord("all")
+		p.acceptWord("distinct")
+		// Optional ORDER BY / LIMIT tail applies to the whole set operation.
+		if _, err := p.expectWord("select"); err != nil {
+			return nil, err
+		}
+		rest, err := p.parseSelectOne(false, nil)
+		if err != nil {
+			return nil, err
+		}
+		// Attach set-op info to the select for the converter.
+		if fs, ok := first.(*SelectStmt); ok {
+			if fs.SetOp == "" {
+				fs.SetOp = op
+				fs.SetAll = all
+				fs.SetRight = rest
+			} else {
+				// chain: right side becomes a nested select with the same op
+				tail := &SelectStmt{
+					Projections: fs.SetRight.(*SelectStmt).Projections,
+					From:        fs.SetRight.(*SelectStmt).From,
+					SetOp:       op,
+					SetAll:      all,
+					SetRight:    rest,
+				}
+				fs.SetRight = tail
+			}
+			first = fs
+		} else {
+			return first, nil
+		}
+	}
+}
+
+// parseSelectOne parses one SELECT without set-operation chaining.
+func (p *SQLParser) parseSelectOne(distinct bool, distinctOn []Expr) (SQLStmt, error) {
 	if distinct {
 		// already handled
 	} else if p.acceptWord("distinct") {
@@ -250,8 +305,9 @@ func (p *SQLParser) parseSelectRest(distinct bool, distinctOn []Expr) (SQLStmt, 
 
 	var projections []Projection
 	for {
-		// Check if we hit FROM or end
-		if p.atWord("from") || p.cur().kind == sqlTokEOF || p.atPunct(")") || p.atPunct(";") {
+		// Check if we hit FROM, a set operation, or end
+		if p.atWord("from") || p.atWord("union") || p.atWord("intersect") || p.atWord("except") ||
+			p.cur().kind == sqlTokEOF || p.atPunct(")") || p.atPunct(";") {
 			if len(projections) == 0 && !p.atWord("from") {
 				return nil, p.errf(p.cur(), "expected projection expression")
 			}
@@ -652,9 +708,19 @@ func (p *SQLParser) parseInsert() (InsertStmt, error) {
 				break
 			}
 		}
-	} else if p.acceptWord("select") || p.atPunct("(") {
-		// INSERT ... SELECT
-		s, err := p.parseStmtCore()
+	} else if p.atWord("select") || p.atPunct("(") {
+		// INSERT ... SELECT (the SELECT keyword was already consumed by the
+		// caller's dispatch when present; here handle a bare sub-select).
+		var s SQLStmt
+		var err error
+		if p.atWord("select") {
+			p.next() // consume SELECT, parse the rest
+			s, err = p.parseSelectRest(false, nil)
+		} else {
+			p.acceptPunct("(")
+			s, err = p.parseStmt()
+			p.acceptPunct(")")
+		}
 		if err != nil {
 			return InsertStmt{}, err
 		}
@@ -1011,6 +1077,17 @@ func (p *SQLParser) parseCompExpr() (Expr, error) {
 	t := p.cur()
 	if t.kind == sqlTokWord || t.kind == sqlTokPunct {
 		op := strings.ToUpper(t.text)
+		// Multi-char operators: the lexer emits single chars, so combine
+		// <, >, ! with a following = or > here.
+		if t.kind == sqlTokPunct && (t.text == "<" || t.text == ">" || t.text == "!") {
+			if p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == sqlTokPunct && p.toks[p.pos+1].text == "=" {
+				op = t.text + "="
+				p.next()
+			} else if t.kind == sqlTokPunct && t.text == "<" && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == sqlTokPunct && p.toks[p.pos+1].text == ">" {
+				op = "<>"
+				p.next()
+			}
+		}
 		if op == "=" || op == "<" || op == ">" || op == "<=" || op == ">=" || op == "!=" || op == "<>" || op == "LIKE" || op == "ILIKE" {
 			p.next()
 			right, err := p.parseAdditiveExpr()
@@ -1027,6 +1104,46 @@ func (p *SQLParser) parseCompExpr() (Expr, error) {
 				return nil, err
 			}
 			return IsExpr{Left: left, Negated: neg, What: strings.ToUpper(what)}, nil
+		}
+		if op == "BETWEEN" {
+			negB := false
+			_ = negB
+			p.next()
+			lo, err := p.parseAdditiveExpr()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := p.expectWord("and"); err != nil {
+				return nil, err
+			}
+			hi, err := p.parseAdditiveExpr()
+			if err != nil {
+				return nil, err
+			}
+			return BetweenExpr{Left: left, Low: lo, High: hi}, nil
+		}
+		if op == "NOT" {
+			// NOT IN / NOT BETWEEN / NOT LIKE
+			if p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == sqlTokWord {
+				next := strings.ToUpper(p.toks[p.pos+1].text)
+				switch next {
+				case "BETWEEN":
+					p.next() // NOT
+					p.next() // BETWEEN
+					lo, err := p.parseAdditiveExpr()
+					if err != nil {
+						return nil, err
+					}
+					if _, err := p.expectWord("and"); err != nil {
+						return nil, err
+					}
+					hi, err := p.parseAdditiveExpr()
+					if err != nil {
+						return nil, err
+					}
+					return BetweenExpr{Left: left, Low: lo, High: hi, Negated: true}, nil
+				}
+			}
 		}
 		if op == "IN" || op == "NOT" {
 			neg := op == "NOT"
@@ -1146,6 +1263,14 @@ func (p *SQLParser) parsePostfixExpr() (Expr, error) {
 				return nil, err
 			}
 			expr = FuncExpr{Name: "INDEX", Args: []Expr{expr, idx}}
+		} else if p.atPunct(":") && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == sqlTokPunct && p.toks[p.pos+1].text == ":" {
+			// PostgreSQL ::cast: lexer emits ':' ':' separately.
+			p.pos += 2
+			typ, err := p.captureTypeTextUntil(false)
+			if err != nil {
+				return nil, err
+			}
+			expr = CastExpr{Type: typ, Val: expr, Postgres: true}
 		} else if p.acceptWord("::") || p.atPunct("::") {
 			p.acceptWord("::")
 			p.acceptPunct("::")
@@ -1181,6 +1306,42 @@ func (p *SQLParser) parsePrimaryExpr() (Expr, error) {
 		}
 		if strings.EqualFold(name, "true") || strings.EqualFold(name, "false") {
 			return LiteralExpr{Kind: "bool", Text: strings.ToLower(name)}, nil
+		}
+		// CASE WHEN cond THEN val [WHEN ...] [ELSE val] END
+		if strings.EqualFold(name, "case") {
+			var whens []caseWhen
+			var elseE Expr
+			for {
+				if _, err := p.expectWord("when"); err != nil {
+					return nil, err
+				}
+				cond, err := p.parseExpr()
+				if err != nil {
+					return nil, err
+				}
+				if _, err := p.expectWord("then"); err != nil {
+					return nil, err
+				}
+				val, err := p.parseExpr()
+				if err != nil {
+					return nil, err
+				}
+				whens = append(whens, caseWhen{Cond: cond, Val: val})
+				if !p.atWord("when") {
+					break
+				}
+			}
+			if p.acceptWord("else") {
+				e, err := p.parseExpr()
+				if err != nil {
+					return nil, err
+				}
+				elseE = e
+			}
+			if _, err := p.expectWord("end"); err != nil {
+				return nil, err
+			}
+			return CaseExpr{Whens: whens, Else: elseE}, nil
 		}
 		// EXTRACT(field FROM expr)
 		if strings.EqualFold(name, "extract") && p.acceptPunct("(") {
@@ -1225,7 +1386,8 @@ func (p *SQLParser) parsePrimaryExpr() (Expr, error) {
 			star := false
 			if p.acceptPunct("*") {
 				star = true
-			} else if !p.acceptPunct(")") {
+				p.acceptPunct(")") // consume closing paren of COUNT(*)
+			} else if !p.atPunct(")") {
 				for {
 					arg, err := p.parseExpr()
 					if err != nil {
@@ -1239,6 +1401,8 @@ func (p *SQLParser) parsePrimaryExpr() (Expr, error) {
 						return nil, err
 					}
 				}
+			} else {
+				p.acceptPunct(")") // empty arg list f()
 			}
 			// check filter clause if any (e.g. COUNT(*) FILTER (WHERE ...))
 			if p.acceptWord("filter") {
@@ -1298,14 +1462,26 @@ func isKeyword(w string) bool {
 
 // captureTypeText captures a type name (optionally multi-word, e.g. double
 // precision) after CAST(... AS. Stops at the matching close paren.
-func (p *SQLParser) captureTypeText() (string, error) {
+// captureTypeText captures a type name after CAST(... AS or ::. When forCast
+// is true the capture stops at the matching close paren; otherwise it stops at
+// any keyword boundary (FROM/WHERE/...) or comma, so "a::text FROM t" works.
+func (p *SQLParser) captureTypeTextUntil(forCast bool) (string, error) {
 	var parts []string
 	for {
 		t := p.cur()
 		if t.kind == sqlTokEOF {
-			return "", p.errf(t, "unterminated CAST type")
+			if forCast {
+				return "", p.errf(t, "unterminated CAST type")
+			}
+			break
 		}
-		if p.atPunct(")") {
+		if forCast && p.atPunct(")") {
+			break
+		}
+		if !forCast && t.kind == sqlTokPunct && (t.text == "," || t.text == ")" || t.text == ";") {
+			break
+		}
+		if !forCast && t.kind == sqlTokWord && isKeywordBoundary(t.text) {
 			break
 		}
 		if t.kind == sqlTokWord || t.kind == sqlTokIdent {
@@ -1319,7 +1495,7 @@ func (p *SQLParser) captureTypeText() (string, error) {
 			for {
 				tt := p.cur()
 				if tt.kind == sqlTokEOF {
-					return "", p.errf(tt, "unbalanced parentheses in CAST type")
+					return "", p.errf(tt, "unbalanced parentheses in type")
 				}
 				if p.atPunct("(") {
 					depth++
@@ -1335,11 +1511,28 @@ func (p *SQLParser) captureTypeText() (string, error) {
 			}
 			continue
 		}
+		if !forCast {
+			break
+		}
 		parts = append(parts, t.text)
 		p.next()
 	}
 	if len(parts) == 0 {
-		return "", p.errf(p.cur(), "missing type in CAST")
+		return "", p.errf(p.cur(), "missing type in cast")
 	}
 	return strings.Join(parts, " "), nil
+}
+
+// captureTypeText captures a CAST(... AS type) up to the close paren.
+func (p *SQLParser) captureTypeText() (string, error) {
+	return p.captureTypeTextUntil(true)
+}
+
+// isKeywordBoundary reports whether w ends a ::type capture.
+func isKeywordBoundary(w string) bool {
+	switch strings.ToLower(w) {
+	case "from", "where", "group", "having", "order", "limit", "offset", "as", "and", "or", "then", "else", "end", "when", "join", "on", "returning", "for", "union", "intersect", "except":
+		return true
+	}
+	return false
 }

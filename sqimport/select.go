@@ -15,11 +15,19 @@ func (b *builder) stmt(s schema.SQLStmt) (squill.Statement, error) {
 		return b.selectStmt(st)
 	case *schema.InsertStmt:
 		return b.insertStmt(st)
+	case schema.InsertStmt:
+		return b.insertStmt(&st)
 	case *schema.UpdateStmt:
 		return b.updateStmt(st)
+	case schema.UpdateStmt:
+		return b.updateStmt(&st)
 	case *schema.DeleteStmt:
 		return b.deleteStmt(st)
+	case schema.DeleteStmt:
+		return b.deleteStmt(&st)
 	case *schema.ValuesStmt:
+		return nil, fmt.Errorf("sqimport: standalone VALUES is not a squill Statement")
+	case schema.ValuesStmt:
 		return nil, fmt.Errorf("sqimport: standalone VALUES is not a squill Statement")
 	default:
 		return nil, fmt.Errorf("sqimport: unsupported statement kind %T", s)

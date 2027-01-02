@@ -44,6 +44,11 @@ type SelectStmt struct {
 	Locking     string // "FOR UPDATE"/"FOR SHARE"/...
 	LockingOf   []string
 	LockingWait string // "SKIP LOCKED"/"NOWAIT"/""
+
+	// Set operations: UNION/INTERSECT/EXCEPT chaining.
+	SetOp    string
+	SetAll   bool
+	SetRight SQLStmt
 }
 
 func (s *SelectStmt) Kind() StmtKind { return StmtSelect }

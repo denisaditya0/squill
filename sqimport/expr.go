@@ -141,7 +141,7 @@ func (b *builder) expr(e schema.Expr, t tables) (squill.Expr, error) {
 				return nil, err
 			}
 			if v.Negated {
-				return squill.Op(l, "NOT IN", squill.Subquery(sub, "sqlb_w")), nil
+				return sqNotInQuery(l, squill.Subquery(sub, "sqlb_w")), nil
 			}
 			return sqInQuery(l, squill.Subquery(sub, "sqlb_w")), nil
 		}
@@ -326,8 +326,9 @@ func boolToInt(b bool) int {
 }
 
 // NotInQuery helper (squill has no NotInQuery; fall back to Op).
-func sqNotInQuery(l squill.Expr, sub squill.Statement) squill.Expr {
-	return squill.Op(l, "NOT IN", squill.Subquery(sub, "sqlb_w"))
+func sqNotInQuery(l squill.Expr, sub squill.Expr) squill.Expr {
+	lv := squill.NewValue[any](l)
+	return lv.NotInQuery(sub)
 }
 
 // uint extracts a uint64 from a literal expression.
