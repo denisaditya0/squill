@@ -24,6 +24,15 @@ tag versions both (see *Versioning* at the bottom).
   known factory reports the cell's level (error for `SupportNone`,
   warning naming the rewrite for `SupportEmulated`).
 
+## [0.6.2] - 2027-01-02
+
+`0.6.2` is the third pillar of the SQL-first import line: the portability advisor (`sqimport.Advise`/`AdviseAll`/`Summary`). Unsupported constructs fail closed in a findings list and are never silently transpiled; alternates are reported, never applied.
+
+### Added
+
+- **`sqimport.Advise`** - parse + import + capability-manifest check: positioned parse errors, feature-cell findings (unsupported fails closed, emulated reported), `CheckPortability` classifications.
+- **`sqimport.AdviseAll` / `sqimport.Summary`** - script-level advisories and a deterministic text report; findings never include bound values or raw SQL bodies.
+
 ## [0.6.1] - 2027-01-01
 
 `0.6.1` is the second pillar of the SQL-first import line: the AST-to-builder converter (`sqimport.Import`) turns a parsed statement into a `squill` builder, plus a Go-source emitter (`sqimport.Emit`). Additive; no squill API breakage; core rendering untouched.
