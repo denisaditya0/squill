@@ -38,7 +38,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "open %s: %v\n", path, err)
 			os.Exit(1)
 		}
-	data, err = readAll(f)
+		data, err = readAll(f)
 		f.Close()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "open %s: %v\n", path, err)

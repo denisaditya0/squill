@@ -24,9 +24,27 @@ tag versions both (see *Versioning* at the bottom).
   known factory reports the cell's level (error for `SupportNone`,
   warning naming the rewrite for `SupportEmulated`).
 
-## [0.6.2] - 2027-01-02
+## [0.6.3] - 2027-01-02
 
-`0.6.2` is the third pillar of the SQL-first import line: the portability advisor (`sqimport.Advise`/`AdviseAll`/`Summary`). Unsupported constructs fail closed in a findings list and are never silently transpiled; alternates are reported, never applied.
+`0.6.3` is the final pillar of the SQL-first import line: `squill-lint`, the static analyzer with the full rule set from `handoff-lint.md`. Pure enforcement/authoring layer — core render behavior is unchanged; no new query API; zero third-party deps in the main module.
+
+### Added
+
+- **`cmd/squill-lint`** - CLI tool performing static analysis on squill SQL:
+  1. **Scope/ambiguity** — `NewUnqualifiedField` used with JOINs/multiple sources/nested derived tables; duplicate output names in projections without `As` aliases
+  2. **Redundant / risky escape hatches** — `Func("coalesce"/"lower"/...)` for names with core semantic helpers; dialect-owned helpers via `Func`/`Op`/`Raw` without `own(...)`; semantic helpers with `SupportNone` cells (e.g. `Least`/`DateTrunc` on MySQL/SQLite/Oracle); `Cast`/`Op` with boolean predicates; `Raw`/`RawSQL` non-constant text; `IN` over `InChunked` list budget
+  3. **Typed DML / API alternatives** — `Set(f.Name(), v)` / `Assign(f.Name(), v)` where typed `f.Assign(v)` / `AssignExpr` exists; `strings.HasPrefix("SELECT")` where `StatementKindOf` is available; builder mutation/clone without `Clone()`
+  4. **Schema/tag consistency** (optional) — `NewField` column names/types vs generated DDL snapshot; `db:"..."` tags unique and present on row structs; map-row key literals matching columns
+
+- **`sqimport` integration** — linter rules consume the same capability manifest (`features.go` + `func_matrix.go`) used by `sqimport.Advise`, so findings are deterministic and driven by the same support-level cells; no silent transpilation.
+
+### Diff
+
+- [`v0.6.2...v0.6.3`](https://github.com/denisaditya0/squill/compare/v0.6.2...v0.6.3) (this release).
+
+---
+
+## [0.6.2] - 2027-01-02
 
 ### Added
 
